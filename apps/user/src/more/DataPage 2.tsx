@@ -1,0 +1,93 @@
+import { useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { eraseMyData, exportData, importData, parseBackup } from '@dft/api';
+import { startOfDay } from '@dft/core';
+import { Button, ButtonRow, ConfirmButton, Disclaimer, PageTitle, Panel, useToast } from '@dft/ui';
+import { useAuth } from '../auth/AuthProvider';
+import { supabase } from '../lib/supabase';
+import { useI18n } from '../lib/i18n';
+import { copyText, useSample } from '../lib/sample';
+
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Drawer → Your data: backup, restore, sample, erase (§7.11 item 7, §18). */
+export function DataPage() {
+  const { t } = useI18n();
+  const { session } = useAuth();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const sample = useSample();
+  const file = useRef<HTMLInputElement>(null);
+  const uid = session?.user.id;
+  if (!uid || !supabase) return null;
+  const client = supabase;
+
+  const backup = async () => JSON.stringify(await exportData(client, uid), null, 1);
+  const guard = (fn: () => Promise<void>) => async () => {
+    try {
+      await fn();
+    } catch {
+      toast.show(t('err_generic'));
+    }
+  };
+
+  const download = guard(async () => {
+    const url = URL.createObjectURL(new Blob([await backup()], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `debt-free-backup-${ymd(startOfDay())}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  const copy = guard(async () => {
+    if (await copyText(await backup())) toast.show(t('copied'));
+  });
+  const restore = async (f: File | undefined) => {
+    if (!f) return;
+    const b = parseBackup(await f.text());
+    if (file.current) file.current.value = '';
+    if (!b) return toast.show(t('bad_file'));
+    await guard(async () => {
+      await importData(client, uid, b);
+      await qc.invalidateQueries();
+      toast.show(t('restored'));
+    })();
+  };
+  const erase = guard(async () => {
+    await eraseMyData(client, uid);
+    await qc.invalidateQueries();
+    toast.show(t('toast_deleted'));
+    nav('/');
+  });
+
+  return (
+    <>
+      <PageTitle lead={t('privacy')}>{t('data')}</PageTitle>
+      <Panel>
+        <ButtonRow>
+          <Button onClick={() => void download()}>{t('dl_backup')}</Button>
+          <Button onClick={() => void copy()}>{t('copy_backup')}</Button>
+          <Button onClick={() => file.current?.click()}>{t('restore')}</Button>
+          <input
+            ref={file}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            aria-label={t('restore')}
+            onChange={(e) => void restore(e.target.files?.[0])}
+          />
+        </ButtonRow>
+        <ButtonRow>
+          <Button onClick={() => void sample.load()}>{t('load_sample')}</Button>
+          <ConfirmButton confirmLabel={t('erase_sure')} onConfirm={() => void erase()}>
+            {t('erase')}
+          </ConfirmButton>
+        </ButtonRow>
+      </Panel>
+      <Disclaimer>{t('disclaimer')}</Disclaimer>
+    </>
+  );
+}

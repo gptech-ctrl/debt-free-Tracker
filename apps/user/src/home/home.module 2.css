@@ -1,0 +1,46 @@
+.hero {
+  margin: 4px 0 8px;
+}
+.lbl {
+  display: block;
+  color: var(--mute);
+  font-size: 17px;
+  min-height: 1em;
+}
+.big {
+  font-family: var(--disp);
+  font-size: clamp(38px, 8vw, 64px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  margin: 2px 0 6px;
+}
+.tileLink {
+  color: inherit;
+  text-decoration: none;
+  display: contents;
+}
+.over {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+.nextHead {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.amt {
+  font-family: var(--disp);
+  font-size: 34px;
+  font-weight: 600;
+}
+.when {
+  color: var(--mute);
+  margin-bottom: 4px;
+}
+.right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
