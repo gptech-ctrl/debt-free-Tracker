@@ -1,27 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import { checkNewPassword } from '@dft/core';
-import { changePassword, createRecoveryCode } from '@dft/api';
-import { Button, ButtonRow, PageTitle, Panel, Sheet, useToast } from '@dft/ui';
+import { changePassword } from '@dft/api';
+import { Button, PageTitle, Panel, useToast } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { FormError } from '../auth/AuthLayout';
 import { PasswordField } from '../auth/PasswordField';
 import { useFormError } from '../auth/useAuthError';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
-import { copyText } from '../lib/sample';
 import styles from './more.module.css';
 
-/** Drawer → Change password, with the recovery code panel (§7.11 item 2). */
+/** Drawer → Change password (§7.11 item 2). */
 export function PasswordPage() {
   const { t } = useI18n();
-  const { profile, features } = useAuth();
+  const { profile } = useAuth();
   const toast = useToast();
   const err = useFormError();
   const [cur, setCur] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
   if (!profile || !supabase) return null;
   const client = supabase;
 
@@ -39,12 +37,6 @@ export function PasswordPage() {
     setPw('');
     setPw2('');
     toast.show(t('pw_changed'));
-  }
-
-  async function newCode() {
-    const r = await createRecoveryCode(client);
-    if (r.ok) setCode(r.code);
-    else toast.show(t(r.error));
   }
 
   return (
@@ -80,31 +72,7 @@ export function PasswordPage() {
             </div>
           </form>
         </Panel>
-        {features.recovery && (
-          <Panel>
-            <h2>{t('fp_rc')}</h2>
-            <p className="small muted">{t('rc_p')}</p>
-            <p className="small muted">{t('pr_rc_p')}</p>
-            <Button onClick={() => void newCode()}>{t('pr_rc_new')}</Button>
-          </Panel>
-        )}
       </div>
-      <Sheet open={!!code} onClose={() => setCode(null)} title={t('rc_h')} closeLabel={t('close')}>
-        <p className="muted">{t('rc_p')}</p>
-        <div className={styles.rcode} data-testid="recovery-code">
-          {code}
-        </div>
-        <ButtonRow>
-          <Button
-            onClick={() => void copyText(code ?? '').then((ok) => ok && toast.show(t('copied')))}
-          >
-            {t('copy')}
-          </Button>
-          <Button variant="primary" onClick={() => setCode(null)}>
-            {t('rc_done')}
-          </Button>
-        </ButtonRow>
-      </Sheet>
     </>
   );
 }

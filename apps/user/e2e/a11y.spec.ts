@@ -47,6 +47,8 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     ['/emi', 'EMI calculator'],
     ['/data', 'Your data'],
     ['/reminders', 'Reminders'],
+    ['/spend', 'Spending'],
+    ['/money-date', 'Money Date'],
   ] as const) {
     await page.goto(path);
     if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -56,6 +58,12 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
   }
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await audit(page, 'drawer');
+  for (const path of ['/tools/rules', '/tools/loan', '/learn/basics', '/learn/quiz']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await audit(page, path);
+  }
   expect(sb.screens).toEqual(
     expect.arrayContaining([
       'home',

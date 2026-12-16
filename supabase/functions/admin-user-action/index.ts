@@ -7,7 +7,8 @@ const admin = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
-const must = <T>(r: { data: T; error: unknown }): T => {
+// Takes the whole Supabase response, so success/failure unions (data null on error) type-check.
+const must = <R extends { data: unknown; error: unknown }>(r: R): R['data'] => {
   if (r.error) throw r.error;
   return r.data;
 };
@@ -88,6 +89,7 @@ const deps: Deps = {
         app_metadata: { is_demo: true },
       }),
     );
+    if (!created?.user) throw new Error('Demo user not created');
     const id = created.user.id;
     // Demo users can't sign in (§8.2).
     await admin.auth.admin.updateUserById(id, { ban_duration: '876000h' });

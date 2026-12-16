@@ -139,6 +139,37 @@ export function RemindersPage() {
                 onChange={(on) => void save({ ...s, goals: on })}
               />
             </div>
+            {(
+              [
+                ['payday', 'rem_payday_t'],
+                ['morning', 'rem_morning_t'],
+                ['money_date', 'rem_md_t'],
+              ] as const
+            ).map(([k, label]) => (
+              <div key={k} className={styles.phrow} style={{ justifyContent: 'space-between' }}>
+                <span>{t(label)}</span>
+                <Switch
+                  label={t(label)}
+                  checked={s[k]}
+                  onChange={(on) => void save({ ...s, [k]: on })}
+                />
+              </div>
+            ))}
+            <p className="small muted" style={{ margin: 0 }}>
+              {t('rem_habits_note')}
+            </p>
+            <Field label={t('rem_md_day')}>
+              <select
+                value={s.money_date_day}
+                onChange={(e) => void save({ ...s, money_date_day: Number(e.target.value) })}
+              >
+                {Array.from({ length: 28 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
           <ButtonRow>
             <Button

@@ -1,0 +1,50 @@
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.go {
+  color: var(--blue);
+  font-weight: 600;
+  padding: 8px 4px;
+}
+.done,
+.good {
+  color: var(--ok);
+  font-weight: 600;
+}
+.past {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.past li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  background: var(--blue-soft);
+}
+.banner a {
+  color: var(--blue);
+  font-weight: 600;
+  padding: 6px 2px;
+}

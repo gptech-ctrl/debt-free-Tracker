@@ -125,6 +125,42 @@ describe('send-reminders', () => {
     expect((await handle(req, d, now)).status).toBe(200);
     expect(pushes[0]!.body).toBe('Notifications are working.');
   });
+  it('salary day, Money Date and the morning safe-to-spend number', async () => {
+    const { d, pushes } = deps([user({ morning: true, money_date_day: 7 })]);
+    d.loadData = async () => ({
+      debts: [loan],
+      investments: [],
+      goals: [],
+      budget: { income: 30000, preset: 'jars', salary_day: 7 },
+      spends: [{ id: 's1', amount: 500, jar: 'wants', category: 'tea', spentOn: '2026-12-07' }],
+    });
+    const r = await handle(cron(), d, now);
+    const bodies = pushes.filter((p) => p.endpoint === 'https://push/a').map((p) => p.body);
+    // Cycle 7 Dec – 6 Jan: 31 days. Needs + Wants 24,000 − EMI 3,450 − spent 500 = 20,050.
+    expect(bodies).toEqual([
+      'Activa scooter loan · ₹3,450 due tomorrow',
+      "Salary day: pay your EMIs and the extra first, then spend what's left.",
+      'Money Date today: 15 minutes to check your numbers.',
+      `You can spend ₹${Math.floor(20050 / 31).toLocaleString('en-IN')} today.`,
+    ]);
+    expect((await r.json()).sent).toBe(4);
+  });
+  it('habit reminders stay off without a salary day, or when switched off', async () => {
+    const { d, pushes } = deps([user({ payday: false, money_date: false })]);
+    d.loadData = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      budget: { income: 30000, preset: 'nonsense', salary_day: 7 },
+    });
+    await handle(cron(), d, now);
+    expect(pushes).toHaveLength(0);
+    const second = deps([user({ morning: true })]);
+    second.d.loadData = async () => ({ debts: [], investments: [], goals: [], budget: {} });
+    await handle(cron(), second.d, now);
+    // No salary day and no income: nothing to say.
+    expect(second.pushes).toHaveLength(0);
+  });
   it('send window is 30 minutes in the user time zone', () => {
     expect(inSendWindow(now, '08:00', 'Asia/Kolkata')).toBe(true);
     expect(inSendWindow(now, '07:30', 'Asia/Kolkata')).toBe(false);

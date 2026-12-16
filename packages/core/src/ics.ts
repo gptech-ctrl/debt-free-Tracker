@@ -1,8 +1,8 @@
 /** Calendar export (.ics) built in the browser (§13.2). */
-import { amort } from './loans';
-import { dueOn, parseDate, type ISODate } from './dates';
-import { debtRate, dueInfo, isActive, isLump, type Debt } from './debts';
-import { FREQ_STEP, investmentSchedule, type Investment } from './investments';
+import { amort } from './loans.ts';
+import { dueOn, parseDate, type ISODate } from './dates.ts';
+import { debtRate, dueInfo, isActive, isLump, type Debt } from './debts.ts';
+import { FREQ_STEP, investmentSchedule, type Investment } from './investments.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;

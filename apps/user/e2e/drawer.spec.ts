@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
   await sb.install(page);
 });
 
-test('profile, password and recovery code', async ({ page }) => {
+test('profile and password', async ({ page }) => {
   await signIn(page);
   await openItem(page, 'Profile');
   await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
@@ -62,8 +62,7 @@ test('profile, password and recovery code', async ({ page }) => {
   await expect(page.getByText('Password changed')).toBeVisible();
   expect(me.password).toBe('N3w!Passw0rd#');
 
-  await page.getByRole('button', { name: 'Get a new recovery code' }).click();
-  await expect(page.getByTestId('recovery-code')).toHaveText('K7QM-4XPA-9RTD');
+  await expect(page.getByText(/recovery code/i)).toHaveCount(0);
 });
 
 test('language, currency and calculators', async ({ page }) => {

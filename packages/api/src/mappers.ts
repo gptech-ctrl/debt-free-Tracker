@@ -7,6 +7,7 @@ import type {
   DebtPayment,
   Expense,
   Goal,
+  Spend,
   Investment,
   PaymentResult,
   Settlement,
@@ -119,6 +120,20 @@ export function investmentsFromRows(
   payments: readonly InvestmentPaymentRow[],
 ): Investment[] {
   return rows.map((r) => investmentFromRow(r, payments));
+}
+
+// ---------------------------------------------------------------- expenses
+export type SpendRow = Tables<'expenses'>;
+const JARS = ['needs', 'wants', 'savings'] as const;
+export function spendFromRow(row: SpendRow): Spend {
+  return {
+    id: row.id,
+    amount: Number(row.amount),
+    jar: (JARS as readonly string[]).includes(row.jar) ? (row.jar as Spend['jar']) : 'wants',
+    category: row.category,
+    note: row.note,
+    spentOn: row.spent_on,
+  };
 }
 
 // ---------------------------------------------------------------- goals

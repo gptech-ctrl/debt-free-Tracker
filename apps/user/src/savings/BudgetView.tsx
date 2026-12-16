@@ -34,9 +34,10 @@ import { useDebts, usePlanSettings } from '../debts/data';
 import { useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import { useDraft } from './useDraft';
+import { SalaryJars } from '../tools/SalaryJars';
 import styles from './savings.module.css';
 
-const PRESETS: readonly Preset[] = ['six', 'five', 'india', 'custom'];
+const PRESETS: readonly Preset[] = ['jars', 'six', 'five', 'india', 'custom'];
 
 /** Budget rules (§7.10). */
 export function BudgetView() {
@@ -112,6 +113,11 @@ export function BudgetView() {
           </div>
         </div>
       </Columns>
+      <SalaryJars
+        income={b.income}
+        split={sp}
+        hint={b.preset === 'jars' ? undefined : t('jars_try')}
+      />
       <div style={{ margin: '18px 0 8px' }}>
         <SplitBar
           label={t('budget_h')}

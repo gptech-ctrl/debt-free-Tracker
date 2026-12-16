@@ -31,6 +31,7 @@ select tests.ok((select phone from profiles where id = :'anu') = '9876500001', '
 select tests.ok((select monthly_income from profiles where id = :'admin_id') = 85000, 'monthly income = annual ÷ 12 (₹10,20,000 → ₹85,000)');
 select tests.ok((select lang from profiles where id = :'admin_id') = 'ml', 'language from sign-up');
 select tests.ok((select (budget ->> 'income')::numeric from user_settings where user_id = :'admin_id') = 85000, 'budget income = annual ÷ 12');
+select tests.ok((select budget ->> 'preset' from user_settings where user_id = :'admin_id') = 'jars', 'new accounts start on the salary jars split');
 select tests.ok((select (retirement ->> 'age')::int from user_settings where user_id = :'admin_id')
                 = extract(year from age(today_ist(), date '1990-06-01'))::int, 'retirement age = age from dob');
 select tests.ok((select (retirement ->> 'ret_age')::int from user_settings where user_id = :'admin_id') = 60, 'retirement defaults');

@@ -5,7 +5,6 @@ import { SignIn } from './auth/SignIn';
 import { SignUp } from './auth/SignUp';
 import { VerifyEmail } from './auth/VerifyEmail';
 import { ForgotPassword } from './auth/ForgotPassword';
-import { RecoveryCode } from './auth/RecoveryCode';
 import { SetPassword } from './auth/SetPassword';
 import { Shell } from './app/Shell';
 import { DebtsPage } from './debts/DebtsPage';
@@ -18,6 +17,10 @@ import { PasswordPage } from './more/PasswordPage';
 import { EmiPage, PrepayPage } from './more/Calculators';
 import { DataPage } from './more/DataPage';
 import { RemindersPage } from './more/RemindersPage';
+import { ToolsPage } from './tools/ToolsPage';
+import { LearnPage } from './learn/LearnPage';
+import { SpendPage } from './spend/SpendPage';
+import { MoneyDatePage } from './habits/MoneyDatePage';
 import { flow } from './lib/flow';
 import { redirectFor } from './lib/redirect';
 import styles from './auth/auth.module.css';
@@ -41,8 +44,9 @@ export function AppRoutes() {
       <Route path="/signup" element={<SignUp />} />
       <Route path="/verify" element={<VerifyEmail />} />
       <Route path="/forgot" element={<ForgotPassword />} />
-      <Route path="/recovery-code" element={<RecoveryCode />} />
       <Route path="/set-password" element={<SetPassword />} />
+      <Route path="/tools/*" element={<ToolsPage />} />
+      <Route path="/learn/*" element={<LearnPage />} />
       {Gallery && (
         <Route
           path="/dev/gallery"
@@ -65,6 +69,8 @@ export function AppRoutes() {
         {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
         <Route path="/data" element={<DataPage />} />
         <Route path="/reminders" element={<RemindersPage />} />
+        <Route path="/spend" element={<SpendPage />} />
+        <Route path="/money-date" element={<MoneyDatePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

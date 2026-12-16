@@ -1,12 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { checkNewPassword, maskEmail, normalizeRecoveryCode } from '@dft/core';
-import {
-  resetWithEmailCode,
-  resetWithRecoveryCode,
-  resolveIdentifier,
-  sendResetCode,
-} from '@dft/api';
+import { checkNewPassword, maskEmail } from '@dft/core';
+import { resetWithEmailCode, resolveIdentifier, sendResetCode } from '@dft/api';
 import { Button, Field, OptionCard } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
@@ -18,9 +13,9 @@ import { Turnstile, captchaRequired, type TurnstileHandle } from './Turnstile';
 import { useFormError } from './useAuthError';
 import styles from './auth.module.css';
 
-type Step = 'id' | 'choose' | 'email' | 'rc';
+type Step = 'id' | 'choose' | 'email';
 
-/** Forgot password (§10.3): by emailed code or by recovery code; each hidden when its flag is off. */
+/** Forgot password (§10.3): by a 6-digit code sent by email; turned off when the otp flag is off. */
 export function ForgotPassword() {
   const { t } = useI18n();
   const { features } = useAuth();
@@ -44,7 +39,7 @@ export function ForgotPassword() {
     </p>
   );
 
-  if (!features.otp && !features.recovery)
+  if (!features.otp)
     return (
       <AuthLayout>
         <h1>{t('fp_h')}</h1>
@@ -81,21 +76,15 @@ export function ForgotPassword() {
   async function reset(e: FormEvent) {
     e.preventDefault();
     if (!supabase || busy) return;
-    const okCode = step === 'email' ? /^\d{6}$/.test(code.trim()) : !!normalizeRecoveryCode(code);
-    if (!okCode) return err.set(t('fp_bad_code'));
+    if (!/^\d{6}$/.test(code.trim())) return err.set(t('fp_bad_code'));
     const bad = checkNewPassword(pw, pw2);
     if (bad) return err.set(t(bad));
     err.clear();
     setBusy(true);
-    let r;
-    if (step === 'email') {
-      // Verifying the code briefly signs the user in; keep this screen until we sign out again.
-      flow.set('resetting');
-      r = await resetWithEmailCode(supabase, email, code, pw);
-      flow.clear();
-    } else {
-      r = await resetWithRecoveryCode(supabase, identifier, code, pw);
-    }
+    // Verifying the code briefly signs the user in; keep this screen until we sign out again.
+    flow.set('resetting');
+    const r = await resetWithEmailCode(supabase, email, code, pw);
+    flow.clear();
     setBusy(false);
     if (!r.ok) return err.fromFailure(r);
     nav('/signin', { replace: true, state: { info: 'fp_done' } });
@@ -131,26 +120,13 @@ export function ForgotPassword() {
         <p className={styles.lead}>{maskEmail(email)}</p>
         <FormError>{err.error}</FormError>
         <div className={styles.form}>
-          {features.otp && <Turnstile ref={captcha} onToken={setToken} />}
-          {features.otp && (
-            <OptionCard
-              pressed={false}
-              title={t('fp_email')}
-              onClick={() => void chooseEmail()}
-              disabled={busy}
-            />
-          )}
-          {features.recovery && (
-            <OptionCard
-              pressed={false}
-              title={t('fp_rc')}
-              description={t('fp_rc_d')}
-              onClick={() => {
-                err.clear();
-                setStep('rc');
-              }}
-            />
-          )}
+          <Turnstile ref={captcha} onToken={setToken} />
+          <OptionCard
+            pressed={false}
+            title={t('fp_email')}
+            onClick={() => void chooseEmail()}
+            disabled={busy}
+          />
         </div>
         {back}
       </AuthLayout>
@@ -158,24 +134,19 @@ export function ForgotPassword() {
 
   return (
     <AuthLayout>
-      <h1>{t(step === 'email' ? 'fp_email' : 'fp_rc')}</h1>
-      {step === 'email' && (
-        <p className={styles.lead}>{t('fp_sent_to', { email: maskEmail(email) })}</p>
-      )}
+      <h1>{t('fp_email')}</h1>
+      <p className={styles.lead}>{t('fp_sent_to', { email: maskEmail(email) })}</p>
       <FormError>{err.error}</FormError>
       <form className={styles.form} onSubmit={reset} noValidate>
-        <Field label={t(step === 'email' ? 'fp_code' : 'fp_rc')}>
+        <Field label={t('fp_code')}>
           <input
-            className={step === 'email' ? styles.code : undefined}
+            className={styles.code}
             type="text"
             autoComplete="one-time-code"
-            inputMode={step === 'email' ? 'numeric' : 'text'}
-            maxLength={step === 'email' ? 6 : 14}
-            autoCapitalize="characters"
+            inputMode="numeric"
+            maxLength={6}
             value={code}
-            onChange={(e) =>
-              setCode(step === 'email' ? e.target.value.replace(/\D/g, '') : e.target.value)
-            }
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
           />
         </Field>
         <PasswordField
@@ -194,12 +165,10 @@ export function ForgotPassword() {
         <Button variant="primary" type="submit" disabled={busy}>
           {t('fp_reset')}
         </Button>
-        {step === 'email' && <Turnstile ref={captcha} onToken={setToken} />}
-        {step === 'email' && (
-          <Button type="button" onClick={() => void chooseEmail()} disabled={busy}>
-            {t('fp_resend')}
-          </Button>
-        )}
+        <Turnstile ref={captcha} onToken={setToken} />
+        <Button type="button" onClick={() => void chooseEmail()} disabled={busy}>
+          {t('fp_resend')}
+        </Button>
       </form>
       {back}
     </AuthLayout>

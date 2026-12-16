@@ -70,7 +70,6 @@ select tests.logout();
 
 -- Service-only tables are closed to every client
 select tests.login_as(:'adm');
-select tests.throws($$ select * from recovery_codes $$, 'recovery_codes closed to clients (even admins)', 'permission denied');
 select tests.throws($$ select * from notifications_log $$, 'notifications_log closed to clients', 'permission denied');
 select tests.throws($$ select * from rate_limits $$, 'rate_limits closed to clients', 'permission denied');
 select tests.throws($$ select * from admin_allowlist $$, 'admin_allowlist closed to clients', 'permission denied');

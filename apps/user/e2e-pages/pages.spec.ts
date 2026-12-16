@@ -24,6 +24,24 @@ test.describe('app flows', () => {
     await sb.install(page);
   });
 
+  test('reel links open the free tools without an account', async ({ page }) => {
+    const problems = watch(page);
+    await page.goto('/debt-free/#/tools/loan?bal=48600&rate=11&emi=1809&extra=3500');
+    await expect(page.getByRole('heading', { level: 1, name: 'Free money tools' })).toBeVisible();
+    await expect(page.getByText('EMIs left').locator('..')).toContainText('31');
+    await expect(page.getByText('Months sooner').locator('..')).toContainText('21');
+    await page.getByRole('link', { name: 'Money rules' }).click();
+    await expect(page).toHaveURL(/\/debt-free\/#\/tools\/rules$/);
+    await page.getByLabel('Monthly take-home income (₹)').fill('30000');
+    await expect(page.locator('[data-jar="savings"]')).toContainText('₹6,000');
+    await page.goto('/debt-free/#/learn/quiz');
+    await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
+    await page.getByRole('link', { name: 'Module 1: Money basics' }).click();
+    await expect(page).toHaveURL(/\/debt-free\/#\/learn\/basics$/);
+    await expect(page.locator('[data-lesson]')).toHaveCount(10);
+    expect(problems).toEqual([]);
+  });
+
   test('user app: sign in and move around with #/ routes under /debt-free/', async ({ page }) => {
     const problems = watch(page);
     sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });

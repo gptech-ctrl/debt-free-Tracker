@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabase';
 import styles from '../admin.module.css';
 
 const GROUPS: [Parameters<ReturnType<typeof useI18n>['t']>[0], FeatureKey[]][] = [
-  ['ad_g_signin', ['registration', 'otp', 'recovery']],
+  ['ad_g_signin', ['registration', 'otp']],
   ['ad_g_debts', ['payoff', 'breakdown', 'cards']],
   ['ad_g_savings', ['invest', 'goals', 'retire', 'compare', 'budget']],
   ['ad_g_other', ['split', 'calendar', 'emi', 'prepay', 'currency']],

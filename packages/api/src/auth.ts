@@ -233,48 +233,6 @@ export async function resetWithEmailCode(
   return { ok: true };
 }
 
-/** Forgot password, method "Use my recovery code": the Edge Function sets the password (§10.3). */
-export async function resetWithRecoveryCode(
-  client: DftClient,
-  identifier: string,
-  code: string,
-  password: string,
-): Promise<AuthResult> {
-  const { data, error } = await client.functions.invoke<{
-    ok: boolean;
-    error?: AuthErrorKey;
-    vars?: Record<string, number>;
-  }>('verify-recovery-code', { body: { mode: 'redeem', identifier, code, password } });
-  if (error) {
-    // FunctionsHttpError carries the JSON body in error.context (a Response).
-    const ctx = (error as { context?: Response }).context;
-    if (ctx && typeof ctx.json === 'function') {
-      try {
-        const body = (await ctx.json()) as { error?: AuthErrorKey; vars?: Record<string, number> };
-        if (body.error) return fail(body.error, body.vars);
-      } catch {
-        /* fall through */
-      }
-      if (ctx.status === 429) return fail('err_rate_limit', { n: DEFAULT_WAIT_MIN });
-    }
-    return authError(error);
-  }
-  if (!data?.ok) return fail(data?.error ?? 'fp_bad_code', data?.vars);
-  return { ok: true };
-}
-
-/** Create (or replace) the signed-in user's recovery code; returns it once. */
-export async function createRecoveryCode(client: DftClient): Promise<AuthResult<{ code: string }>> {
-  const { data, error } = await client.functions.invoke<{ ok: boolean; code?: string }>(
-    'verify-recovery-code',
-    {
-      body: { mode: 'create' },
-    },
-  );
-  if (error || !data?.code) return authError(error);
-  return { ok: true, code: data.code };
-}
-
 /** Must-change flow: set the new password and clear the flag (§10.2). */
 export async function setNewPassword(client: DftClient, password: string): Promise<AuthResult> {
   const { error } = await client.auth.updateUser({ password });

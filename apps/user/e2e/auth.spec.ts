@@ -18,7 +18,9 @@ const signInForm = async (page: Page, id: string, pw: string) => {
 const expectHome = (page: Page) =>
   expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
 
-test('sign up: email code, recovery code, then Home', async ({ page }) => {
+test('sign up: email code, then Home (no recovery code step)', async ({ page }) => {
+  // An older database may still say recovery is on; it must not matter.
+  sb.features = { registration: true, otp: true, recovery: true };
   await page.goto('/');
   await expect(page).toHaveURL(/\/signin$/);
   await page.getByRole('link', { name: 'Create an account' }).click();
@@ -53,10 +55,9 @@ test('sign up: email code, recovery code, then Home', async ({ page }) => {
   await page.getByLabel('Code').fill('123456');
   await page.getByRole('button', { name: 'Verify' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Save your recovery code' })).toBeVisible();
-  await expect(page.getByTestId('recovery-code')).toHaveText('K7QM-4XPA-9RTD');
-  await page.getByRole('button', { name: "I've saved it" }).click();
   await expectHome(page);
+  await expect(page.getByText(/recovery code/i)).toHaveCount(0);
+  expect(sb.calls.some((c) => c.path.includes('verify-recovery-code'))).toBe(false);
   // Shown once after sign-up (§14.2).
   const welcome = page.getByRole('dialog', { name: "You're all set. Add the app to your phone" });
   await expect(welcome).toBeVisible();
@@ -151,9 +152,15 @@ test('forgot password by email code', async ({ page }) => {
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   // Sign-in has a field with the same label; wait for the new page before filling it.
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Enter the email or mobile number on your account. We'll email you a 6-digit code.",
+    ),
+  ).toBeVisible();
   await page.getByLabel('Email or mobile number').fill('9847012345');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('s•••@example.com')).toBeVisible();
+  await expect(page.getByText(/recovery code/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Email me a code' }).click();
   await expect(page.getByText('We sent a 6-digit code to s•••@example.com.')).toBeVisible();
   await page.getByLabel('Code').fill('222333');
@@ -168,18 +175,14 @@ test('forgot password by email code', async ({ page }) => {
   await expectHome(page);
 });
 
-test('forgot password by recovery code', async ({ page }) => {
-  sb.addUser({ email: 'sunil@example.com', password: PW, recoveryCode: 'K7QM-4XPA-9RTD' });
-  await page.goto('/forgot');
-  await page.getByLabel('Email or mobile number').fill('sunil@example.com');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: /Use my recovery code/ }).click();
-  await page.getByLabel('Use my recovery code').fill('k7qm 4xpa 9rtd');
-  await page.getByLabel('New password').fill(NEW_PW);
-  await page.getByLabel('Confirm password').fill(NEW_PW);
-  await page.getByRole('button', { name: 'Reset password' }).click();
+test('the old recovery-code page address goes nowhere', async ({ page }) => {
+  await page.goto('/recovery-code');
   await expect(page).toHaveURL(/\/signin$/);
-  await signInForm(page, 'sunil@example.com', NEW_PW);
+  sb.addUser({ email: 'sunil@example.com', password: PW });
+  await signInForm(page, 'sunil@example.com', PW);
+  await expectHome(page);
+  await page.goto('/recovery-code');
+  await expect(page).toHaveURL(/\/$/);
   await expectHome(page);
 });
 
@@ -200,7 +203,7 @@ test('a temporary password must be changed before entering the app', async ({ pa
 });
 
 test('feature flags hide sign-up and password reset', async ({ page }) => {
-  sb.features = { registration: false, otp: false, recovery: false };
+  sb.features = { registration: false, otp: false };
   await page.goto('/signin');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create an account' })).toHaveCount(0);

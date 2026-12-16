@@ -44,3 +44,8 @@
   align-items: center;
   gap: 10px;
 }
+.habits {
+  margin: 18px 0;
+  display: grid;
+  gap: 4px;
+}

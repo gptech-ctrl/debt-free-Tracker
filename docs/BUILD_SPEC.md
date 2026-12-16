@@ -2,6 +2,8 @@
 
 Version 1.0 · 7 Dec 2026 · Owner and first admin: **you@example.com**
 
+> **Change, 16 Dec 2026:** recovery codes are removed everywhere (sign-up, sign-in, forgot password, change password, admin switches, Edge Function and the `recovery_codes` table). Password reset is by the emailed 6-digit code only. Sections below that mention recovery codes describe the original design.
+
 This is the full specification for building **Debt-Free Tracker** as two production Progressive Web Apps: a **user app** and a separate **admin app**. Both use a **Supabase** backend. It records every decision made while designing and testing the clickable prototype.
 
 > **For the AI coding tool (Claude Code / Cursor):** read this whole file before writing code. Build in the phase order in §19. The prototype in `reference/` (`index.html` = user app, `admin.html` = admin app) is the **source of truth for UI, copy, Malayalam text and calculation behaviour**. Where this spec and the prototype disagree, **this spec wins**. Never invent copy: port the English and Malayalam strings from the prototype's `S.en` / `S.ml` objects. Keep every calculation in `packages/core` as pure, tested TypeScript.

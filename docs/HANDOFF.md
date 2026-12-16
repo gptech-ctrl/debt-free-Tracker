@@ -36,7 +36,7 @@ Two installable web apps (PWAs) on Supabase:
 ```
 apps/user/src
   app/        shell, tab bar, drawer, install UI, update toast
-  auth/       sign in/up, OTP, recovery code, forgot password, Turnstile
+  auth/       sign in/up, OTP, forgot password, Turnstile
   home/ debts/ savings/ split/ calendar/ more/   feature screens
   lib/        i18n, money (currency), query + persistence, service worker, install, online
   sw/         service worker (push handling)
@@ -98,7 +98,6 @@ End-to-end notes:
 - **Migrations:** schema, helpers, triggers, RLS, RPCs, seeded config, auth support, admin support, reminders.
 - **Access rules (RLS):** users see only their own rows. Split groups are visible to members. Admins read data through `admin_*` RPCs only and cannot read push subscriptions. `notifications_log` is closed to clients.
 - **Edge Functions:**
-  - `verify-recovery-code`: password reset using a recovery code.
   - `delete-account`: blocks deleting the last admin (returns 409).
   - `admin-user-action`:
     - Actions: reset email, temporary password, role, disable/enable, delete, demo data.

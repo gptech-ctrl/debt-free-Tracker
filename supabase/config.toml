@@ -75,10 +75,6 @@ enabled = false
 provider = "turnstile"
 secret = "env(TURNSTILE_SECRET_KEY)"
 
-# The function checks the user JWT itself for "create"; "redeem" is called signed out.
-[functions.verify-recovery-code]
-verify_jwt = false
-
 # The reminders cron sends x-cron-secret, not a user JWT; the function checks the secret
 # itself (and a user JWT for "test" mode).
 [functions.send-reminders]

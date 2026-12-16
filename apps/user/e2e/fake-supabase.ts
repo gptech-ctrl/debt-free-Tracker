@@ -39,7 +39,6 @@ export interface FakeUser {
   banned?: boolean;
   disabled?: boolean;
   mustChange?: boolean;
-  recoveryCode?: string;
   dob?: string;
   annualIncome?: number | null;
   avatarPath?: string | null;
@@ -55,6 +54,7 @@ const OWNED = new Set([
   'investment_payments',
   'goals',
   'user_settings',
+  'expenses',
 ]);
 const b64 = (o: unknown) => toB64u(JSON.stringify(o));
 const jwt = (u: FakeUser) =>
@@ -77,7 +77,7 @@ export class FakeSupabase {
   constructor(readonly base = 'http://supabase.test') {}
 
   users: FakeUser[] = [];
-  features: Record<string, boolean> = { registration: true, otp: true, recovery: true };
+  features: Record<string, boolean> = { registration: true, otp: true };
   announcement = '';
   storage: string[] = [];
   audit: { action: string; target: string | null }[] = [];
@@ -490,23 +490,6 @@ export class FakeSupabase {
       this.users = this.users.filter((x) => x !== u);
       return json(200, { ok: true });
     }
-    if (path === '/functions/v1/verify-recovery-code') {
-      if (body.mode === 'create') {
-        const u = this.byToken(route);
-        if (!u) return json(401, { ok: false, error: 'err_generic' });
-        u.recoveryCode = 'K7QM-4XPA-9RTD';
-        return json(200, { ok: true, code: u.recoveryCode });
-      }
-      const id = String(body.identifier).replace(/\D/g, '').slice(-10);
-      const u = this.users.find((x) => x.email === body.identifier || (id && x.phone === id));
-      const norm = (s: unknown) => String(s).toUpperCase().replace(/[\s-]/g, '');
-      if (!u?.recoveryCode || norm(u.recoveryCode) !== norm(body.code))
-        return json(400, { ok: false, error: 'fp_bad_code' });
-      u.password = String(body.password);
-      u.mustChange = false;
-      delete u.recoveryCode;
-      return json(200, { ok: true });
-    }
 
     // ---------------------------------------------------------------- generic tables
     const tm = /^\/rest\/v1\/([a-z_]+)$/.exec(path);
@@ -520,7 +503,15 @@ export class FakeSupabase {
       const owned = OWNED.has(tm[1]!);
       const match = (r: Record<string, unknown>) =>
         (!owned || r.user_id === u?.id) &&
-        filters.every(([k, v]) => (v.startsWith('eq.') ? String(r[k]) === v.slice(3) : true));
+        filters.every(([k, v]) =>
+          v.startsWith('eq.')
+            ? String(r[k]) === v.slice(3)
+            : v.startsWith('gte.')
+              ? String(r[k]) >= v.slice(4)
+              : v.startsWith('lte.')
+                ? String(r[k]) <= v.slice(4)
+                : true,
+        );
       const out = (list: Record<string, unknown>[]) => {
         if (single)
           return list[0] ? json(200, list[0]) : json(406, { code: 'PGRST116', message: 'no rows' });
@@ -528,8 +519,12 @@ export class FakeSupabase {
       };
       if (method === 'GET') {
         const list = rows.filter(match);
-        const order = url.searchParams.get('order')?.split('.')[0];
-        if (order) list.sort((a, b) => String(a[order]).localeCompare(String(b[order])));
+        // First order column only, e.g. order=spent_on.desc,created_at.desc
+        const [order, dir] = (url.searchParams.get('order') ?? '').split(',')[0]!.split('.');
+        if (order) {
+          list.sort((a, b) => String(a[order]).localeCompare(String(b[order])));
+          if (dir === 'desc') list.reverse();
+        }
         return out(list);
       }
       if (method === 'POST') {

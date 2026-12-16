@@ -48,6 +48,10 @@ import { useDebtActions, useDebts, usePlanSettings } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { typeKey } from '../debts/text';
 import { useGoals, useInvestments, useMarkInvestmentPaid } from '../savings/data';
+import { SafeCard } from '../spend/SpendPage';
+import { useSpendBudget } from '../spend/data';
+import { HabitBanners } from '../habits/Banners';
+import { ProgressCard } from '../habits/Progress';
 import styles from './home.module.css';
 
 /** Home (§7.1). */
@@ -63,6 +67,7 @@ export function Home() {
   const payInv = useMarkInvestmentPaid();
   const sample = useSample();
   const toast = useToast();
+  const spendBudget = useSpendBudget();
   const today = startOfDay();
   const all = useMemo(() => debts ?? [], [debts]);
 
@@ -96,6 +101,8 @@ export function Home() {
     return (
       <>
         {banner}
+        <HabitBanners />
+        <SafeCard link />
         <EmptyState
           level={1}
           title={t('empty_t')}
@@ -152,6 +159,7 @@ export function Home() {
           {t('sample_note')}
         </Note>
       )}
+      <HabitBanners />
       <section className={styles.hero}>
         <span className={styles.lbl}>{fm ? t('free_by') : ''}</span>
         <h1 className={styles.big} style={fm ? undefined : { color: 'var(--red)' }}>
@@ -238,6 +246,15 @@ export function Home() {
           </Link>
         )}
       </StatTiles>
+      <div className={styles.habits}>
+        <SafeCard link />
+        <ProgressCard
+          debts={all}
+          freeBy={fm}
+          sooner={sooner}
+          salaryDay={spendBudget?.salaryDay ?? null}
+        />
+      </div>
       <Columns>
         {next ? (
           <Panel className={next.i.status === 'overdue' ? styles.over : undefined}>

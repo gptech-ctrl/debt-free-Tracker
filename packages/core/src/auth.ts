@@ -72,3 +72,10 @@ export function checkNewPassword(
   if (pw !== confirm) return 'err_pw_match';
   return null;
 }
+
+/** s•••@example.com (§10.3). */
+export function maskEmail(email: string): string {
+  const [user = '', domain = ''] = String(email).split('@');
+  if (!domain) return '•••';
+  return `${user.slice(0, 1)}•••@${domain}`;
+}

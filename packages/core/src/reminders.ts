@@ -1,15 +1,25 @@
 /** Which reminders are due today, and their bilingual copy (§13.1). Pure; send-reminders uses it. */
-import { addMonthsStart, daysBetween, parseDate, toLocalISODate, type ISODate } from './dates';
-import { dueInfo, isActive, type Debt } from './debts';
-import { investmentDues, type Investment } from './investments';
-import { goalSchedule, type Goal } from './goals';
-import { formatMoney, type CurrencyCode } from './format';
+import {
+  addMonthsStart,
+  daysBetween,
+  dueOn,
+  parseDate,
+  toLocalISODate,
+  type ISODate,
+} from './dates.ts';
+import { cleanSalaryDay } from './spending.ts';
+import { cleanMoneyDateDay } from './habits.ts';
+import { dueInfo, isActive, type Debt } from './debts.ts';
+import { investmentDues, type Investment } from './investments.ts';
+import { goalSchedule, type Goal } from './goals.ts';
+import { formatMoney, type CurrencyCode } from './format.ts';
 
-export type ReminderKind = 'due' | 'overdue' | 'renewal' | 'invest' | 'goal';
+export type ReminderKind =
+  'due' | 'overdue' | 'renewal' | 'invest' | 'goal' | 'payday' | 'money_date' | 'morning';
 
 export interface Reminder {
   kind: ReminderKind;
-  refType: 'debt' | 'investment' | 'goal';
+  refType: 'debt' | 'investment' | 'goal' | 'user';
   refId: string;
   /** The date this reminder is about. */
   dueDate: ISODate;
@@ -30,6 +40,16 @@ export interface ReminderInput {
   daysBefore: number;
   /** Goal deposits on the 1st (optional, §13.1). */
   goalReminders?: boolean;
+  /** Salary-day, Money Date and morning reminders; refId is the user's id. */
+  habits?: {
+    userId: string;
+    salaryDay: number | null;
+    payday: boolean;
+    moneyDate: boolean;
+    moneyDateDay: number;
+    /** Safe to spend today, or null when the morning reminder is off or there's no budget. */
+    morning: number | null;
+  };
 }
 
 export const RENEWAL_DAYS = [30, 15, 7, 0] as const;
@@ -114,6 +134,29 @@ export function remindersDue(input: ReminderInput, today: Date): Reminder[] {
         url: '/savings/goals',
       });
     }
+
+  const h = input.habits;
+  if (h) {
+    const iso = toLocalISODate(today);
+    const base = { refType: 'user' as const, refId: h.userId, dueDate: iso, name: '', days: 0 };
+    if (
+      h.payday &&
+      h.salaryDay &&
+      dueOn(today.getFullYear(), today.getMonth(), cleanSalaryDay(h.salaryDay)).getTime() ===
+        today.getTime()
+    )
+      out.push({ ...base, kind: 'payday', logKind: 'payday', amount: 0, url: '/spend' });
+    if (h.moneyDate && today.getDate() === cleanMoneyDateDay(h.moneyDateDay))
+      out.push({
+        ...base,
+        kind: 'money_date',
+        logKind: 'money_date',
+        amount: 0,
+        url: '/money-date',
+      });
+    if (h.morning != null)
+      out.push({ ...base, kind: 'morning', logKind: 'morning', amount: h.morning, url: '/spend' });
+  }
   return out;
 }
 
@@ -129,6 +172,12 @@ export function reminderText(r: Reminder, t: Translate, cur: CurrencyCode = 'INR
       return r.days === 0 ? t('rem_renew_today', v) : t('rem_renew_in', v);
     case 'goal':
       return t('rem_goal', v);
+    case 'payday':
+      return t('rem_payday');
+    case 'money_date':
+      return t('rem_money_date');
+    case 'morning':
+      return t('rem_morning', v);
     default:
       return r.days === 0
         ? t('rem_due_today', v)

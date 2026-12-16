@@ -1,5 +1,5 @@
 /** Typed shapes for the jsonb settings and app_config values (§9.3, §12, §17). */
-import type { Preset, Split } from '@dft/core';
+import type { Fund, Preset, Split } from '@dft/core';
 
 export interface BudgetSettings {
   income: number;
@@ -12,6 +12,10 @@ export interface BudgetSettings {
   invested_now: number;
   real_return: number;
   withdrawal_rate: number;
+  /** Day of the month the salary comes (1–31); null until set. */
+  salary_day: number | null;
+  /** Small monthly funds inside a jar, e.g. Petrol ₹500. */
+  funds: Fund[];
 }
 
 export interface RetirementSettings {
@@ -42,11 +46,18 @@ export interface ReminderSettings {
   tz: string;
   /** Goal deposit reminders on the 1st (optional, §13.1). */
   goals: boolean;
+  /** Salary day: pay EMIs and the extra first. */
+  payday: boolean;
+  /** Morning: how much is safe to spend today. */
+  morning: boolean;
+  /** Monthly Money Date on money_date_day (1–28). */
+  money_date: boolean;
+  money_date_day: number;
 }
 
 export const BUDGET_DEFAULTS: BudgetSettings = {
   income: 0,
-  preset: 'india',
+  preset: 'jars',
   custom: { ess: 50, fun: 5, debt: 20, goals: 10, inv: 15 },
   housing: null,
   essentials: 0,
@@ -54,6 +65,8 @@ export const BUDGET_DEFAULTS: BudgetSettings = {
   invested_now: 0,
   real_return: 5,
   withdrawal_rate: 4,
+  salary_day: null,
+  funds: [],
 };
 
 export const RETIREMENT_SETTINGS_DEFAULTS: RetirementSettings = {
@@ -78,6 +91,10 @@ export const REMINDER_DEFAULTS: ReminderSettings = {
   time: '08:00',
   tz: 'Asia/Kolkata',
   goals: false,
+  payday: true,
+  morning: false,
+  money_date: true,
+  money_date_day: 28,
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -100,7 +117,6 @@ export function withDefaults<T extends object>(defaults: T, stored: unknown): T 
 export const FEATURE_KEYS = [
   'registration',
   'otp',
-  'recovery',
   'payoff',
   'breakdown',
   'cards',

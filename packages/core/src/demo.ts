@@ -3,8 +3,8 @@
  * seeded generator, so every run makes the same people. Loan sizes scale with income.
  * Rows use database column names; the admin-user-action Edge Function inserts them.
  */
-import { addMonthsStart, dueOn, toISOMonth, toLocalISODate } from './dates';
-import { emi } from './loans';
+import { addMonthsStart, dueOn, toISOMonth, toLocalISODate } from './dates.ts';
+import { emi } from './loans.ts';
 
 export const DEMO_SCREENS = [
   'home',

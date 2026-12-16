@@ -7,6 +7,8 @@ import { execFileSync } from 'node:child_process';
 // RPCs that make up the client API (helpers used by policies/triggers are left out).
 const API_FUNCTIONS = [
   'email_for_identifier',
+  'email_for_phone_login',
+  'email_for_reset',
   'phone_available',
   'has_accounts',
   'log_login',

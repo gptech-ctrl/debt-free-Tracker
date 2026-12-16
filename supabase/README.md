@@ -61,13 +61,8 @@ are out of date.
 
 ## Phase 4: auth
 
-- **`verify-recovery-code`** (Edge Function, `verify_jwt = false`):
-  - `create` checks the caller's JWT itself and returns a new code once. Only a salted
-    PBKDF2-SHA-256 hash is stored, and a used code is deleted.
-  - `redeem` is rate-limited per IP (10 per 10 minutes) and per account (5 per 10 minutes).
-    An unknown account and a wrong code give the same answer.
-  - The handler logic (`handler.ts`) is tested in Node from `packages/api/test/functions`.
-    Before deploying, run `pnpm functions:copy-core`.
+- **Password reset** is by the emailed 6-digit code only. Recovery codes were removed
+  (migration `20261216000300_remove_recovery_codes.sql` drops their table and switch).
 - **Turnstile:** `[auth.captcha]` is off locally. In production, set the secret in Auth
   settings and `VITE_TURNSTILE_SITE_KEY` in both apps. With no site key, the forms send no
   token.

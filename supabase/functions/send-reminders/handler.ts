@@ -3,8 +3,11 @@
 //   reminders by web push, once each (notifications_log); expired subscriptions are deleted.
 //   test (signed-in user): one test notification to each of the caller's devices.
 import {
+  budgetFromSettings,
   reminderText,
   remindersDue,
+  safeToSpend,
+  type Spend,
   type CurrencyCode,
   type Debt,
   type Goal,
@@ -23,6 +26,11 @@ export interface Prefs {
   time: string;
   tz: string;
   goals: boolean;
+  /** Habit reminders (missing in older saved settings: payday and Money Date default on). */
+  payday?: boolean;
+  morning?: boolean;
+  money_date?: boolean;
+  money_date_day?: number;
 }
 export interface DueUser {
   userId: string;
@@ -45,7 +53,15 @@ export interface Deps {
   pushUsers(): Promise<DueUser[]>;
   subsOf(userId: string): Promise<Sub[]>;
   langOf(userId: string): Promise<'en' | 'ml'>;
-  loadData(userId: string): Promise<{ debts: Debt[]; investments: Investment[]; goals: Goal[] }>;
+  loadData(userId: string): Promise<{
+    debts: Debt[];
+    investments: Investment[];
+    goals: Goal[];
+    /** user_settings.budget as stored. */
+    budget?: unknown;
+    /** Expenses from the start of the current salary cycle (for the morning number). */
+    spends?: Spend[];
+  }>;
   /** Keys already in notifications_log, as `${kind}|${refType}|${refId}|${dueDate}`. */
   sentKeys(userId: string, reminders: Reminder[]): Promise<Set<string>>;
   logSent(userId: string, r: Reminder): Promise<void>;
@@ -181,8 +197,33 @@ async function remindUser(
   counted();
   const today = localParts(now, tz).date;
   const data = await deps.loadData(u.userId);
+  const b = budgetFromSettings(data.budget);
+  const morning =
+    u.prefs.morning === true && b.income > 0
+      ? safeToSpend({
+          income: b.income,
+          split: b.split,
+          salaryDay: b.salaryDay,
+          expenses: data.spends ?? [],
+          debts: data.debts,
+          funds: b.funds,
+          today,
+        }).today
+      : null;
   const due = remindersDue(
-    { ...data, daysBefore: u.prefs.days_before, goalReminders: u.prefs.goals },
+    {
+      ...data,
+      daysBefore: u.prefs.days_before,
+      goalReminders: u.prefs.goals,
+      habits: {
+        userId: u.userId,
+        salaryDay: b.salaryDay,
+        payday: u.prefs.payday !== false,
+        moneyDate: u.prefs.money_date !== false,
+        moneyDateDay: Number(u.prefs.money_date_day ?? 28),
+        morning,
+      },
+    },
     today,
   );
   if (!due.length) return 0;

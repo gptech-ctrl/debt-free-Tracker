@@ -16,7 +16,7 @@ const RESEND_AFTER = 60;
 /** Verify email (§10.1 step 2): 6-digit code, "Resend code" after 60 seconds. */
 export function VerifyEmail() {
   const { t } = useI18n();
-  const { features, status } = useAuth();
+  const { status } = useAuth();
   const nav = useNavigate();
   const pending = pendingSignup.get();
   const [code, setCode] = useState('');
@@ -33,15 +33,12 @@ export function VerifyEmail() {
   }, [wait]);
 
   // Move on only once the auth provider has the new session and profile; navigating earlier
-  // would meet the signed-out guard and skip the recovery code.
+  // would meet the signed-out guard.
   useEffect(() => {
     if (!verified || status !== 'signedIn') return;
-    if (features.recovery) nav('/recovery-code', { replace: true });
-    else {
-      flow.clear();
-      nav('/', { replace: true });
-    }
-  }, [verified, status, features.recovery, nav]);
+    flow.clear();
+    nav('/', { replace: true, state: { welcome: true } });
+  }, [verified, status, nav]);
 
   if (!pending && !verified) return <Navigate to="/signin" replace />;
   const email = pending?.email ?? '';

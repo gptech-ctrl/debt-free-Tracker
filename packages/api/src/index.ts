@@ -13,3 +13,4 @@ export * from './split';
 export * from './account';
 export * from './admin';
 export * from './reminders';
+export * from './spending';

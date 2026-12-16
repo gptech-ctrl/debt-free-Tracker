@@ -5,10 +5,12 @@ import { baseMinimum } from './payoff.ts';
 
 export type Bucket = 'ess' | 'fun' | 'debt' | 'goals' | 'inv';
 export const BUCKETS: readonly Bucket[] = ['ess', 'fun', 'debt', 'goals', 'inv'];
-export type Preset = 'six' | 'five' | 'india' | 'custom';
+export type Preset = 'jars' | 'six' | 'five' | 'india' | 'custom';
 export type Split = Record<Bucket, number>;
 
 export const PRESETS: Record<Exclude<Preset, 'custom'>, Split> = {
+  /** Salary jars: 50% needs, 30% wants, 20% savings (half to goals, half to investing). */
+  jars: { ess: 50, fun: 30, debt: 0, goals: 10, inv: 10 },
   six: { ess: 50, fun: 5, debt: 0, goals: 25, inv: 20 },
   five: { ess: 55, fun: 5, debt: 10, goals: 15, inv: 15 },
   india: { ess: 50, fun: 5, debt: 20, goals: 10, inv: 15 },

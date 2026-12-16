@@ -93,6 +93,15 @@ export function SignIn() {
           {t('au_forgot')}
         </Link>
       </p>
+      <p className={styles.foot}>
+        <Link className={styles.link} to="/tools/rules">
+          {t('tl_open')}
+        </Link>
+        {' · '}
+        <Link className={styles.link} to="/learn">
+          {t('lr_open')}
+        </Link>
+      </p>
       <InstallStrip />
       {features.registration && (
         <p className={styles.foot}>

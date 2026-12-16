@@ -213,6 +213,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      expenses: {
+        Row: {
+          id: string;
+          user_id: string;
+          amount: number;
+          jar: string;
+          category: string;
+          note: string | null;
+          spent_on: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          amount: number;
+          jar: string;
+          category: string;
+          note?: string | null;
+          spent_on?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          amount?: number;
+          jar?: string;
+          category?: string;
+          note?: string | null;
+          spent_on?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       goals: {
         Row: {
           id: string;
@@ -399,6 +435,24 @@ export type Database = {
           user_agent?: string | null;
           created_at?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      must_change_snapshots: {
+        Row: {
+          user_id: string;
+          pw_hash: string | null;
+          taken_at: string;
+        };
+        Insert: {
+          user_id: string;
+          pw_hash?: string | null;
+          taken_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          pw_hash?: string | null;
+          taken_at?: string;
         };
         Relationships: [];
       };
@@ -591,30 +645,6 @@ export type Database = {
           key?: string;
           window_start?: string;
           hits?: number;
-        };
-        Relationships: [];
-      };
-      recovery_codes: {
-        Row: {
-          user_id: string;
-          code_hash: string;
-          salt: string;
-          created_at: string;
-          updated_at: string;
-        };
-        Insert: {
-          user_id: string;
-          code_hash: string;
-          salt: string;
-          created_at?: string;
-          updated_at?: string;
-        };
-        Update: {
-          user_id?: string;
-          code_hash?: string;
-          salt?: string;
-          created_at?: string;
-          updated_at?: string;
         };
         Relationships: [];
       };
@@ -864,6 +894,7 @@ export type Database = {
           reminders: Json;
           created_at: string;
           updated_at: string;
+          habits: Json;
         };
         Insert: {
           user_id: string;
@@ -876,6 +907,7 @@ export type Database = {
           reminders?: Json;
           created_at?: string;
           updated_at?: string;
+          habits?: Json;
         };
         Update: {
           user_id?: string;
@@ -888,6 +920,7 @@ export type Database = {
           reminders?: Json;
           created_at?: string;
           updated_at?: string;
+          habits?: Json;
         };
         Relationships: [];
       };

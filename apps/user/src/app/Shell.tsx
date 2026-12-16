@@ -192,6 +192,10 @@ function ShellFrame() {
         {features.prepay && (
           <DrawerItem icon="prepay" label={t('prepay')} onClick={() => go('/prepay')} />
         )}
+        <DrawerItem icon="invest" label={t('sp_h')} onClick={() => go('/spend')} />
+        <DrawerItem icon="calendar" label={t('md_h')} onClick={() => go('/money-date')} />
+        <DrawerItem icon="goal" label={t('lr_h')} onClick={() => go('/learn')} />
+        <DrawerItem icon="savings" label={t('tl_title')} onClick={() => go('/tools/rules')} />
         <DrawerItem icon="data" label={t('data')} onClick={() => go('/data')} />
         <DrawerItem icon="reminders" label={t('dr_rem')} onClick={() => go('/reminders')} />
         {!isStandalone() && (

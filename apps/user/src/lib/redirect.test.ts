@@ -9,9 +9,17 @@ describe('redirectFor', () => {
     for (const p of ['/signin', '/signup', '/verify', '/forgot'])
       expect(redirectFor(p, 'signedOut', false, null)).toBeNull();
   });
+  it('opens the free money tools to everyone, but a forced password change comes first', () => {
+    expect(redirectFor('/tools/loan', 'signedOut', false, null)).toBeNull();
+    expect(redirectFor('/tools', 'signedOut', false, null)).toBeNull();
+    expect(redirectFor('/toolsx', 'signedOut', false, null)).toBe('/signin');
+    expect(redirectFor('/learn/quiz', 'signedOut', false, null)).toBeNull();
+    expect(redirectFor('/spend', 'signedOut', false, null)).toBe('/signin');
+    expect(redirectFor('/tools/rules', 'signedIn', false, null)).toBeNull();
+    expect(redirectFor('/tools/rules', 'signedIn', true, null)).toBe('/set-password');
+  });
   it('keeps signed-in users out of the sign-in screens', () => {
     expect(redirectFor('/signin', 'signedIn', false, null)).toBe('/');
-    expect(redirectFor('/recovery-code', 'signedIn', false, null)).toBe('/');
     expect(redirectFor('/debts', 'signedIn', false, null)).toBeNull();
   });
   it('forces a new password when the admin set a temporary one', () => {
@@ -22,7 +30,6 @@ describe('redirectFor', () => {
   });
   it('lets multi-step flows finish while the session changes', () => {
     expect(redirectFor('/verify', 'signedIn', false, 'onboarding')).toBeNull();
-    expect(redirectFor('/recovery-code', 'signedIn', false, 'onboarding')).toBeNull();
     expect(redirectFor('/forgot', 'signedIn', false, 'resetting')).toBeNull();
     expect(redirectFor('/forgot', 'signedIn', false, null)).toBe('/');
   });

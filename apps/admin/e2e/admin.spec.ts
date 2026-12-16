@@ -91,6 +91,7 @@ test('feature controls and announcement', async ({ page }) => {
   await signIn(page);
   await page.getByRole('link', { name: 'Feature controls' }).click();
   const sw = page.getByRole('switch', { name: 'Split expenses' });
+  await expect(page.getByRole('switch', { name: 'Reset with a recovery code' })).toHaveCount(0);
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await sw.click();
   await expect(sw).toHaveAttribute('aria-checked', 'false');

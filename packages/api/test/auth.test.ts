@@ -4,7 +4,6 @@ import {
   signIn,
   signUp,
   waitMinutes,
-  resetWithRecoveryCode,
   setNewPassword,
   type DftClient,
 } from '../src/index';
@@ -141,29 +140,6 @@ describe('signUp', () => {
       auth: { signUp: async () => ({ data: { user: { identities: [] } }, error: null }) },
     });
     expect(await signUp(c, input)).toMatchObject({ error: 'err_taken_email' });
-  });
-});
-
-describe('recovery code redeem', () => {
-  it('returns the function error key from the response body', async () => {
-    const context = new Response(JSON.stringify({ ok: false, error: 'fp_bad_code' }), {
-      status: 400,
-    });
-    const c = fakeClient({
-      invoke: async () => ({ data: null, error: { name: 'FunctionsHttpError', context } }),
-    });
-    expect(await resetWithRecoveryCode(c, 'a@b.co', 'AAAA-AAAA-AAAA', 'x')).toMatchObject({
-      error: 'fp_bad_code',
-    });
-  });
-  it('maps 429 to the rate-limit message', async () => {
-    const context = new Response('no', { status: 429 });
-    const c = fakeClient({
-      invoke: async () => ({ data: null, error: { name: 'FunctionsHttpError', context } }),
-    });
-    expect(await resetWithRecoveryCode(c, 'a@b.co', 'AAAA-AAAA-AAAA', 'x')).toMatchObject({
-      error: 'err_rate_limit',
-    });
   });
 });
 

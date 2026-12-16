@@ -1,7 +1,13 @@
 // Deno entry point for send-reminders. Deploy after `pnpm functions:copy-core` (§3).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3';
-import { debtFromRow, goalFromRow, investmentFromRow } from '../_shared/api/mappers.ts';
+import {
+  debtFromRow,
+  goalFromRow,
+  investmentFromRow,
+  spendFromRow,
+} from '../_shared/api/mappers.ts';
+import { budgetFromSettings, cycleBack, toLocalISODate } from '../_shared/core/index.ts';
 import en from '../_shared/i18n/en.json' with { type: 'json' };
 import ml from '../_shared/i18n/ml.json' with { type: 'json' };
 import { handle, type Deps } from './handler.ts';
@@ -54,6 +60,10 @@ const deps: Deps = {
             time: typeof r.time === 'string' ? r.time : '08:00',
             tz: typeof r.tz === 'string' ? r.tz : 'Asia/Kolkata',
             goals: r.goals === true,
+            payday: r.payday !== false,
+            morning: r.morning === true,
+            money_date: r.money_date !== false,
+            money_date_day: Number(r.money_date_day ?? 28),
           },
           subs: (subs ?? []).filter((s) => s.user_id === p.id),
         };
@@ -71,12 +81,24 @@ const deps: Deps = {
     return data?.lang === 'ml' ? 'ml' : 'en';
   },
   async loadData(userId) {
-    const [d, dp, i, ip, g] = await Promise.all([
+    const { data: st } = await admin
+      .from('user_settings')
+      .select('budget')
+      .eq('user_id', userId)
+      .maybeSingle();
+    const b = budgetFromSettings(st?.budget);
+    // A day of slack on each side covers any time zone.
+    const start = cycleBack(new Date(), b.salaryDay, 0).start;
+    const from = toLocalISODate(
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1),
+    );
+    const [d, dp, i, ip, g, e] = await Promise.all([
       admin.from('debts').select('*').eq('user_id', userId),
       admin.from('debt_payments').select('*').eq('user_id', userId),
       admin.from('investments').select('*').eq('user_id', userId),
       admin.from('investment_payments').select('*').eq('user_id', userId),
       admin.from('goals').select('*').eq('user_id', userId),
+      admin.from('expenses').select('*').eq('user_id', userId).gte('spent_on', from),
     ]);
     return {
       debts: (d.data ?? []).map((r) =>
@@ -87,6 +109,8 @@ const deps: Deps = {
       ),
       investments: (i.data ?? []).map((r) => investmentFromRow(r, ip.data ?? [])),
       goals: (g.data ?? []).map(goalFromRow),
+      budget: st?.budget,
+      spends: (e.data ?? []).map(spendFromRow),
     };
   },
   async sentKeys(userId, reminders) {
