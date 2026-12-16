@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  AppHeader,
   ChipGroup,
   ConfirmButton,
   Meter,
@@ -252,5 +253,28 @@ describe('Toast undo chaining', () => {
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+});
+
+describe('AppHeader', () => {
+  it('makes the app name a link home when homeHref is given', () => {
+    render(<AppHeader appName="Debt-Free Tracker" homeHref="/" homeLabel="Home" />);
+    const link = screen.getByRole('link', { name: 'Debt-Free Tracker' });
+    expect(link.getAttribute('href')).toBe('/');
+    expect(link.getAttribute('title')).toBe('Home');
+  });
+  it('uses the given link component', () => {
+    const Spy = vi.fn((p: { href: string; children: React.ReactNode; className?: string }) => (
+      <a data-spy href={p.href} className={p.className}>
+        {p.children}
+      </a>
+    ));
+    render(<AppHeader appName="Admin" homeHref="/" linkComponent={Spy} />);
+    expect(screen.getByRole('link', { name: 'Admin' }).hasAttribute('data-spy')).toBe(true);
+  });
+  it('keeps the app name as plain text without homeHref', () => {
+    render(<AppHeader appName="Debt-Free Tracker" />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText('Debt-Free Tracker')).toBeTruthy();
   });
 });

@@ -764,6 +764,7 @@
   "vf_resend": "Resend code",
   "vf_wait": "Resend code in {s}s",
   "vf_sent": "A new code is on its way.",
+  "fp_sent_toast": "Code sent to your registered email.",
   "fp_sent_to": "We sent a 6-digit code to {email}.",
   "au_income_mo": "≈ {x} a month",
   "au_consent": "I agree to the {privacy} and {terms}.",

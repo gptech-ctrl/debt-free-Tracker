@@ -101,3 +101,22 @@ test('feature controls and announcement', async ({ page }) => {
   await expect(page.getByText('Saved')).toBeVisible();
   expect(sb.announcement).toBe('Onam offer: new budget presets');
 });
+
+test('forgot password emails the code straight away', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  await page.goto('/forgot');
+  await page.getByLabel('Email or mobile number').fill('admin@example.com');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Code sent to your registered email.')).toBeVisible();
+  await expect(page.getByText('We sent a 6-digit code to a•••@example.com.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0);
+});
+
+test('the app name in the header goes to the dashboard', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  await signIn(page);
+  await page.getByRole('link', { name: 'Feature controls' }).click();
+  await expect(page).toHaveURL(/\/features$/);
+  await page.getByRole('banner').getByRole('link', { name: 'DFT Admin' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Icon } from '../icons';
 import { Avatar } from './Avatar';
+import type { TabLinkProps } from './TabNav';
 import styles from './AppHeader.module.css';
 
 export interface AppHeaderProps {
@@ -16,6 +17,12 @@ export interface AppHeaderProps {
   right?: ReactNode;
   /** Tabs rendered under the bar on wide screens (fixed at the bottom on phones). */
   nav?: ReactNode;
+  /** When set, the app name is a link to this address (Home). */
+  homeHref?: string;
+  /** Tooltip for the home link, e.g. "Home". */
+  homeLabel?: string;
+  /** The router's link component (defaults to a plain anchor), as in TabNav. */
+  linkComponent?: ComponentType<TabLinkProps>;
 }
 
 /** Sticky header: avatar · brand ………… right controls · "+" (§5.3). */
@@ -28,7 +35,16 @@ export function AppHeader({
   addLabel = 'Add',
   right,
   nav,
+  homeHref,
+  homeLabel,
+  linkComponent: Link = PlainLink,
 }: AppHeaderProps) {
+  const brand = (
+    <>
+      <Icon name="brand" size={26} strokeWidth={2} />
+      <span>{appName}</span>
+    </>
+  );
   return (
     <header className={styles.top}>
       <div className={styles.bar}>
@@ -43,10 +59,13 @@ export function AppHeader({
             <span className="sr-only">{menuLabel}</span>
           </button>
         )}
-        <div className={styles.brand}>
-          <Icon name="brand" size={26} strokeWidth={2} />
-          <span>{appName}</span>
-        </div>
+        {homeHref ? (
+          <Link href={homeHref} className={styles.brand} title={homeLabel}>
+            {brand}
+          </Link>
+        ) : (
+          <div className={styles.brand}>{brand}</div>
+        )}
         {right}
         {onAdd && (
           <button
@@ -63,5 +82,13 @@ export function AppHeader({
       </div>
       {nav}
     </header>
+  );
+}
+
+function PlainLink({ href, children, ...rest }: TabLinkProps) {
+  return (
+    <a href={href} {...rest}>
+      {children}
+    </a>
   );
 }

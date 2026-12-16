@@ -14,6 +14,7 @@ export interface TabLinkProps {
   href: string;
   className?: string;
   'aria-current'?: 'page';
+  title?: string;
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
   children: ReactNode;
 }

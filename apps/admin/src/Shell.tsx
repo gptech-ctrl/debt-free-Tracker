@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { AppHeader, AppMain, Button, Icon, cx, type IconName } from '@dft/ui';
+import { Link, NavLink, Outlet, useNavigate, type LinkProps } from 'react-router-dom';
+import { AppHeader, AppMain, Button, Icon, cx, type IconName, type TabLinkProps } from '@dft/ui';
 import { useAuth } from './auth/AuthProvider';
 import { useI18n } from './lib/i18n';
 import { userAppUrl } from './lib/supabase';
@@ -7,6 +7,10 @@ import styles from './admin.module.css';
 import auth from './auth/auth.module.css';
 
 /** Signed-in admin frame: sidebar on desktop, scrollable tabs on phones (§8.1). */
+function RouterLink({ href, ...rest }: TabLinkProps) {
+  return <Link to={href} {...(rest as Omit<LinkProps, 'to'>)} />;
+}
+
 export function Shell() {
   const { t, lang, setLang } = useI18n();
   const { signOut } = useAuth();
@@ -21,6 +25,9 @@ export function Shell() {
     <>
       <AppHeader
         appName={t('ad_brand')}
+        homeHref="/"
+        homeLabel={t('ad_dash')}
+        linkComponent={RouterLink}
         right={
           <div className={styles.right}>
             <button

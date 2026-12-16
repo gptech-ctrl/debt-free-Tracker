@@ -25,6 +25,15 @@
   white-space: nowrap;
   overflow: hidden;
 }
+.brand:is(a) {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm, 8px);
+}
+.brand:is(a):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
 .brand svg {
   color: var(--blue);
   flex: none;

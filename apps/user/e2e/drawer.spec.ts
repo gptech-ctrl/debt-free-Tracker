@@ -131,3 +131,12 @@ test('delete my account', async ({ page }) => {
   await expect(page).toHaveURL(/\/signin$/);
   expect(sb.users).toHaveLength(0);
 });
+
+test('the app name in the header goes to Home', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/reminders');
+  await expect(page.getByRole('heading', { level: 1, name: 'Reminders' })).toBeVisible();
+  await page.getByRole('banner').getByRole('link', { name: 'Debt-Free Tracker' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
+});

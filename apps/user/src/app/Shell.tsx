@@ -131,6 +131,9 @@ function ShellFrame() {
     <>
       <AppHeader
         appName={t('app')}
+        homeHref="/"
+        homeLabel={t('nav_home')}
+        linkComponent={RouterLink}
         user={{ name, avatarUrl: photo }}
         menuLabel={t('dr_menu')}
         onAvatarClick={() => setDrawer(true)}

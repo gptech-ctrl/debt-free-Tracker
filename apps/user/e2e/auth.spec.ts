@@ -159,10 +159,12 @@ test('forgot password by email code', async ({ page }) => {
   ).toBeVisible();
   await page.getByLabel('Email or mobile number').fill('9847012345');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('s•••@example.com')).toBeVisible();
-  await expect(page.getByText(/recovery code/i)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
+  // No choice step: the code is emailed right away and the reset form opens.
+  await expect(page.getByText('Code sent to your registered email.')).toBeVisible();
   await expect(page.getByText('We sent a 6-digit code to s•••@example.com.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toHaveCount(0);
+  await expect(page.getByText(/recovery code/i)).toHaveCount(0);
+  expect(sb.calls.filter((c) => c.path.startsWith('POST /auth/v1/recover'))).toHaveLength(1);
   await page.getByLabel('Code').fill('222333');
   await page.getByLabel('New password').fill(NEW_PW);
   await page.getByLabel('Confirm password').fill(NEW_PW);

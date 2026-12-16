@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { checkNewPassword, maskEmail } from '@dft/core';
 import { resetWithEmailCode, resolveIdentifier, sendResetCode } from '@dft/api';
-import { Button, Field, OptionCard } from '@dft/ui';
+import { Button, Field, useToast } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { flow } from '../lib/flow';
@@ -13,13 +13,17 @@ import { Turnstile, captchaRequired, type TurnstileHandle } from './Turnstile';
 import { useFormError } from './useAuthError';
 import styles from './auth.module.css';
 
-type Step = 'id' | 'choose' | 'email';
+type Step = 'id' | 'email';
 
-/** Forgot password (§10.3): by a 6-digit code sent by email; turned off when the otp flag is off. */
+/**
+ * Forgot password (§10.3): Continue emails a 6-digit code straight away and opens the reset
+ * form. Turned off when the otp flag is off.
+ */
 export function ForgotPassword() {
   const { t } = useI18n();
   const { features } = useAuth();
   const nav = useNavigate();
+  const toast = useToast();
   const [step, setStep] = useState<Step>('id');
   const [identifier, setIdentifier] = useState('');
   const [email, setEmail] = useState('');
@@ -52,25 +56,39 @@ export function ForgotPassword() {
     e.preventDefault();
     if (!supabase || busy) return;
     if (!identifier.trim()) return err.set(t('err_req'));
-    setBusy(true);
-    const r = await resolveIdentifier(supabase, identifier);
-    setBusy(false);
-    if (!r.ok) return err.fromFailure(r);
-    err.clear();
-    setEmail(r.email);
-    setStep('choose');
-  }
-
-  async function chooseEmail() {
-    if (!supabase || busy) return;
     if (captchaRequired() && !token) return err.set(t('err_captcha'));
     setBusy(true);
-    const r = await sendResetCode(supabase, email, token);
-    captcha.current?.reset();
+    const r = await resolveIdentifier(supabase, identifier);
+    if (!r.ok) {
+      setBusy(false);
+      return err.fromFailure(r);
+    }
+    setEmail(r.email);
+    const sent = await sendCode(r.email);
     setBusy(false);
-    if (!r.ok) return err.fromFailure(r);
+    if (sent) setStep('email');
+  }
+
+  /** Email a reset code; true when it went out. */
+  async function sendCode(to: string): Promise<boolean> {
+    if (!supabase) return false;
+    const r = await sendResetCode(supabase, to, token);
+    captcha.current?.reset();
+    if (!r.ok) {
+      err.fromFailure(r);
+      return false;
+    }
     err.clear();
-    setStep('email');
+    toast.show(t('fp_sent_toast'));
+    return true;
+  }
+
+  async function resend() {
+    if (busy) return;
+    if (captchaRequired() && !token) return err.set(t('err_captcha'));
+    setBusy(true);
+    await sendCode(email);
+    setBusy(false);
   }
 
   async function reset(e: FormEvent) {
@@ -105,6 +123,7 @@ export function ForgotPassword() {
               onChange={(e) => setIdentifier(e.target.value)}
             />
           </Field>
+          <Turnstile ref={captcha} onToken={setToken} />
           <Button variant="primary" type="submit" disabled={busy}>
             {t('fp_continue')}
           </Button>
@@ -113,28 +132,9 @@ export function ForgotPassword() {
       </AuthLayout>
     );
 
-  if (step === 'choose')
-    return (
-      <AuthLayout>
-        <h1>{t('fp_h')}</h1>
-        <p className={styles.lead}>{maskEmail(email)}</p>
-        <FormError>{err.error}</FormError>
-        <div className={styles.form}>
-          <Turnstile ref={captcha} onToken={setToken} />
-          <OptionCard
-            pressed={false}
-            title={t('fp_email')}
-            onClick={() => void chooseEmail()}
-            disabled={busy}
-          />
-        </div>
-        {back}
-      </AuthLayout>
-    );
-
   return (
     <AuthLayout>
-      <h1>{t('fp_email')}</h1>
+      <h1>{t('fp_h')}</h1>
       <p className={styles.lead}>{t('fp_sent_to', { email: maskEmail(email) })}</p>
       <FormError>{err.error}</FormError>
       <form className={styles.form} onSubmit={reset} noValidate>
@@ -166,7 +166,7 @@ export function ForgotPassword() {
           {t('fp_reset')}
         </Button>
         <Turnstile ref={captcha} onToken={setToken} />
-        <Button type="button" onClick={() => void chooseEmail()} disabled={busy}>
+        <Button type="button" onClick={() => void resend()} disabled={busy}>
           {t('fp_resend')}
         </Button>
       </form>
