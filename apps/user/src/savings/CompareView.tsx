@@ -13,6 +13,8 @@ import {
   Note,
   Panel,
   VBars,
+  useToast,
+  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useDebts } from '../debts/data';
@@ -31,6 +33,7 @@ const example = (): Opt[] =>
 /** Compare options by NPV (§7.9, §11.10). */
 export function CompareView() {
   const { t } = useI18n();
+  const toast = useToast();
   const { data: debts = [] } = useDebts();
   const { data, save } = useSavingsSettings();
   const stored = data && {
@@ -38,7 +41,7 @@ export function CompareView() {
     options: data.npv.options.length ? data.npv.options : example(),
   };
   const [N, setN] = useDraft<NpvSettings>(stored, (v) => save({ npv: v }));
-  if (!N) return <div aria-busy="true" />;
+  if (!N) return <Skeleton variant="form" label={t('loading')} />;
   const loan = Math.max(
     0,
     ...debts.filter((d) => isActive(d) && d.type === 'loan').map((d) => +(d.rate ?? 0) || 0),
@@ -121,7 +124,12 @@ export function CompareView() {
             >
               + {t('cp_add')}
             </Button>
-            <Button onClick={() => setN((s) => ({ ...s, rate: 10, options: example() }))}>
+            <Button
+              onClick={() => {
+                setN((s) => ({ ...s, rate: 10, options: example() }));
+                toast.show(t('cp_example_done'));
+              }}
+            >
               {t('cp_example')}
             </Button>
           </ButtonRow>

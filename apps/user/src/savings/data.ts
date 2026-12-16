@@ -25,6 +25,7 @@ import { useToast } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
+import { errorKey } from '../lib/errors';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -65,8 +66,8 @@ export function useMarkInvestmentPaid() {
       toast.show(t('toast_paid'), {
         onUndo: () => void unmarkInvestmentPaid(db(), id).then(refresh),
       });
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
   };
 }
@@ -89,8 +90,8 @@ export function useSavingsActions() {
       await refresh(k);
       toast.show(t(msg), undo ? { onUndo: () => void undo().then(() => refresh(k)) } : undefined);
       return true;
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
       return false;
     }
   };

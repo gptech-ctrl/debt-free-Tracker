@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { DEBT_TYPES, dueInfo, isActive, startOfDay, type DebtType } from '@dft/core';
 import { formatMoney } from '../lib/money';
 import type { DebtRecord } from '@dft/api';
-import { Button, Chip, EmptyState, List, Meter, Row, Section, TypeIcon } from '@dft/ui';
+import { Button, Chip, EmptyState, List, Meter, Row, Section, TypeIcon, Skeleton } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useDebts } from './data';
 import { useSample } from '../lib/sample';
@@ -67,7 +67,7 @@ export function MyDebts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debts, filter, sort]);
 
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   if (!debts?.length) return <DebtsEmpty />;
 
   return (

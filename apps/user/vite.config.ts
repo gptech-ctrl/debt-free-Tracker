@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { staticHostHtml } from './vite-static-host';
+import { preloadAppChunk } from './vite-preload-app';
 
 // "demo" and "pages" (GitHub Pages) are static folders with relative paths and #/ routes,
 // with the admin app under ./admin/. "pages" uses the real backend; "demo" runs in the browser.
@@ -13,6 +14,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === 'pages' && staticHostHtml(),
+    preloadAppChunk(),
     mode !== 'demo' &&
       VitePWA({
         strategies: 'injectManifest',
@@ -37,7 +39,8 @@ export default defineConfig(({ mode }) => ({
             { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'] },
+        // Fonts are cached when first used (sw.ts), not all 40 up front (most are other alphabets).
+        injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg}'] },
         devOptions: { enabled: false },
       }),
   ],

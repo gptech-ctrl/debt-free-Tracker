@@ -23,7 +23,20 @@ export function Avatar({
   className?: string;
 }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.4) };
-  if (src) return <img className={cx(styles.av, className)} src={src} alt="" style={style} />;
+  // Off-screen photos (long admin lists) load only when scrolled to; width/height stop jumps.
+  if (src)
+    return (
+      <img
+        className={cx(styles.av, className)}
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        style={style}
+      />
+    );
   return (
     <span className={cx(styles.av, className)} style={style} aria-hidden="true">
       {initials(name)}

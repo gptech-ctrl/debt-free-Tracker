@@ -48,7 +48,7 @@ test('add a loan, record a payment, see the plan, delete', async ({ page }) => {
   await expect(page.getByRole('dialog').getByLabel('Amount')).toHaveValue('10379');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Payment recorded')).toBeVisible();
-  expect(sb.rows('debt_payments')).toHaveLength(1);
+  await expect.poll(() => sb.rows('debt_payments').length).toBe(1);
 
   await page.getByRole('link', { name: 'Payoff plan' }).click();
   await expect(page.getByRole('heading', { name: 'Your debt-free plan' })).toBeVisible();

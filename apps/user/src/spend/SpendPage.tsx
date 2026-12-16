@@ -29,6 +29,7 @@ import {
   Panel,
   Section,
   useToast,
+  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
@@ -83,7 +84,7 @@ export function SpendPage() {
   const catName = useCategoryName(b?.funds ?? []);
   const nav = useNavigate();
 
-  if (!b) return <div aria-busy="true" />;
+  if (!b) return <Skeleton variant="form" label={t('loading')} />;
   if (!(b.income > 0))
     return (
       <>

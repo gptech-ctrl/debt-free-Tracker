@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { en, interpolate, ml, t } from './index';
+import { en, interpolate, langLoaded, loadLang, t } from './index';
+import ml from './ml.json';
 import added from './added-keys.json';
 
 describe('i18n parity', () => {
@@ -25,7 +26,10 @@ describe('t', () => {
     );
     expect(interpolate('{a} {b}', { a: 1 })).toBe('1 {b}');
   });
-  it('returns Malayalam', () => {
+  it('downloads Malayalam on demand', async () => {
+    expect(t('ml', 'au_signin')).toBe(en.au_signin); // not downloaded yet: English
+    await loadLang('ml');
+    expect(langLoaded('ml')).toBe(true);
     expect(t('ml', 'au_signin')).toBe(ml.au_signin);
   });
 });

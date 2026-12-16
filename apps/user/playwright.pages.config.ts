@@ -7,6 +7,8 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: './e2e-pages',
+  // The click-everything crawl is slow: run it with CRAWL=1.
+  testIgnore: process.env.CRAWL ? [] : ['**/crawl.spec.ts'],
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {

@@ -190,3 +190,8 @@
 .w {
   grid-column: 1 / -1;
 }
+.boot {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 88px 20px 24px;
+}

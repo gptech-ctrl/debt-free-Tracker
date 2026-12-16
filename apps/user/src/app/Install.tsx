@@ -84,8 +84,8 @@ export function InstallSheet({
             <Button
               style={{ marginTop: 10 }}
               onClick={() =>
-                void copyText(location.href.split('#')[0]!).then(
-                  (ok) => ok && toast.show(t('copied')),
+                void copyText(location.href.split('#')[0]!).then((ok) =>
+                  toast.show(t(ok ? 'copied' : 'copy_fail')),
                 )
               }
             >

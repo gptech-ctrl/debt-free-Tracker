@@ -140,3 +140,21 @@ test('the app name in the header goes to Home', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
 });
+
+test('Home shows the money tools one tap away', async ({ page }) => {
+  await signIn(page);
+  const tools = page.getByTestId('home-tools');
+  await expect(tools.getByRole('heading', { name: 'Money tools' })).toBeVisible();
+  await tools.getByRole('link', { name: /Loan payoff/ }).click();
+  await expect(page).toHaveURL(/\/tools\/loan$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Free money tools' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open my app' }).click();
+  await page
+    .getByTestId('home-tools')
+    .getByRole('link', { name: /Spending/ })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending' })).toBeVisible();
+  await page.goto('/');
+  await page.getByTestId('home-tools').getByRole('link', { name: /Learn/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
+});

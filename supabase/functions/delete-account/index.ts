@@ -5,7 +5,11 @@ import { handle, type Deps } from './handler.ts';
 const admin = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
+  {
+    auth: { persistSession: false, autoRefreshToken: false },
+    // A stuck database call fails after 15 s instead of holding the function open.
+    global: { fetch: (i, init) => fetch(i, { ...init, signal: AbortSignal.timeout(15_000) }) },
+  },
 );
 
 const deps: Deps = {

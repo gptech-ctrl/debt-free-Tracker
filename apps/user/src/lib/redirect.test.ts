@@ -14,6 +14,8 @@ describe('redirectFor', () => {
     expect(redirectFor('/tools', 'signedOut', false, null)).toBeNull();
     expect(redirectFor('/toolsx', 'signedOut', false, null)).toBe('/signin');
     expect(redirectFor('/learn/quiz', 'signedOut', false, null)).toBeNull();
+    expect(redirectFor('/privacy', 'signedOut', false, null)).toBeNull();
+    expect(redirectFor('/terms', 'signedIn', false, null)).toBeNull();
     expect(redirectFor('/spend', 'signedOut', false, null)).toBe('/signin');
     expect(redirectFor('/tools/rules', 'signedIn', false, null)).toBeNull();
     expect(redirectFor('/tools/rules', 'signedIn', true, null)).toBe('/set-password');

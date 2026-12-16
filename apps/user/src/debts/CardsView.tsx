@@ -10,6 +10,7 @@ import {
   StatTile,
   StatTiles,
   TypeIcon,
+  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useDebts } from './data';
@@ -25,7 +26,7 @@ export function CardsView() {
   const { t } = useI18n();
   const { data: debts = [], isLoading } = useDebts();
   const { open } = useSheets();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const s = cardsSummary(debts);
   const add = () => open({ kind: 'add', type: 'card' });
   const today = startOfDay();

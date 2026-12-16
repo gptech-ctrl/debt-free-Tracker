@@ -57,12 +57,12 @@ test('dashboard, users, detail with actions and audit', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Users who may need help' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Users' }).click();
-  await expect(page.getByText('2 / 2')).toBeVisible();
+  await expect(page.getByText('1–2 of 2', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Admins' }).click();
-  await expect(page.getByText('1 / 2')).toBeVisible();
+  await expect(page.getByText('1–1 of 1 · 2 users in all')).toBeVisible();
   await page.getByRole('button', { name: 'All' }).click();
   await page.getByLabel('Search name, email or mobile').fill('asha');
-  await expect(page.getByText('1 / 2')).toBeVisible();
+  await expect(page.getByText('1–1 of 1 · 2 users in all')).toBeVisible();
   await page.getByRole('button', { name: /Asha Menon/ }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'Asha Menon' })).toBeVisible();
@@ -119,4 +119,33 @@ test('the app name in the header goes to the dashboard', async ({ page }) => {
   await expect(page).toHaveURL(/\/features$/);
   await page.getByRole('banner').getByRole('link', { name: 'DFT Admin' }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test('users list: 20 a page, and search waits for typing to pause', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  for (let i = 1; i <= 24; i++)
+    sb.addUser({ email: `u${i}@example.com`, password: PW, fullName: `Member ${i}` });
+  await signIn(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  const searches: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/rpc/admin_users')) searches.push(r.postData() ?? '');
+  });
+  await page.getByRole('link', { name: 'Users' }).click();
+  await expect(page.getByText('1–20 of 25', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('21–25 of 25', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('1–20 of 25', { exact: true })).toBeVisible();
+
+  searches.length = 0;
+  await page
+    .getByLabel('Search name, email or mobile')
+    .pressSequentially('member 2', { delay: 40 });
+  await expect(page.getByText(/^1–\d+ of \d+ · 25 users in all$/)).toBeVisible();
+  // One search after the pause, not one per key (8 keys typed).
+  expect(searches.filter((b) => b.includes('member')).length).toBeLessThanOrEqual(2);
+  await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0);
 });

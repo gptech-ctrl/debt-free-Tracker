@@ -16,6 +16,7 @@ pnpm dev          # user on :5173, admin on :5174
 ```bash
 pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm e2e
 pnpm db:test      # needs Postgres 15+ binaries (initdb, pg_ctl, psql)
+pnpm --filter user e2e:crawl   # clicks every link and button on every screen of the GitHub Pages build (desktop + phone)
 ```
 
 ## Layout
@@ -26,6 +27,25 @@ pnpm db:test      # needs Postgres 15+ binaries (initdb, pg_ctl, psql)
 - `packages/i18n` — en/ml strings + `t()`
 - `packages/api` — Supabase client + typed queries
 - `supabase/` — migrations, Edge Functions, seed
+
+## Speed (Dec 2026 review)
+
+Checked on a slow phone (CPU ÷4) over slow 3G with gzip, as GitHub Pages serves it:
+
+| | Before | After |
+|---|---|---|
+| Something on screen, first visit | 6.9 s (white page) | 0.5 s (loading screen in index.html) |
+| Sign-in form usable, first visit | 6.9 s | 5.5 s |
+| Sign in → Home | 3.3 s | 2.2 s |
+| Mark paid → row shows Paid | 2.8 s | 0.2 s (instant, saved in the background) |
+
+How: a loading screen inside `index.html` and placeholder skeletons; one file per area
+(`React.lazy` in `Routes.tsx`); Malayalam strings downloaded only when chosen; `modulepreload`
+for the app file (`vite-preload-app.ts`); fonts cached when first used instead of all 40 up
+front; Home's data fetched alongside the profile at sign-in; a 20 s limit on every request
+(`timedFetch` in `packages/api/src/client.ts`) with a "can't reach the server" message; the
+admin users list is paged (20) and its search waits for typing to pause. Repeat visits load
+from the service worker.
 
 ## Browser demo (no backend)
 

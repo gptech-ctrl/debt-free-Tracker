@@ -72,12 +72,25 @@ export async function fetchAdminDashboard(client: DftClient): Promise<AdminDashb
   return must(await client.rpc('admin_dashboard')) as unknown as AdminDashboard;
 }
 
+/** Users shown per page in the admin list. */
+export const ADMIN_PAGE_SIZE = 20;
+
 export async function fetchAdminUsers(
   client: DftClient,
   search: string,
   filter: AdminFilter,
+  page: { limit: number; offset: number } = { limit: ADMIN_PAGE_SIZE, offset: 0 },
 ): Promise<AdminUserRow[]> {
-  return must(await client.rpc('admin_users', { p_search: search, p_filter: filter })) ?? [];
+  return (
+    must(
+      await client.rpc('admin_users', {
+        p_search: search,
+        p_filter: filter,
+        p_limit: page.limit,
+        p_offset: page.offset,
+      }),
+    ) ?? []
+  );
 }
 
 /** Reading a user's data writes a 'view_user' audit entry (§8.4). */

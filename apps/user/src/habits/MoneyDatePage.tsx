@@ -7,7 +7,7 @@ import {
   toggleMoneyDateStep,
   type MoneyDateStep,
 } from '@dft/core';
-import { Checkbox, Disclaimer, PageTitle, Panel } from '@dft/ui';
+import { Checkbox, Disclaimer, PageTitle, Panel, Skeleton } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useHabits } from '../spend/data';
 import styles from './habits.module.css';
@@ -27,7 +27,7 @@ export function MoneyDatePage() {
   const { data, save } = useHabits();
   const today = startOfDay();
   const month = toISOMonth(today);
-  if (!data) return <div aria-busy="true" />;
+  if (!data) return <Skeleton variant="form" label={t('loading')} />;
   const done = new Set(data.money_dates[month] ?? []);
   const past = Object.entries(data.money_dates)
     .filter(([m]) => m < month)

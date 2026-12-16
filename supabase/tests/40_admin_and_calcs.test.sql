@@ -97,6 +97,12 @@ select tests.ok((select full_name from admin_users('biju')) = 'Biju', 'users lis
 select tests.ok((select full_name from admin_users('+91 94470 00001')) = 'Biju', 'users list: search by mobile');
 select tests.ok((select total_count from admin_users('meera')) = 3, 'users list: total count for "n / total"');
 select tests.ok((select owes from admin_users('meera')) = 2048200, 'users list: owes excludes lent');
+select tests.ok((select count(*) from admin_users(null, 'all', 2, 0)) = 2, 'users list: a page holds p_limit users');
+select tests.ok((select count(*) from admin_users(null, 'all', 2, 2)) = 1, 'users list: p_offset gives the next page');
+select tests.ok((select match_count from admin_users(null, 'all', 2, 2)) = 3, 'users list: match_count counts every match');
+select tests.ok((select match_count from admin_users(null, 'admins')) = 1, 'users list: match_count follows the filter');
+select tests.ok((select count(*) from admin_users(null, 'all', 1, 0)) + (select count(*) from admin_users(null, 'all', 1, 1))
+  + (select count(*) from admin_users(null, 'all', 1, 2)) = 3, 'users list: pages do not overlap or skip');
 
 select admin_user_detail(:'m2') as detail \gset
 select tests.ok(jsonb_array_length(:'detail'::jsonb -> 'debts') = 2, 'user detail: debts');

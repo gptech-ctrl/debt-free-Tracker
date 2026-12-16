@@ -227,13 +227,13 @@ export function SignUp() {
             onChange={(e) => setConsent(e.target.checked)}
             label={consentText.map((part, i) =>
               part === '{privacy}' ? (
-                <a key={i} href={appConfig.privacyUrl} target="_blank" rel="noopener">
+                <Link key={i} to={appConfig.privacyUrl} target="_blank" rel="noopener">
                   {t('au_privacy')}
-                </a>
+                </Link>
               ) : part === '{terms}' ? (
-                <a key={i} href={appConfig.termsUrl} target="_blank" rel="noopener">
+                <Link key={i} to={appConfig.termsUrl} target="_blank" rel="noopener">
                   {t('au_terms')}
-                </a>
+                </Link>
               ) : (
                 part
               ),

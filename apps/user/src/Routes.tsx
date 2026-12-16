@@ -1,29 +1,55 @@
-import { lazy, Suspense } from 'react';
+import { Skeleton } from '@dft/ui';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider';
 import { SignIn } from './auth/SignIn';
-import { SignUp } from './auth/SignUp';
-import { VerifyEmail } from './auth/VerifyEmail';
-import { ForgotPassword } from './auth/ForgotPassword';
-import { SetPassword } from './auth/SetPassword';
 import { Shell } from './app/Shell';
-import { DebtsPage } from './debts/DebtsPage';
 import { Home } from './home/Home';
-import { SavingsPage } from './savings/SavingsPage';
-import { SplitPage } from './split/SplitPage';
-import { CalendarPage } from './calendar/CalendarPage';
-import { ProfilePage } from './more/ProfilePage';
-import { PasswordPage } from './more/PasswordPage';
-import { EmiPage, PrepayPage } from './more/Calculators';
-import { DataPage } from './more/DataPage';
-import { RemindersPage } from './more/RemindersPage';
-import { ToolsPage } from './tools/ToolsPage';
-import { LearnPage } from './learn/LearnPage';
-import { SpendPage } from './spend/SpendPage';
-import { MoneyDatePage } from './habits/MoneyDatePage';
 import { flow } from './lib/flow';
 import { redirectFor } from './lib/redirect';
 import styles from './auth/auth.module.css';
+
+// Each area is its own file, downloaded the first time it is opened (the service worker
+// then keeps them all for offline use).
+const SignUp = lazy(() => import('./auth/SignUp').then((m) => ({ default: m.SignUp })));
+const VerifyEmail = lazy(() =>
+  import('./auth/VerifyEmail').then((m) => ({ default: m.VerifyEmail })),
+);
+const ForgotPassword = lazy(() =>
+  import('./auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword })),
+);
+const SetPassword = lazy(() =>
+  import('./auth/SetPassword').then((m) => ({ default: m.SetPassword })),
+);
+const DebtsPage = lazy(() => import('./debts/DebtsPage').then((m) => ({ default: m.DebtsPage })));
+const LegalPage = lazy(() => import('./legal/LegalPage').then((m) => ({ default: m.LegalPage })));
+const SavingsPage = lazy(() =>
+  import('./savings/SavingsPage').then((m) => ({ default: m.SavingsPage })),
+);
+const SplitPage = lazy(() => import('./split/SplitPage').then((m) => ({ default: m.SplitPage })));
+const CalendarPage = lazy(() =>
+  import('./calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })),
+);
+const ProfilePage = lazy(() =>
+  import('./more/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
+const PasswordPage = lazy(() =>
+  import('./more/PasswordPage').then((m) => ({ default: m.PasswordPage })),
+);
+const DataPage = lazy(() => import('./more/DataPage').then((m) => ({ default: m.DataPage })));
+const RemindersPage = lazy(() =>
+  import('./more/RemindersPage').then((m) => ({ default: m.RemindersPage })),
+);
+const ToolsPage = lazy(() => import('./tools/ToolsPage').then((m) => ({ default: m.ToolsPage })));
+const LearnPage = lazy(() => import('./learn/LearnPage').then((m) => ({ default: m.LearnPage })));
+const SpendPage = lazy(() => import('./spend/SpendPage').then((m) => ({ default: m.SpendPage })));
+const MoneyDatePage = lazy(() =>
+  import('./habits/MoneyDatePage').then((m) => ({ default: m.MoneyDatePage })),
+);
+const EmiPage = lazy(() => import('./more/Calculators').then((m) => ({ default: m.EmiPage })));
+const PrepayPage = lazy(() =>
+  import('./more/Calculators').then((m) => ({ default: m.PrepayPage })),
+);
 
 const showGallery = import.meta.env.DEV || import.meta.env.VITE_GALLERY === 'true';
 // Built only when shown, so production bundles don't ship the dev gallery.
@@ -34,45 +60,76 @@ const Gallery = showGallery
 export function AppRoutes() {
   const { status, profile, features } = useAuth();
   const loc = useLocation();
-  if (status === 'loading') return <div className={styles.splash} aria-busy="true" />;
+  // Once signed in and idle, fetch the main tabs' files in the background, so the first tap on
+  // Debts, Savings, Split or Calendar doesn't wait for a download.
+  useEffect(() => {
+    if (status !== 'signedIn') return;
+    const id = setTimeout(() => {
+      for (const load of [
+        () => import('./debts/DebtsPage'),
+        () => import('./savings/SavingsPage'),
+        () => import('./split/SplitPage'),
+        () => import('./calendar/CalendarPage'),
+        () => import('./spend/SpendPage'),
+      ])
+        void load().catch(() => undefined);
+    }, 2000);
+    return () => clearTimeout(id);
+  }, [status]);
+  if (status === 'loading')
+    return (
+      <div className={styles.boot}>
+        <Skeleton variant="hero" />
+      </div>
+    );
   const to = redirectFor(loc.pathname, status, !!profile?.mustChangePassword, flow.get());
   if (to && to !== loc.pathname) return <Navigate to={to} replace />;
 
   return (
-    <Routes>
-      <Route path="/signin" element={<SignIn />} />
-      <Route path="/signup" element={<SignUp />} />
-      <Route path="/verify" element={<VerifyEmail />} />
-      <Route path="/forgot" element={<ForgotPassword />} />
-      <Route path="/set-password" element={<SetPassword />} />
-      <Route path="/tools/*" element={<ToolsPage />} />
-      <Route path="/learn/*" element={<LearnPage />} />
-      {Gallery && (
-        <Route
-          path="/dev/gallery"
-          element={
-            <Suspense fallback={null}>
-              <Gallery />
-            </Suspense>
-          }
-        />
-      )}
-      <Route element={<Shell />}>
-        <Route index element={<Home />} />
-        <Route path="/debts/*" element={<DebtsPage />} />
-        <Route path="/savings/*" element={<SavingsPage />} />
-        {features.split && <Route path="/split/*" element={<SplitPage />} />}
-        {features.calendar && <Route path="/calendar" element={<CalendarPage />} />}
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/password" element={<PasswordPage />} />
-        {features.emi && <Route path="/emi" element={<EmiPage />} />}
-        {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
-        <Route path="/data" element={<DataPage />} />
-        <Route path="/reminders" element={<RemindersPage />} />
-        <Route path="/spend" element={<SpendPage />} />
-        <Route path="/money-date" element={<MoneyDatePage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense
+      fallback={
+        <div className={styles.boot}>
+          <Skeleton />
+        </div>
+      }
+    >
+      <Routes>
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/signup" element={<SignUp />} />
+        <Route path="/verify" element={<VerifyEmail />} />
+        <Route path="/forgot" element={<ForgotPassword />} />
+        <Route path="/set-password" element={<SetPassword />} />
+        <Route path="/tools/*" element={<ToolsPage />} />
+        <Route path="/learn/*" element={<LearnPage />} />
+        <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+        <Route path="/terms" element={<LegalPage kind="terms" />} />
+        {Gallery && (
+          <Route
+            path="/dev/gallery"
+            element={
+              <Suspense fallback={null}>
+                <Gallery />
+              </Suspense>
+            }
+          />
+        )}
+        <Route element={<Shell />}>
+          <Route index element={<Home />} />
+          <Route path="/debts/*" element={<DebtsPage />} />
+          <Route path="/savings/*" element={<SavingsPage />} />
+          {features.split && <Route path="/split/*" element={<SplitPage />} />}
+          {features.calendar && <Route path="/calendar" element={<CalendarPage />} />}
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/password" element={<PasswordPage />} />
+          {features.emi && <Route path="/emi" element={<EmiPage />} />}
+          {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
+          <Route path="/data" element={<DataPage />} />
+          <Route path="/reminders" element={<RemindersPage />} />
+          <Route path="/spend" element={<SpendPage />} />
+          <Route path="/money-date" element={<MoneyDatePage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Suspense>
   );
 }

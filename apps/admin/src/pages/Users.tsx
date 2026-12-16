@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ADMIN_PAGE_SIZE,
   avatarUrl,
   fetchAdminUsers,
   usersCsv,
@@ -24,6 +25,7 @@ import { formatMoney } from '../lib/money';
 import { relDay } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import styles from '../admin.module.css';
+import { errorKey } from '../lib/errors';
 
 /** Users list with search, filters and CSV copy (§8.3). */
 export function Users() {
@@ -31,13 +33,28 @@ export function Users() {
   const nav = useNavigate();
   const toast = useToast();
   const [q, setQ] = useState('');
+  // Search once typing pauses, not on every key.
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(q.trim()), 300);
+    return () => clearTimeout(id);
+  }, [q]);
   const [filter, setFilter] = useState<AdminFilter>('all');
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [search, filter]);
   const { data: rows = [] } = useQuery({
-    queryKey: ['admin', 'users', q.trim(), filter],
-    queryFn: () => fetchAdminUsers(supabase!, q.trim(), filter),
+    queryKey: ['admin', 'users', search, filter, page],
+    queryFn: () =>
+      fetchAdminUsers(supabase!, search, filter, {
+        limit: ADMIN_PAGE_SIZE,
+        offset: page * ADMIN_PAGE_SIZE,
+      }),
     placeholderData: (prev) => prev,
   });
   const total = rows[0] ? Number(rows[0].total_count) : 0;
+  const matches = rows[0] ? Number(rows[0].match_count) : 0;
+  const from = rows.length ? page * ADMIN_PAGE_SIZE + 1 : 0;
+  const to = page * ADMIN_PAGE_SIZE + rows.length;
 
   const cols: Column<AdminUserRow>[] = [
     {
@@ -101,10 +118,12 @@ export function Users() {
 
   async function copyCsv() {
     try {
-      await navigator.clipboard.writeText(usersCsv(rows));
+      // Every user that matches, not just this page.
+      const all = await fetchAdminUsers(supabase!, search, filter, { limit: 5000, offset: 0 });
+      await navigator.clipboard.writeText(usersCsv(all));
       toast.show(t('copied'));
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
   }
 
@@ -136,10 +155,21 @@ export function Users() {
           { value: 'demo', label: t('ad_f_demo') },
         ]}
       />
-      <p className="small muted">
-        {rows.length} / {total || rows.length}
+      <p className="small muted" aria-live="polite">
+        {t('ad_range', { from, to, n: matches })}
+        {matches !== total && ` · ${t('ad_all_users', { n: total })}`}
       </p>
       <DataTable columns={cols} rows={rows} rowKey={(u) => u.id} caption={t('ad_users')} />
+      {matches > ADMIN_PAGE_SIZE && (
+        <div className={styles.pager}>
+          <Button size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+            {t('ad_prev')}
+          </Button>
+          <Button size="sm" disabled={to >= matches} onClick={() => setPage((p) => p + 1)}>
+            {t('ad_next')}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

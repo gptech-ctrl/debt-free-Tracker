@@ -11,7 +11,16 @@ import {
   type Strategy,
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
-import { ChartLegend, Columns, DataTable, OptionCard, OptionGrid, PayoffChart, Tag } from '@dft/ui';
+import {
+  ChartLegend,
+  Columns,
+  DataTable,
+  OptionCard,
+  OptionGrid,
+  PayoffChart,
+  Tag,
+  Skeleton,
+} from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useDebts, usePlanSettings } from './data';
 import { DebtsSubnav } from './DebtsPage';
@@ -43,7 +52,7 @@ export function PlanView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debts, extra, settings.strategy]);
 
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   if (!owed.length) return <DebtsEmpty />;
 
   const { plan, base, av, sn } = r;

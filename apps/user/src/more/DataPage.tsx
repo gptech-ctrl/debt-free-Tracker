@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { copyText, useSample } from '../lib/sample';
+import { errorKey } from '../lib/errors';
 
 const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -29,8 +30,8 @@ export function DataPage() {
   const guard = (fn: () => Promise<void>) => async () => {
     try {
       await fn();
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
   };
 
@@ -43,7 +44,7 @@ export function DataPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   const copy = guard(async () => {
-    if (await copyText(await backup())) toast.show(t('copied'));
+    toast.show(t((await copyText(await backup())) ? 'copied' : 'copy_fail'));
   });
   const restore = async (f: File | undefined) => {
     if (!f) return;

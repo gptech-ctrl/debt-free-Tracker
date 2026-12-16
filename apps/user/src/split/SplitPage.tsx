@@ -17,6 +17,7 @@ import {
   StatTiles,
   TypeIcon,
   useToast,
+  Skeleton,
 } from '@dft/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '../lib/i18n';
@@ -28,6 +29,7 @@ import { useSplitGroups } from './data';
 import dstyles from '../debts/debts.module.css';
 import sstyles from '../savings/savings.module.css';
 import styles from './split.module.css';
+import { errorKey } from '../lib/errors';
 
 export function useMemberName() {
   const { t } = useI18n();
@@ -63,7 +65,7 @@ function GroupsList() {
   const { data: groups = [], isLoading } = useSplitGroups();
   const { open } = useSheets();
   const nav = useNavigate();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const tot = groups.reduce(
     (a, g) => {
       const v = g.me ? (g.balances[g.me] ?? 0) : 0;
@@ -162,7 +164,7 @@ function GroupDetail() {
   const qc = useQueryClient();
   const uid = useAuth().session?.user.id;
   const name = useMemberName();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const g = groups.find((x) => x.id === id);
   if (!g)
     return (
@@ -206,7 +208,7 @@ function GroupDetail() {
         ? sug.map((s) => `${name(g!, s.from)} → ${name(g!, s.to)}: ${formatMoney(s.amount)}`)
         : [t('all_settled')]),
     ].join('\n');
-    if (await copyText(text)) toast.show(t('copied'));
+    toast.show(t((await copyText(text)) ? 'copied' : 'copy_fail'));
   }
   async function track(s: { from: string; to: string; amount: number }) {
     try {
@@ -219,8 +221,8 @@ function GroupDetail() {
       );
       await qc.invalidateQueries({ queryKey: ['debts', uid] });
       toast.show(t('added_debts'));
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
   }
 

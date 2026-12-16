@@ -10,6 +10,7 @@ import {
   PayoffChart,
   StatTile,
   StatTiles,
+  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -50,7 +51,7 @@ export function RetirementView() {
       : (ageOn(profile?.dob, today) ?? data.retirement.age),
   };
   const [R, setR] = useDraft<RetirementSettings>(stored, (v) => save({ retirement: v }));
-  if (!R) return <div aria-busy="true" />;
+  if (!R) return <Skeleton variant="form" label={t('loading')} />;
   const c = retirementPlan(
     {
       age: R.age,

@@ -19,6 +19,7 @@ import {
   StatTile,
   StatTiles,
   Tag,
+  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useSheets } from '../debts/sheets';
@@ -34,7 +35,7 @@ export function GoalsView() {
   const { data: settings } = useSavingsSettings();
   const { open } = useSheets();
   const today = startOfDay();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const add = () => open({ kind: 'goalAdd' });
   if (!goals.length)
     return (

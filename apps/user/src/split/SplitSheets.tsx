@@ -47,6 +47,7 @@ import { useRefreshSplit, useSplitGroups } from './data';
 import { useMemberName } from './SplitPage';
 import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
+import { errorKey } from '../lib/errors';
 
 const MODES: readonly SplitMode[] = ['equal', 'exact', 'percent', 'shares'];
 const db = () => supabase!;
@@ -97,8 +98,8 @@ function useRun() {
       await refresh();
       toast.show(t(msg), undo ? { onUndo: () => void undo().then(refresh) } : undefined);
       return true;
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
       return false;
     }
   };

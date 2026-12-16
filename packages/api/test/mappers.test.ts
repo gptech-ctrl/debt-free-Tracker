@@ -9,6 +9,8 @@ import {
 } from '@dft/core';
 import {
   debtFromRow,
+  debtRecord,
+  paidPreview,
   goalFromRow,
   goalMonthsToRow,
   investmentFromRow,
@@ -215,5 +217,24 @@ describe('split', () => {
     );
     expect(rows.map((r) => r.share_amount)).toEqual([33.33, 33.33, 33.34]);
     expect(rows[0]).toMatchObject({ expense_id: 'e1', member_id: 'a', value: 1 });
+  });
+});
+
+describe('paidPreview (instant Mark paid)', () => {
+  it('shows the payment and the new balance before the server answers', () => {
+    const d = debtRecord(debtRow, []);
+    const p = paidPreview(d, 8885, '2026-12-05');
+    const saved = applyPayment(d, 8885, '2026-12-05');
+    expect(p.balance).toBe(saved.debt.balance);
+    expect(p.balance).toBeLessThan(100000);
+    expect(p.paymentRows).toHaveLength(1);
+    expect(p.paymentRows[0]).toMatchObject({ debt_id: 'd1', paid_on: '2026-12-05', amount: 8885 });
+    expect(p.row.closed).toBe(false);
+    expect(d.paymentRows).toHaveLength(0); // the original is untouched (for rollback)
+  });
+  it('closes a debt paid in full', () => {
+    const p = paidPreview(debtRecord(debtRow, []), 101000, '2026-12-05');
+    expect(p.row.closed).toBe(true);
+    expect(p.row.closed_at).not.toBeNull();
   });
 });

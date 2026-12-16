@@ -1,3 +1,4 @@
+import { Skeleton } from '@dft/ui';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider';
 import { SignIn } from './auth/SignIn';
@@ -14,7 +15,12 @@ const PUBLIC = ['/signin', '/forgot'];
 export function AppRoutes() {
   const { status } = useAuth();
   const loc = useLocation();
-  if (status === 'loading') return <div className={styles.splash} aria-busy="true" />;
+  if (status === 'loading')
+    return (
+      <div className={styles.boot}>
+        <Skeleton variant="hero" />
+      </div>
+    );
   const isPublic = PUBLIC.includes(loc.pathname);
   if (status === 'signedOut' && !isPublic) return <Navigate to="/signin" replace />;
   if (status === 'signedIn' && isPublic) return <Navigate to="/" replace />;

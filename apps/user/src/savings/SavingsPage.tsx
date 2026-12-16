@@ -1,3 +1,4 @@
+import { Skeleton } from '@dft/ui';
 import { useEffect } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { FeatureKey } from '@dft/api';
@@ -26,6 +27,7 @@ const TABS: readonly {
 
 /** Savings tab: sub-views switched off are hidden; reopens the last one used (§6, §12). */
 export function SavingsPage() {
+  const { t } = useI18n();
   const { features } = useAuth();
   const { data, save } = useSavingsSettings();
   const loc = useLocation();
@@ -48,7 +50,13 @@ export function SavingsPage() {
     <Routes>
       <Route
         index
-        element={data ? <Navigate to={last.path} replace /> : <div aria-busy="true" />}
+        element={
+          data ? (
+            <Navigate to={last.path} replace />
+          ) : (
+            <Skeleton variant="list" label={t('loading')} />
+          )
+        }
       />
       {on.map((x) => (
         <Route key={x.key} path={x.path} element={views[x.key]} />

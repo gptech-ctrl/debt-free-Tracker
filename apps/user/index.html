@@ -7,9 +7,89 @@
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>Debt-Free Tracker</title>
+    <style>
+      /* Shown at once while the app downloads; React replaces it. */
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        background: #fff;
+      }
+      .bs-h {
+        height: 64px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px;
+        border-bottom: 1px solid #e4e4ea;
+        font:
+          600 19px/1 Georgia,
+          serif;
+        color: #14110f;
+      }
+      .bs-h i {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #e3e6fd;
+      }
+      .bs-m {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 24px 20px;
+        display: grid;
+        gap: 14px;
+      }
+      .bs-b {
+        border-radius: 12px;
+        background: linear-gradient(90deg, #f4f5f9 25%, #e4e4ea 50%, #f4f5f9 75%);
+        background-size: 200% 100%;
+        animation: bs 1.3s ease-in-out infinite;
+      }
+      @keyframes bs {
+        from {
+          background-position: 200% 0;
+        }
+        to {
+          background-position: -200% 0;
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0d0e18;
+        }
+        .bs-h {
+          border-color: #252838;
+          color: #ecebf2;
+        }
+        .bs-h i {
+          background: #1c2150;
+        }
+        .bs-b {
+          background-image: linear-gradient(90deg, #151827 25%, #252838 50%, #151827 75%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bs-b {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div aria-busy="true" role="status" aria-label="Loading">
+        <div class="bs-h"><i></i>Debt-Free Tracker</div>
+        <div class="bs-m">
+          <div class="bs-b" style="height: 56px; width: min(420px, 80%)"></div>
+          <div class="bs-b" style="height: 170px"></div>
+          <div class="bs-b" style="height: 84px"></div>
+          <div class="bs-b" style="height: 62px"></div>
+          <div class="bs-b" style="height: 62px"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

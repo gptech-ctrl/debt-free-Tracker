@@ -29,6 +29,7 @@ import {
   StatTile,
   StatTiles,
   TypeIcon,
+  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useSheets } from '../debts/sheets';
@@ -45,7 +46,7 @@ export function InvestmentsView() {
   const { open } = useSheets();
   const pay = useMarkInvestmentPaid();
   const today = startOfDay();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const add = () => open({ kind: 'invType' });
   if (!list.length)
     return (

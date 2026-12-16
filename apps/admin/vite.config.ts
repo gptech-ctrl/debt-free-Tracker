@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { preloadAppChunk } from '../user/vite-preload-app';
 import { staticHostHtml } from '../user/vite-static-host';
 
 // "demo" and "pages" (GitHub Pages) put the admin app under the user app's ./admin/ folder.
@@ -15,6 +16,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === 'pages' && staticHostHtml(),
+    preloadAppChunk(),
     mode !== 'demo' &&
       // Its own manifest, dark icon and service worker: installs as a separate app (§8, §14.1).
       VitePWA({
@@ -47,10 +49,20 @@ export default defineConfig(({ mode }) => ({
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+          // Fonts are cached when first used, not all 40 up front (most are for other alphabets).
+          globPatterns: ['**/*.{js,css,html,png,svg}'],
           navigateFallback: mode === 'pages' ? 'index.html' : '/index.html',
           // Admin data is never cached: always live.
-          runtimeCaching: [],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.endsWith('.woff2'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fonts',
+                expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              },
+            },
+          ],
         },
         devOptions: { enabled: false },
       }),

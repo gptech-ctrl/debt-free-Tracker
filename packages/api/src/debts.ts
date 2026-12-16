@@ -296,6 +296,31 @@ export interface PaymentUndo {
 }
 
 /** Record a payment with core's applyPayment; returns what Undo needs. */
+/**
+ * The debt as it will be once `amount` is paid on `date`: shown straight away while the
+ * payment saves in the background (it is replaced by the saved data when that arrives).
+ */
+export function paidPreview(d: DebtRecord, amount: number, date: string): DebtRecord {
+  const result = applyPayment(d, amount, date);
+  const w = paymentWrites(d.id, result);
+  const now = new Date().toISOString();
+  const row: DebtRow = {
+    ...d.row,
+    ...w.debt,
+    closed_at: result.closed ? now : d.row.closed_at,
+  } as DebtRow;
+  const pay = {
+    interest_part: null,
+    principal_part: null,
+    ...w.payment,
+    id: `pending-${now}`,
+    user_id: d.row.user_id,
+    created_at: now,
+    updated_at: now,
+  } as DebtPaymentRow;
+  return debtRecord(row, [...d.paymentRows, pay]);
+}
+
 export async function recordPayment(
   client: DftClient,
   d: DebtRecord,

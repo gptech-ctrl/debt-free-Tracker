@@ -1,6 +1,6 @@
 import { DEBT_TYPES, debtRate, isActive } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { Columns, DEBT_COLORS, DataTable, HBars, Panel, PageTitle } from '@dft/ui';
+import { Columns, DEBT_COLORS, DataTable, HBars, Panel, PageTitle, Skeleton } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useDebts } from './data';
 import { DebtsSubnav } from './DebtsPage';
@@ -11,7 +11,7 @@ import { typeKey } from './text';
 export function BreakdownView() {
   const { t } = useI18n();
   const { data: debts = [], isLoading } = useDebts();
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
   const owed = debts.filter((d) => isActive(d) && d.type !== 'lent');
   if (!owed.length) return <DebtsEmpty />;
   const total = owed.reduce((s, d) => s + d.balance, 0) || 1;

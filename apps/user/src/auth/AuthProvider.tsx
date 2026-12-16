@@ -11,7 +11,9 @@ import {
 import {
   featuresFromConfig,
   announcementFromConfig,
+  fetchDebts,
   fetchMyProfile,
+  fetchPlanSettings,
   type Features,
   type MyProfile,
   type Session,
@@ -103,6 +105,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus('signedOut');
         return;
       }
+      // Home's data doesn't depend on the profile: fetch it at the same time, not after
+      // (one round trip fewer between "Sign in" and Home on a slow connection).
+      void queryClient.prefetchQuery({
+        queryKey: ['debts', uid],
+        queryFn: () => fetchDebts(client),
+      });
+      void queryClient.prefetchQuery({
+        queryKey: ['plan', uid],
+        queryFn: () => fetchPlanSettings(client),
+      });
       // Load the profile before reporting signed-in, so guards see must-change and disabled.
       void loadProfile(uid).then(() => {
         if (userId.current === uid) setStatus('signedIn');

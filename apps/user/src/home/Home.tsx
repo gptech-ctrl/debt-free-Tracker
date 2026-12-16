@@ -40,6 +40,7 @@ import {
   StatTiles,
   TypeIcon,
   useToast,
+  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -52,6 +53,7 @@ import { SafeCard } from '../spend/SpendPage';
 import { useSpendBudget } from '../spend/data';
 import { HabitBanners } from '../habits/Banners';
 import { ProgressCard } from '../habits/Progress';
+import { QuickTools } from './QuickTools';
 import styles from './home.module.css';
 
 /** Home (§7.1). */
@@ -94,7 +96,7 @@ export function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, invs, goals, settings.extra, settings.strategy]);
 
-  if (isLoading) return <div aria-busy="true" />;
+  if (isLoading) return <Skeleton variant="hero" label={t('loading')} />;
 
   const banner = announcement ? <Note tone="announcement">{announcement}</Note> : null;
   if (!all.length)
@@ -117,6 +119,7 @@ export function Home() {
         >
           {t('empty_p')}
         </EmptyState>
+        <QuickTools />
       </>
     );
 
@@ -142,7 +145,7 @@ export function Home() {
       `${t('still_due')}: ${formatMoney(sum.stillDue)}`,
       `${t('total')}: ${formatMoney(sum.totalOwed)}`,
     ].join('\n');
-    if (await copyText(text)) toast.show(t('copied'));
+    toast.show(t((await copyText(text)) ? 'copied' : 'copy_fail'));
   }
 
   return (
@@ -255,6 +258,7 @@ export function Home() {
           salaryDay={spendBudget?.salaryDay ?? null}
         />
       </div>
+      <QuickTools />
       <Columns>
         {next ? (
           <Panel className={next.i.status === 'overdue' ? styles.over : undefined}>

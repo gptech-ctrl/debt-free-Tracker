@@ -26,6 +26,7 @@ import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import { isIOS, isStandalone, subscribePush, unsubscribePush } from '../lib/sw';
 import styles from './more.module.css';
+import { errorKey } from '../lib/errors';
 
 const vapid = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 const localTz = () => {
@@ -59,9 +60,9 @@ export function RemindersPage() {
     try {
       await saveReminderSettings(client, uid, next);
       if (note) toast.show(t('rem_saved'));
-    } catch {
+    } catch (e) {
       qc.setQueryData(key, s);
-      toast.show(t('err_generic'));
+      toast.show(t(errorKey(e)));
     }
   };
 

@@ -961,6 +961,8 @@ export type Database = {
         Args: {
           p_search?: string;
           p_filter?: string;
+          p_limit?: number;
+          p_offset?: number;
         };
         Returns: {
           id: string;
@@ -979,6 +981,7 @@ export type Database = {
           emis: number;
           overdue: number;
           total_count: number;
+          match_count: number;
         }[];
       };
       clear_must_change: {

@@ -4,24 +4,30 @@ import { startOfDay } from '@dft/core';
 import { useToast } from '@dft/ui';
 import { supabase } from './supabase';
 import { useI18n } from './i18n';
+import { errorKey } from './errors';
 
 /** Load / clear the sample household (§7.15). */
 export function useSample() {
   const qc = useQueryClient();
   const toast = useToast();
   const { t } = useI18n();
-  const run = (fn: () => Promise<void>) => async () => {
+  const run = (fn: () => Promise<void>, done: 'sample_loaded' | 'sample_cleared') => async () => {
     if (!supabase) return;
     try {
       await fn();
-    } catch {
-      toast.show(t('err_generic'));
+      toast.show(t(done));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
     await qc.invalidateQueries();
   };
   return {
-    load: run(() => loadSample(supabase!, startOfDay())),
-    clear: run(() => clearSample(supabase!)),
+    // Clear any earlier sample first so loading twice never doubles it.
+    load: run(async () => {
+      await clearSample(supabase!);
+      await loadSample(supabase!, startOfDay());
+    }, 'sample_loaded'),
+    clear: run(() => clearSample(supabase!), 'sample_cleared'),
   };
 }
 

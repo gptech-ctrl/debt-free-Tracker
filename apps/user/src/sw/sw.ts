@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-// Service worker (§13.1, §14.3): precached app shell, SPA fallback, fonts stale-while-revalidate,
+// Service worker (§13.1, §14.3): precached app shell, SPA fallback, fonts cached on first use,
 // web push reminders and tap-to-open.
 import {
   cleanupOutdatedCaches,
@@ -7,7 +7,7 @@ import {
   precacheAndRoute,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { StaleWhileRevalidate } from 'workbox-strategies';
+import { CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { notificationFromPush, notificationTarget } from './push';
 
@@ -28,10 +28,10 @@ registerRoute(
     denylist: [/^\/api\//, new RegExp(`^${adminPath}`)],
   }),
 );
+// Fonts: cached the first time a screen uses them (file names change when they do).
 registerRoute(
-  ({ url }) =>
-    url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com',
-  new StaleWhileRevalidate({
+  ({ url }) => url.origin === self.location.origin && url.pathname.endsWith('.woff2'),
+  new CacheFirst({
     cacheName: 'fonts',
     plugins: [new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 })],
   }),

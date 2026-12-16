@@ -59,6 +59,12 @@ are out of date.
   `tests/40_admin_and_calcs.test.sql`. Change both together.
 - Not yet scheduled: the `send-reminders` `pg_cron` job (Phase 11) and demo users (Phase 10).
 
+## Speed review (Dec 2026)
+
+- `20261216000400_admin_users_paged.sql`: `admin_users` takes `p_limit` / `p_offset`
+  (default 20 / 0) and returns `match_count`. Run `db push` before deploying the admin app.
+- Edge Functions give up on a database call after 15 s and on a push service after 10 s.
+
 ## Phase 4: auth
 
 - **Password reset** is by the emailed 6-digit code only. Recovery codes were removed

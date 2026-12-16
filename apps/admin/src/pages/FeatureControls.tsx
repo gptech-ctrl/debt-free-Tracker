@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import styles from '../admin.module.css';
+import { errorKey } from '../lib/errors';
 
 const GROUPS: [Parameters<ReturnType<typeof useI18n>['t']>[0], FeatureKey[]][] = [
   ['ad_g_signin', ['registration', 'otp']],
@@ -28,17 +29,17 @@ export function FeatureControls() {
     setFlags(next);
     try {
       await saveFeatures(supabase!, next);
-    } catch {
+    } catch (e) {
       setFlags(flags);
-      toast.show(t('err_generic'));
+      toast.show(t(errorKey(e)));
     }
   }
   async function saveAnn() {
     try {
       await saveAnnouncement(supabase!, ann);
       toast.show(t('ad_saved'));
-    } catch {
-      toast.show(t('err_generic'));
+    } catch (e) {
+      toast.show(t(errorKey(e)));
     }
   }
 

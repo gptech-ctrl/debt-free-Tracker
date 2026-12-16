@@ -7,7 +7,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { localeFor, t as translate, type Key, type Lang, type Vars } from '@dft/i18n';
+import {
+  langLoaded,
+  loadLang,
+  localeFor,
+  t as translate,
+  type Key,
+  type Lang,
+  type Vars,
+} from '@dft/i18n';
 import { swapCurrencySymbol, type CurrencyCode } from '@dft/core';
 import { setMoneyCurrency } from './money';
 
@@ -36,7 +44,8 @@ function deviceLang(): Lang {
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(deviceLang);
   const setLang = useCallback((l: Lang) => {
-    setLangState(l);
+    // Switch only once the language's strings are here, so text never flashes English.
+    void loadLang(l).then(() => setLangState(l));
     try {
       window.localStorage.setItem(DEVICE_KEY, l);
     } catch {
@@ -48,8 +57,10 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setMoneyCurrency(c);
     setCurrencyState(c);
   }, []);
+  const [loaded, setLoaded] = useState(0);
   useEffect(() => {
     document.documentElement.lang = lang;
+    if (!langLoaded(lang)) void loadLang(lang).then(() => setLoaded((n) => n + 1));
   }, [lang]);
   const value = useMemo<I18n>(
     () => ({
@@ -61,7 +72,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       // Labels containing ₹ show the selected symbol, as the prototype's t() does (§15).
       t: (key, vars) => swapCurrencySymbol(translate(lang, key, vars), currency),
     }),
-    [lang, setLang, currency, setCurrency],
+    // `loaded` makes screens re-render once a language's strings arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, setLang, currency, setCurrency, loaded],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

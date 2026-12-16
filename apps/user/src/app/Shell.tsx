@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
 import {
   avatarUrl,
@@ -16,6 +16,7 @@ import {
   DrawerRow,
   DrawerSeparator,
   Page,
+  Skeleton,
   Tag,
   useToast,
   TabNav,
@@ -26,14 +27,20 @@ import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { SheetsProvider, useSheets } from '../debts/sheets';
 import { DebtSheets } from '../debts/DebtSheets';
-import { SavingsSheets } from '../savings/SavingsSheets';
-import { SplitSheets } from '../split/SplitSheets';
 import { CurrencySheet, DeleteAccountSheet, LangSwitch } from '../more/DrawerSheets';
 import { supabase } from '../lib/supabase';
 import { useOnline } from '../lib/online';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from './Install';
 import styles from './install.module.css';
+
+// Their forms download right after the app shows, not before.
+const SavingsSheets = lazy(() =>
+  import('../savings/SavingsSheets').then((m) => ({ default: m.SavingsSheets })),
+);
+const SplitSheets = lazy(() =>
+  import('../split/SplitSheets').then((m) => ({ default: m.SplitSheets })),
+);
 
 function RouterLink({ href, ...rest }: TabLinkProps) {
   return <Link to={href} {...(rest as Omit<LinkProps, 'to'>)} />;
@@ -150,12 +157,16 @@ function ShellFrame() {
           </p>
         )}
         <Page pageKey={active ?? loc.pathname}>
-          <Outlet />
+          <Suspense fallback={<Skeleton label={t('loading')} />}>
+            <Outlet />
+          </Suspense>
         </Page>
       </AppMain>
       <DebtSheets />
-      <SavingsSheets />
-      {features.split && <SplitSheets />}
+      <Suspense fallback={null}>
+        <SavingsSheets />
+        {features.split && <SplitSheets />}
+      </Suspense>
       <Drawer
         open={drawer}
         onClose={() => setDrawer(false)}

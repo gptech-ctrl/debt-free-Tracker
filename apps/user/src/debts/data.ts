@@ -5,6 +5,7 @@ import {
   fetchDebts,
   fetchPlanSettings,
   insertDebt,
+  paidPreview,
   recordPayment,
   restoreDebt,
   savePlanSettings,
@@ -20,6 +21,7 @@ import { useToast } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
+import { errorKey } from '../lib/errors';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -58,7 +60,7 @@ export function useDebtActions() {
   const { session } = useAuth();
   const key = debtsKey(session?.user.id);
   const refresh = () => qc.invalidateQueries({ queryKey: key });
-  const fail = () => toast.show(t('err_generic'));
+  const fail = (e?: unknown) => toast.show(t(errorKey(e)));
 
   return {
     async add(row: Omit<TablesInsert<'debts'>, 'user_id'>) {
@@ -69,8 +71,8 @@ export function useDebtActions() {
           onUndo: () => void deleteDebt(db(), created.id).then(refresh),
         });
         return true;
-      } catch {
-        fail();
+      } catch (e) {
+        fail(e);
         return false;
       }
     },
@@ -86,21 +88,39 @@ export function useDebtActions() {
           },
         });
         return true;
-      } catch {
-        fail();
+      } catch (e) {
+        fail(e);
         return false;
       }
     },
+    /**
+     * Instant: the screen shows the payment at once and the toast appears straight away;
+     * the save runs in the background and is rolled back with a message if it fails.
+     */
     async pay(d: DebtRecord, amount: number, date = toLocalISODate(startOfDay())) {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<DebtRecord[]>(key);
+      const next = paidPreview(d, amount, date);
+      if (prev)
+        qc.setQueryData(
+          key,
+          prev.map((x) => (x.id === d.id ? next : x)),
+        );
+      const saving = recordPayment(db(), d, amount, date);
+      toast.show(t(next.row.closed ? 'toast_closed' : 'toast_paid'), {
+        onUndo: () =>
+          void saving
+            .then(({ undo }) => undoPayment(db(), undo))
+            .catch(() => undefined)
+            .then(refresh),
+      });
       try {
-        const { result, undo } = await recordPayment(db(), d, amount, date);
-        await refresh();
-        toast.show(t(result.closed ? 'toast_closed' : 'toast_paid'), {
-          onUndo: () => void undoPayment(db(), undo).then(refresh),
-        });
+        await saving;
+        void refresh();
         return true;
-      } catch {
-        fail();
+      } catch (e) {
+        if (prev) qc.setQueryData(key, prev);
+        fail(e);
         return false;
       }
     },
@@ -114,8 +134,8 @@ export function useDebtActions() {
         toast.show(t(closed ? 'toast_closed' : 'toast_saved'), {
           onUndo: () => void setClosed(db(), d.id, !closed).then(refresh),
         });
-      } catch {
-        fail();
+      } catch (e) {
+        fail(e);
       }
     },
     async remove(d: DebtRecord) {
@@ -123,8 +143,8 @@ export function useDebtActions() {
         await deleteDebt(db(), d.id);
         await refresh();
         toast.show(t('toast_deleted'), { onUndo: () => void restoreDebt(db(), d).then(refresh) });
-      } catch {
-        fail();
+      } catch (e) {
+        fail(e);
       }
     },
   };

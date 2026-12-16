@@ -27,6 +27,7 @@ import {
   Section,
   SplitBar,
   levelColor,
+  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -51,7 +52,7 @@ export function BudgetView() {
     income: data.budget.income || Math.round((profile?.annualIncome ?? 0) / 12),
   };
   const [b, setB] = useDraft<BudgetSettings>(stored, (v) => save({ budget: v }));
-  if (!b) return <div aria-busy="true" />;
+  if (!b) return <Skeleton variant="form" label={t('loading')} />;
   const set = <K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) =>
     setB((o) => ({ ...o, [k]: v }));
   const sp = presetSplit(b.preset, b.custom);

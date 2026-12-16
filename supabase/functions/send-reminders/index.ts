@@ -17,6 +17,8 @@ const admin = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   {
     auth: { persistSession: false, autoRefreshToken: false },
+    // A stuck database call fails after 15 s instead of holding the function open.
+    global: { fetch: (i, init) => fetch(i, { ...init, signal: AbortSignal.timeout(15_000) }) },
   },
 );
 webpush.setVapidDetails(
@@ -135,7 +137,8 @@ const deps: Deps = {
       const res = await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         JSON.stringify(payload),
-        { TTL: 60 * 60 * 12 },
+        // A push service that doesn't answer within 10 s is skipped until the next run.
+        { TTL: 60 * 60 * 12, timeout: 10_000 },
       );
       return res.statusCode;
     } catch (e) {

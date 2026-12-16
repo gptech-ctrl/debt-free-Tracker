@@ -367,24 +367,27 @@ export class FakeSupabase {
         emis: 0,
         overdue: 0,
         total_count: this.users.length,
+        match_count: 0,
       });
       if (path === '/rest/v1/rpc/admin_users') {
         const q = String(body.p_search ?? '').toLowerCase();
         const f = String(body.p_filter ?? 'all');
+        const limit = Number(body.p_limit ?? 20);
+        const offset = Number(body.p_offset ?? 0);
+        const all = this.users
+          .filter((x) => !q || x.fullName.toLowerCase().includes(q) || x.email.includes(q))
+          .filter((x) =>
+            f === 'admins'
+              ? x.role === 'admin'
+              : f === 'disabled'
+                ? x.disabled
+                : f === 'demo'
+                  ? false
+                  : true,
+          );
         return json(
           200,
-          this.users
-            .filter((x) => !q || x.fullName.toLowerCase().includes(q) || x.email.includes(q))
-            .filter((x) =>
-              f === 'admins'
-                ? x.role === 'admin'
-                : f === 'disabled'
-                  ? x.disabled
-                  : f === 'demo'
-                    ? false
-                    : true,
-            )
-            .map(row),
+          all.slice(offset, offset + limit).map((x) => ({ ...row(x), match_count: all.length })),
         );
       }
       if (path === '/rest/v1/rpc/admin_dashboard') {

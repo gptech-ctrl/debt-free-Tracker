@@ -234,3 +234,22 @@ test('sign-in screens have no horizontal scroll', async ({ page }) => {
     ).toBe(true);
   }
 });
+
+test('sign-up links to Privacy Policy and Terms pages inside the app', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/signup');
+  const [privacy] = await Promise.all([
+    context.waitForEvent('page'),
+    page.getByRole('link', { name: 'Privacy Policy' }).click(),
+  ]);
+  await expect(privacy).toHaveURL(/\/privacy$/);
+  await expect(privacy.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeVisible();
+  await expect(privacy.getByText(/We do not sell your data/)).toBeVisible();
+  await privacy.getByRole('link', { name: 'Terms' }).click();
+  await expect(privacy.getByRole('heading', { level: 1, name: 'Terms' })).toBeVisible();
+  await expect(privacy.getByText(/not financial, legal or tax advice/)).toBeVisible();
+  await privacy.getByRole('link', { name: 'Sign in' }).first().click();
+  await expect(privacy).toHaveURL(/\/signin$/);
+});

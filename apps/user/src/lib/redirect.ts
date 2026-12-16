@@ -2,9 +2,9 @@ import type { Flow } from './flow';
 
 const PUBLIC = ['/signin', '/signup', '/verify', '/forgot'];
 
-/** The free money tools and lessons are open without an account. */
+/** The free money tools, lessons and legal pages are open without an account. */
 const isTools = (path: string): boolean =>
-  ['/tools', '/learn'].some((p) => path === p || path.startsWith(`${p}/`));
+  ['/tools', '/learn', '/privacy', '/terms'].some((p) => path === p || path.startsWith(`${p}/`));
 
 /** Where a visitor must go instead of `path`, or null to stay (§6, §10). */
 export function redirectFor(

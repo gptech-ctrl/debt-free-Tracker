@@ -28,6 +28,7 @@ import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { useDebts } from '../debts/data';
 import { useSavingsSettings } from '../savings/data';
+import { errorKey } from '../lib/errors';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -100,8 +101,8 @@ export function useSpendActions() {
         await insertSpend(db(), s);
         await refresh();
         return true;
-      } catch {
-        toast.show(t('err_generic'));
+      } catch (e) {
+        toast.show(t(errorKey(e)));
         return false;
       }
     },
@@ -113,11 +114,11 @@ export function useSpendActions() {
           action: {
             label: t('undo'),
             onClick: () =>
-              void insertSpend(db(), s).then(refresh, () => toast.show(t('err_generic'))),
+              void insertSpend(db(), s).then(refresh, (e: unknown) => toast.show(t(errorKey(e)))),
           },
         });
-      } catch {
-        toast.show(t('err_generic'));
+      } catch (e) {
+        toast.show(t(errorKey(e)));
       }
     },
   };
@@ -135,9 +136,9 @@ export function useHabits() {
     qc.setQueryData(key, h);
     try {
       await saveHabits(db(), uid!, h);
-    } catch {
+    } catch (e) {
       qc.setQueryData(key, prev);
-      toast.show(t('err_generic'));
+      toast.show(t(errorKey(e)));
     }
   };
   return { data: q.data, save };

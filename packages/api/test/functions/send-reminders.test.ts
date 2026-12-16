@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { t as translate } from '@dft/i18n';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadLang, t as translate } from '@dft/i18n';
 import type { Debt } from '@dft/core';
 import {
   handle,
@@ -7,6 +7,8 @@ import {
   type Deps,
   type DueUser,
 } from '../../../../supabase/functions/send-reminders/handler';
+
+beforeAll(() => loadLang('ml'));
 
 const cron = (secret = 's3cret') =>
   new Request('https://x/functions/v1/send-reminders', {
