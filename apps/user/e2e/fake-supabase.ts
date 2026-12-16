@@ -1,0 +1,592 @@
+// An in-memory stand-in for Supabase Auth, PostgREST and Functions, served through
+// page.route so the auth flows run end to end in the browser without a backend.
+import type { Page } from '@playwright/test';
+
+/** The slice of Playwright's Route this fake uses; the demo build supplies its own (src/demo). */
+export interface Route {
+  request(): {
+    url(): string;
+    method(): string;
+    headers(): Record<string, string>;
+    postDataJSON(): unknown;
+  };
+  fulfill(r: {
+    status: number;
+    contentType?: string;
+    headers?: Record<string, string>;
+    body?: string;
+  }): Promise<void>;
+}
+
+// base64url that works in Node and in the browser.
+const toB64u = (s: string) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(s)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+const fromB64u = (s: string) =>
+  new TextDecoder().decode(
+    Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)),
+  );
+
+export interface FakeUser {
+  id: string;
+  email: string;
+  phone: string;
+  password: string;
+  fullName: string;
+  confirmed: boolean;
+  banned?: boolean;
+  disabled?: boolean;
+  mustChange?: boolean;
+  recoveryCode?: string;
+  dob?: string;
+  annualIncome?: number | null;
+  avatarPath?: string | null;
+  lang?: 'en' | 'ml';
+  currency?: string;
+  role?: 'user' | 'admin';
+}
+
+const OWNED = new Set([
+  'debts',
+  'debt_payments',
+  'investments',
+  'investment_payments',
+  'goals',
+  'user_settings',
+]);
+const b64 = (o: unknown) => toB64u(JSON.stringify(o));
+const jwt = (u: FakeUser) =>
+  `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, email: u.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
+
+export interface FakeState {
+  users: FakeUser[];
+  features: Record<string, boolean>;
+  announcement: string;
+  audit: { action: string; target: string | null }[];
+  screens: string[];
+  codes: [string, string][];
+  tables: Record<string, Record<string, unknown>[]>;
+  seq: number;
+  rowSeq: number;
+}
+
+export class FakeSupabase {
+  /** `base`: the Supabase URL the app was built with (the GitHub Pages test uses an https one). */
+  constructor(readonly base = 'http://supabase.test') {}
+
+  users: FakeUser[] = [];
+  features: Record<string, boolean> = { registration: true, otp: true, recovery: true };
+  announcement = '';
+  storage: string[] = [];
+  audit: { action: string; target: string | null }[] = [];
+  screens: string[] = [];
+  /** Last emailed code per address (sign-up and reset). */
+  codes = new Map<string, string>();
+  /** Failed password attempts per email; the 4th and later return 429. */
+  fails = new Map<string, number>();
+  calls: { path: string; body: unknown }[] = [];
+  /** Generic row store for data tables (debts, debt_payments, user_settings, …). */
+  tables: Record<string, Record<string, unknown>[]> = {};
+  private seq = 0;
+  private rowSeq = 0;
+
+  rows(table: string): Record<string, unknown>[] {
+    return (this.tables[table] ??= []);
+  }
+
+  addUser(u: Partial<FakeUser> & { email: string; password: string }): FakeUser {
+    const user: FakeUser = {
+      id: `00000000-0000-4000-8000-${String(++this.seq).padStart(12, '0')}`,
+      phone: '',
+      fullName: 'Test User',
+      confirmed: true,
+      ...u,
+    };
+    this.users.push(user);
+    return user;
+  }
+
+  private session(u: FakeUser) {
+    return {
+      access_token: jwt(u),
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      refresh_token: `refresh-${u.id}`,
+      user: this.userJson(u),
+    };
+  }
+  private userJson(u: FakeUser) {
+    return {
+      id: u.id,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: u.email,
+      email_confirmed_at: u.confirmed ? new Date().toISOString() : null,
+      identities: [{ id: u.id, provider: 'email' }],
+      user_metadata: {},
+      app_metadata: {},
+      created_at: new Date().toISOString(),
+    };
+  }
+  private byToken(route: Route): FakeUser | undefined {
+    const auth = route.request().headers()['authorization'] ?? '';
+    const tok = auth.replace(/^Bearer /, '');
+    const payload = tok.split('.')[1];
+    if (!payload) return undefined;
+    try {
+      const { sub } = JSON.parse(fromB64u(payload)) as { sub: string };
+      return this.users.find((u) => u.id === sub);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Plain-data copy of the whole state (the demo build keeps it in localStorage). */
+  snapshot(): FakeState {
+    return {
+      users: this.users,
+      features: this.features,
+      announcement: this.announcement,
+      audit: this.audit,
+      screens: this.screens,
+      codes: [...this.codes],
+      tables: this.tables,
+      seq: this.seq,
+      rowSeq: this.rowSeq,
+    };
+  }
+  restore(d: FakeState): void {
+    Object.assign(this, { ...d, codes: new Map(d.codes) });
+  }
+
+  async install(page: Page): Promise<void> {
+    await page.route(`${this.base}/**`, (route) => this.handle(route));
+  }
+
+  async handle(route: Route) {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    const method = req.method();
+    if (method === 'OPTIONS')
+      return route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-headers': '*',
+          'access-control-allow-methods': '*',
+        },
+      });
+    let body: Record<string, unknown> = {};
+    try {
+      body = (req.postDataJSON() as Record<string, unknown>) ?? {};
+    } catch {
+      /* no body */
+    }
+    this.calls.push({ path: `${method} ${path}${url.search}`, body });
+    const json = (status: number, data: unknown) =>
+      route.fulfill({
+        status,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify(data),
+      });
+    const authErr = (status: number, code: string, msg: string) =>
+      json(status, { code: status, error_code: code, msg });
+
+    // ---------------------------------------------------------------- auth
+    if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+      const email = String(body.email);
+      const u = this.users.find((x) => x.email === email);
+      const fails = this.fails.get(email) ?? 0;
+      if (fails >= 3)
+        return authErr(
+          429,
+          'over_request_rate_limit',
+          'For security purposes, you can only request this after 240 seconds.',
+        );
+      if (!u || u.password !== body.password) {
+        this.fails.set(email, fails + 1);
+        return authErr(400, 'invalid_credentials', 'Invalid login credentials');
+      }
+      if (u.banned) return authErr(400, 'user_banned', 'User is banned');
+      if (!u.confirmed) return authErr(400, 'email_not_confirmed', 'Email not confirmed');
+      return json(200, this.session(u));
+    }
+    if (path === '/auth/v1/signup') {
+      const email = String(body.email);
+      const meta = (body.data ?? {}) as Record<string, unknown>;
+      if (this.users.some((x) => x.email === email))
+        return json(200, {
+          ...this.userJson(this.users.find((x) => x.email === email)!),
+          identities: [],
+        });
+      const u = this.addUser({
+        email,
+        password: String(body.password),
+        fullName: String(meta.full_name ?? ''),
+        phone: String(meta.phone ?? ''),
+        dob: String(meta.dob ?? ''),
+        annualIncome: (meta.annual_income as number | null) ?? null,
+        confirmed: false,
+      });
+      this.codes.set(email, '123456');
+      return json(200, this.userJson(u));
+    }
+    if (path === '/auth/v1/verify') {
+      const email = String(body.email);
+      const u = this.users.find((x) => x.email === email);
+      if (!u || this.codes.get(email) !== body.token)
+        return authErr(403, 'otp_expired', 'Token has expired or is invalid');
+      u.confirmed = true;
+      this.codes.delete(email);
+      return json(200, this.session(u));
+    }
+    if (path === '/auth/v1/resend') {
+      this.codes.set(String(body.email), '654321');
+      return json(200, {});
+    }
+    if (path === '/auth/v1/recover') {
+      if (this.users.some((x) => x.email === body.email))
+        this.codes.set(String(body.email), '222333');
+      return json(200, {});
+    }
+    if (path === '/auth/v1/user') {
+      const u = this.byToken(route);
+      if (!u) return authErr(401, 'bad_jwt', 'invalid JWT');
+      if (method === 'PUT' && typeof body.password === 'string') {
+        if (body.password === u.password)
+          return authErr(422, 'same_password', 'New password should be different');
+        u.password = body.password;
+      }
+      return json(200, this.userJson(u));
+    }
+    if (path === '/auth/v1/logout')
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+
+    // ---------------------------------------------------------------- rest
+    if (path === '/rest/v1/app_config' && method === 'POST') {
+      const b = body as { key?: string; value?: unknown };
+      if (b.key === 'features') this.features = b.value as Record<string, boolean>;
+      if (b.key === 'announcement') this.announcement = (b.value as { text: string }).text;
+      return json(201, [b]);
+    }
+    if (path === '/rest/v1/app_config')
+      return json(200, [
+        { key: 'features', value: this.features },
+        { key: 'announcement', value: { text: this.announcement } },
+      ]);
+    if (path === '/rest/v1/profiles' && method === 'GET') {
+      const u = this.byToken(route);
+      if (!u) return json(200, null);
+      return json(200, {
+        id: u.id,
+        full_name: u.fullName,
+        email: u.email,
+        phone: u.phone || null,
+        avatar_path: u.avatarPath ?? null,
+        role: u.role ?? 'user',
+        lang: u.lang ?? 'en',
+        currency: u.currency ?? 'INR',
+        must_change_password: !!u.mustChange,
+        disabled: !!u.disabled,
+        install_prompt_seen: false,
+        dob: u.dob ?? '1990-04-01',
+        annual_income: u.annualIncome ?? 600000,
+        created_at: '2026-01-01T00:00:00Z',
+      });
+    }
+    if (path === '/rest/v1/profiles' && method === 'PATCH') {
+      const u = this.byToken(route);
+      if (u) {
+        const b = body as Record<string, unknown>;
+        if (typeof b.phone === 'string' && this.users.some((x) => x !== u && x.phone === b.phone))
+          return json(409, { code: '23505', message: 'duplicate key', hint: 'phone_taken' });
+        if ('full_name' in b) u.fullName = String(b.full_name);
+        if ('phone' in b) u.phone = String(b.phone);
+        if ('dob' in b) u.dob = String(b.dob);
+        if ('annual_income' in b) u.annualIncome = b.annual_income as number | null;
+        if ('avatar_path' in b) u.avatarPath = b.avatar_path as string | null;
+        if ('lang' in b) u.lang = b.lang as 'en' | 'ml';
+        if ('currency' in b) u.currency = String(b.currency);
+      }
+      return json(200, []);
+    }
+    // ---------------------------------------------------------------- storage
+    if (path.startsWith('/storage/v1/object/avatars')) {
+      this.storage.push(`${method} ${path}`);
+      return json(200, method === 'DELETE' ? [] : { Key: path.replace('/storage/v1/object/', '') });
+    }
+    if (path === '/rest/v1/rpc/email_for_phone_login') {
+      const u = this.users.find((x) => x.phone === String(body.p_phone));
+      return json(200, u && u.password === String(body.p_password) ? u.email : null);
+    }
+    if (path === '/rest/v1/rpc/email_for_reset')
+      return json(200, this.users.find((x) => x.phone === String(body.p_phone))?.email ?? null);
+    if (path === '/rest/v1/rpc/phone_available')
+      return json(200, !this.users.some((x) => x.phone === body.p_phone));
+    if (path === '/rest/v1/rpc/clear_must_change') {
+      const u = this.byToken(route);
+      if (u) u.mustChange = false;
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/rest/v1/rpc/log_screen') {
+      this.screens.push(String(body.p_screen));
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
+    if (path === '/rest/v1/rpc/log_login')
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+
+    // ---------------------------------------------------------------- admin (§8)
+    if (path === '/rest/v1/rpc/has_accounts') return json(200, this.users.length > 0);
+    if (path.startsWith('/rest/v1/rpc/admin_')) {
+      const u = this.byToken(route);
+      if (u?.role !== 'admin')
+        return json(403, { code: '42501', message: 'This account does not have admin access.' });
+      const owes = (id: string) =>
+        this.rows('debts')
+          .filter((d) => d.user_id === id && d.type !== 'lent' && !d.closed)
+          .reduce((a, d) => a + Number(d.balance), 0);
+      const row = (x: FakeUser) => ({
+        id: x.id,
+        full_name: x.fullName,
+        email: x.email,
+        phone: x.phone || null,
+        avatar_path: null,
+        role: x.role ?? 'user',
+        disabled: !!x.disabled,
+        is_demo: false,
+        created_at: '2026-01-01T00:00:00Z',
+        last_active_at: x === u ? new Date().toISOString() : null,
+        login_count: 1,
+        monthly_income: Math.round((x.annualIncome ?? 600000) / 12),
+        owes: owes(x.id),
+        emis: 0,
+        overdue: 0,
+        total_count: this.users.length,
+      });
+      if (path === '/rest/v1/rpc/admin_users') {
+        const q = String(body.p_search ?? '').toLowerCase();
+        const f = String(body.p_filter ?? 'all');
+        return json(
+          200,
+          this.users
+            .filter((x) => !q || x.fullName.toLowerCase().includes(q) || x.email.includes(q))
+            .filter((x) =>
+              f === 'admins'
+                ? x.role === 'admin'
+                : f === 'disabled'
+                  ? x.disabled
+                  : f === 'demo'
+                    ? false
+                    : true,
+            )
+            .map(row),
+        );
+      }
+      if (path === '/rest/v1/rpc/admin_dashboard') {
+        const days = [...Array(14)].map((_, i) => ({
+          day: `2026-12-${String(i + 1).padStart(2, '0')}`,
+          count: i % 3,
+        }));
+        return json(200, {
+          users: this.users.length,
+          admins: this.users.filter((x) => x.role === 'admin').length,
+          active_7d: 1,
+          new_month: this.users.length,
+          debt_total: this.users.reduce((a, x) => a + owes(x.id), 0),
+          debt_users: 1,
+          invested: 250000,
+          need_help: 1,
+          signins_14d: days,
+          new_by_month: ['07', '08', '09', '10', '11', '12'].map((m) => ({
+            month: `2026-${m}`,
+            count: 1,
+          })),
+          usage_top: [
+            { screen: 'home', count: 12 },
+            { screen: 'debts', count: 7 },
+          ],
+          debt_by_type: Object.entries(
+            this.rows('debts')
+              .filter((d) => d.type !== 'lent' && !d.closed)
+              .reduce<Record<string, number>>((a, d) => {
+                const k = String(d.type);
+                a[k] = (a[k] ?? 0) + Number(d.balance);
+                return a;
+              }, {}),
+          )
+            .map(([type, amount]) => ({ type, amount }))
+            .sort((a, b) => b.amount - a.amount),
+          ages: { u25: 0, '25_34': 1, '35_44': 1, '45_54': 0, '55p': 0 },
+          incomes: { u25k: 0, '25k_50k': 1, '50k_1l': 1, '1l_2l': 0, '2lp': 0 },
+          help_list: this.users
+            .filter((x) => x !== u)
+            .slice(0, 1)
+            .map((x) => ({
+              id: x.id,
+              full_name: x.fullName,
+              email: x.email,
+              avatar_path: null,
+              burden: 0.52,
+              overdue: 1,
+            })),
+        });
+      }
+      if (path === '/rest/v1/rpc/admin_user_detail') {
+        const x = this.users.find((y) => y.id === body.p_uid);
+        if (!x) return json(200, null);
+        this.audit.push({ action: 'view_user', target: x.id });
+        return json(200, {
+          profile: { ...row(x), dob: x.dob ?? '1990-04-01', last_login_at: null },
+          settings: null,
+          debts: this.rows('debts')
+            .filter((d) => d.user_id === x.id)
+            .map((d) => ({ ...d, payments: [] })),
+          investments: [],
+          goals: [],
+          split_groups: 0,
+          activity: { sign_ins: 3, top_features: [{ screen: 'home', count: 4 }] },
+          audit: [],
+        });
+      }
+    }
+    if (path === '/functions/v1/admin-user-action') {
+      const u = this.byToken(route);
+      if (u?.role !== 'admin') return json(403, { ok: false, error: 'ad_noaccess' });
+      const x = this.users.find((y) => y.id === body.user_id);
+      const action = String(body.action);
+      this.audit.push({ action, target: x?.id ?? null });
+      const admins = this.users.filter((y) => y.role === 'admin' && !y.disabled).length;
+      const last = x?.role === 'admin' && admins <= 1;
+      if (!x) return json(404, { ok: false, error: 'err_generic' });
+      if (action === 'temp_password') {
+        x.password = 'Temp#Pass123a';
+        x.mustChange = true;
+        return json(200, { ok: true, password: x.password });
+      }
+      if (action === 'set_role') {
+        if (body.role === 'user' && last) return json(409, { ok: false, error: 'last_admin' });
+        x.role = body.role === 'admin' ? 'admin' : 'user';
+      }
+      if (action === 'disable') {
+        if (last) return json(409, { ok: false, error: 'last_admin' });
+        x.disabled = true;
+      }
+      if (action === 'enable') x.disabled = false;
+      if (action === 'delete') this.users = this.users.filter((y) => y !== x);
+      return json(200, { ok: true });
+    }
+    // ---------------------------------------------------------------- functions
+    if (path === '/functions/v1/delete-account') {
+      const u = this.byToken(route);
+      if (!u) return json(401, { ok: false, error: 'err_generic' });
+      const admins = this.users.filter((x) => x.role === 'admin');
+      if (u.role === 'admin' && admins.length <= 1 && this.users.length > 1)
+        return json(409, { ok: false, error: 'last_admin' });
+      this.users = this.users.filter((x) => x !== u);
+      return json(200, { ok: true });
+    }
+    if (path === '/functions/v1/verify-recovery-code') {
+      if (body.mode === 'create') {
+        const u = this.byToken(route);
+        if (!u) return json(401, { ok: false, error: 'err_generic' });
+        u.recoveryCode = 'K7QM-4XPA-9RTD';
+        return json(200, { ok: true, code: u.recoveryCode });
+      }
+      const id = String(body.identifier).replace(/\D/g, '').slice(-10);
+      const u = this.users.find((x) => x.email === body.identifier || (id && x.phone === id));
+      const norm = (s: unknown) => String(s).toUpperCase().replace(/[\s-]/g, '');
+      if (!u?.recoveryCode || norm(u.recoveryCode) !== norm(body.code))
+        return json(400, { ok: false, error: 'fp_bad_code' });
+      u.password = String(body.password);
+      u.mustChange = false;
+      delete u.recoveryCode;
+      return json(200, { ok: true });
+    }
+
+    // ---------------------------------------------------------------- generic tables
+    const tm = /^\/rest\/v1\/([a-z_]+)$/.exec(path);
+    if (tm) {
+      const u = this.byToken(route);
+      const rows = this.rows(tm[1]!);
+      const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
+      const filters = [...url.searchParams].filter(
+        ([k]) => !['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k),
+      );
+      const owned = OWNED.has(tm[1]!);
+      const match = (r: Record<string, unknown>) =>
+        (!owned || r.user_id === u?.id) &&
+        filters.every(([k, v]) => (v.startsWith('eq.') ? String(r[k]) === v.slice(3) : true));
+      const out = (list: Record<string, unknown>[]) => {
+        if (single)
+          return list[0] ? json(200, list[0]) : json(406, { code: 'PGRST116', message: 'no rows' });
+        return json(200, list);
+      };
+      if (method === 'GET') {
+        const list = rows.filter(match);
+        const order = url.searchParams.get('order')?.split('.')[0];
+        if (order) list.sort((a, b) => String(a[order]).localeCompare(String(b[order])));
+        return out(list);
+      }
+      if (method === 'POST') {
+        const items = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
+        const now = new Date().toISOString();
+        const made: Record<string, unknown>[] = items.map((it) => ({
+          id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+          ...(owned ? { user_id: u?.id } : {}),
+          created_at: now,
+          updated_at: now,
+          ...it,
+        }));
+        rows.push(...made);
+        // Database triggers: a new group gets its creator as owner; placeholders have no account.
+        if (tm[1] === 'split_groups')
+          for (const g of made) {
+            g.created_by = u?.id;
+            this.rows('split_members').push({
+              id: `20000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+              group_id: g.id,
+              user_id: u?.id,
+              display_name: u?.fullName ?? 'Owner',
+              role: 'owner',
+              invite_email: null,
+              invite_phone: null,
+              created_at: now,
+            });
+          }
+        if (tm[1] === 'split_members')
+          for (const m of made) {
+            m.user_id ??= null;
+            m.role ??= 'member';
+          }
+        return out(made);
+      }
+      if (method === 'PATCH') {
+        const hit = rows.filter(match);
+        for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });
+        return out(hit);
+      }
+      if (method === 'DELETE') {
+        const hit = rows.filter(match);
+        this.tables[tm[1]!] = rows.filter((r) => !hit.includes(r));
+        // on delete cascade
+        const kids: Record<string, [string, string]> = {
+          debts: ['debt_payments', 'debt_id'],
+          investments: ['investment_payments', 'investment_id'],
+        };
+        const kid = kids[tm[1]!];
+        if (kid) {
+          const ids = new Set(hit.map((r) => r.id));
+          this.tables[kid[0]] = this.rows(kid[0]).filter((r) => !ids.has(r[kid[1]]));
+        }
+        return out(hit);
+      }
+    }
+
+    return json(404, { message: `fake-supabase: no handler for ${method} ${path}` });
+  }
+}

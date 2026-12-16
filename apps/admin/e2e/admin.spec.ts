@@ -1,0 +1,102 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FakeSupabase } from '../../user/e2e/fake-supabase';
+
+const PW = 'Str0ng!Passw0rd';
+let sb: FakeSupabase;
+
+async function signIn(page: Page, email = 'admin@example.com') {
+  await page.goto('/signin');
+  await page.getByLabel('Email or mobile number').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  sb = new FakeSupabase();
+  await sb.install(page);
+});
+
+test('no accounts yet, then members are turned away', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Debt-Free Tracker Admin');
+  await expect(page.getByText(/There are no accounts yet/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /Create/ })).toHaveCount(0);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(overflow).toBe(false);
+
+  sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+  await signIn(page, 'asha@example.com');
+  await expect(page.getByRole('alert')).toHaveText('This account does not have admin access.');
+});
+
+test('dashboard, users, detail with actions and audit', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  const asha = sb.addUser({
+    email: 'asha@example.com',
+    password: PW,
+    fullName: 'Asha Menon',
+    phone: '9847011111',
+  });
+  sb.rows('debts').push({
+    id: 'd1',
+    user_id: asha.id,
+    type: 'loan',
+    name: 'SBI home loan',
+    balance: 500000,
+    interest_rate: 8.5,
+    emi: 9000,
+    due_day: 5,
+    closed: false,
+  });
+  await signIn(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(page.getByText('Admins: 1')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Users who may need help' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Users' }).click();
+  await expect(page.getByText('2 / 2')).toBeVisible();
+  await page.getByRole('button', { name: 'Admins' }).click();
+  await expect(page.getByText('1 / 2')).toBeVisible();
+  await page.getByRole('button', { name: 'All' }).click();
+  await page.getByLabel('Search name, email or mobile').fill('asha');
+  await expect(page.getByText('1 / 2')).toBeVisible();
+  await page.getByRole('button', { name: /Asha Menon/ }).click();
+
+  await expect(page.getByRole('heading', { level: 1, name: 'Asha Menon' })).toBeVisible();
+  await expect(page.getByText("Read-only view of this user's data.")).toBeVisible();
+  await expect(
+    page.getByRole('cell', { name: 'SBI home loan' }).or(page.getByText('SBI home loan')),
+  ).toBeVisible();
+  expect(sb.audit).toContainEqual({ action: 'view_user', target: asha.id });
+
+  await page.getByRole('button', { name: 'Temporary password' }).click();
+  await expect(page.getByTestId('temp-password')).toHaveText('Temp#Pass123a');
+  expect(asha.mustChange).toBe(true);
+  await page.getByRole('button', { name: "I've saved it" }).click();
+
+  await page.getByRole('button', { name: 'Disable' }).click();
+  await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
+  expect(asha.disabled).toBe(true);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Tap again to delete' }).click();
+  await expect(page).toHaveURL(/\/users$/);
+  expect(sb.users.map((u) => u.email)).toEqual(['admin@example.com']);
+});
+
+test('feature controls and announcement', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  await signIn(page);
+  await page.getByRole('link', { name: 'Feature controls' }).click();
+  const sw = page.getByRole('switch', { name: 'Split expenses' });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  expect(sb.features.split).toBe(false);
+  await page.getByLabel('Announcement').fill('Onam offer: new budget presets');
+  await page.getByRole('button', { name: 'Save announcement' }).click();
+  await expect(page.getByText('Saved')).toBeVisible();
+  expect(sb.announcement).toBe('Onam offer: new budget presets');
+});

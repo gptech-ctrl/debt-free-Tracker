@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["vite/client"] },
+  "include": [
+    "src",
+    "e2e",
+    "e2e-pages",
+    "vite.config.ts",
+    "vite-static-host.ts",
+    "playwright.config.ts",
+    "playwright.pages.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": ["src/sw/sw.ts"]
+}

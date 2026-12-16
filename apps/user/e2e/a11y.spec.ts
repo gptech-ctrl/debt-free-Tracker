@@ -1,0 +1,73 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { FakeSupabase } from './fake-supabase';
+
+const PW = 'Str0ng!Passw0rd';
+
+/** Serious and critical WCAG 2.1 A/AA problems only. */
+async function audit(page: Page, where: string) {
+  const r = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  const bad = r.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map(
+      (v) =>
+        `${where}: ${v.id} (${v.impact}) ${v.nodes
+          .slice(0, 3)
+          .map((n) => n.target.join(' '))
+          .join(' | ')}`,
+    );
+  expect(bad, bad.join('\n')).toEqual([]);
+}
+
+test('accessibility of the main screens, and screen logging', async ({ page }) => {
+  test.setTimeout(90_000);
+  const sb = new FakeSupabase();
+  await sb.install(page);
+  const u = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+  sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+  await page.goto('/signin');
+  await page.waitForTimeout(800);
+  await audit(page, 'sign in');
+  await page.getByLabel('Email or mobile number').fill('asha@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect(page.getByText('You can be debt-free by')).toBeVisible();
+  await page.waitForTimeout(900); // count-up animations settle
+  await audit(page, 'home');
+  for (const [path, heading] of [
+    ['/debts', null],
+    ['/debts/plan', null],
+    ['/savings/investments', 'Investments'],
+    ['/savings/budget', null],
+    ['/split', null],
+    ['/calendar', null],
+    ['/emi', 'EMI calculator'],
+    ['/data', 'Your data'],
+    ['/reminders', 'Reminders'],
+  ] as const) {
+    await page.goto(path);
+    if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    else await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForTimeout(800);
+    await audit(page, path);
+  }
+  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await audit(page, 'drawer');
+  expect(sb.screens).toEqual(
+    expect.arrayContaining([
+      'home',
+      'debts',
+      'plan',
+      'invest',
+      'budget',
+      'split',
+      'calendar',
+      'emi',
+      'data',
+      'reminders',
+    ]),
+  );
+});

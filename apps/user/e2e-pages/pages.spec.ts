@@ -1,0 +1,111 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FakeSupabase } from '../e2e/fake-supabase';
+import { SUPABASE } from '../playwright.pages.config';
+
+const PW = 'Str0ng!Passw0rd';
+let sb: FakeSupabase;
+
+/** Fails the test on any Content-Security-Policy violation or page error. */
+function watch(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (/Content Security Policy|Refused to/i.test(m.text())) problems.push(m.text());
+  });
+  return problems;
+}
+
+test.describe('app flows', () => {
+  // Service workers off here so page.route sees every request.
+  test.use({ serviceWorkers: 'block' });
+
+  test.beforeEach(async ({ page }) => {
+    sb = new FakeSupabase(SUPABASE);
+    await sb.install(page);
+  });
+
+  test('user app: sign in and move around with #/ routes under /debt-free/', async ({ page }) => {
+    const problems = watch(page);
+    sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+    await page.goto('/debt-free/');
+    await expect(page).toHaveURL(/\/debt-free\/#\/signin$/);
+    const csp = await page
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute('content');
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain('https://*.supabase.co');
+    expect(csp).not.toContain('frame-ancestors');
+
+    await page.getByLabel('Email or mobile number').fill('asha@example.com');
+    await page.getByLabel('Password', { exact: true }).fill(PW);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/debt-free\/#\/$/);
+
+    await page.getByRole('link', { name: 'Debts' }).first().click();
+    await expect(page).toHaveURL(/\/debt-free\/#\/debts$/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/debt-free\/#\/debts$/);
+    await expect(page.getByRole('link', { name: 'Debts' }).first()).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(problems).toEqual([]);
+  });
+
+  test('admin app works at /debt-free/admin/ and links back to the user app', async ({ page }) => {
+    const problems = watch(page);
+    sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+    await page.goto('/debt-free/admin');
+    await expect(page).toHaveURL(/\/debt-free\/admin\/#\/signin$/);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    await page.getByLabel('Email or mobile number').fill('admin@example.com');
+    await page.getByLabel('Password', { exact: true }).fill(PW);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page).not.toHaveURL(/signin/);
+    const back = page.locator('a[href="../"]').first();
+    await expect(back).toHaveCount(1);
+    // Opens the user app in a new tab.
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), back.click()]);
+    await expect(tab).toHaveURL(/\/debt-free\/(#\/.*)?$/);
+    expect(problems).toEqual([]);
+  });
+
+  test("refuses to run inside another site's frame", async ({ page }) => {
+    await page.goto('/debt-free/admin/robots.txt');
+    await page.setContent(
+      '<iframe src="http://localhost:4173/debt-free/" width="800" height="600"></iframe>',
+    );
+    const frame = page.frameLocator('iframe');
+    await page.waitForTimeout(1500);
+    await expect(frame.locator('#root')).toBeEmpty();
+  });
+});
+
+test('service workers, install manifest and icons resolve under the sub-path', async ({ page }) => {
+  sb = new FakeSupabase(SUPABASE);
+  await sb.install(page);
+  await page.goto('/debt-free/');
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toBe('http://localhost:4173/debt-free/');
+
+  for (const [base, icon] of [
+    ['/debt-free/', 'icon-192.png'],
+    ['/debt-free/admin/', 'icon-admin-192.png'],
+  ] as const) {
+    const res = await page.request.get(`${base}manifest.webmanifest`);
+    expect(res.ok()).toBe(true);
+    const m = (await res.json()) as { start_url: string; scope: string; icons: { src: string }[] };
+    const at = new URL(`${base}manifest.webmanifest`, 'http://localhost:4173');
+    expect(new URL(m.start_url, at).pathname).toBe(base);
+    expect(new URL(m.scope, at).pathname).toBe(base);
+    expect(m.icons[0]!.src).toBe(icon);
+    expect((await page.request.get(new URL(m.icons[0]!.src, at).href)).ok()).toBe(true);
+  }
+
+  // The user worker serves the app shell for its own pages, but leaves /admin/ to the admin app.
+  await page.goto('/debt-free/admin/');
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(1);
+  const adminScope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(adminScope).toBe('http://localhost:4173/debt-free/admin/');
+});

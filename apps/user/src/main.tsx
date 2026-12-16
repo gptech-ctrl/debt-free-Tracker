@@ -1,0 +1,28 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import '@dft/ui/styles.css';
+import './lib/install';
+
+// The demo build serves Supabase from an in-browser fake; it must be in place before the app
+// (and its Supabase client) loads, hence the dynamic import of App.
+const demo =
+  import.meta.env.MODE === 'demo'
+    ? import('./demo/boot').then((m) => void m.bootDemo())
+    : Promise.resolve();
+
+// GitHub Pages can't send X-Frame-Options or frame-ancestors, so the Pages build refuses to
+// run inside another site's frame (clickjacking).
+const framed = import.meta.env.MODE === 'pages' && window.top !== window.self;
+
+if (!framed)
+  void demo
+    .then(() => import('./App'))
+    .then(({ App }) => {
+      const root = document.getElementById('root');
+      if (!root) throw new Error('#root missing');
+      createRoot(root).render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      );
+    });

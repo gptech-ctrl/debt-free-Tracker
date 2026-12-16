@@ -1,0 +1,134 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { FakeSupabase, type FakeUser } from './fake-supabase';
+
+const PW = 'Str0ng!Passw0rd';
+let sb: FakeSupabase;
+let me: FakeUser;
+
+async function signIn(page: Page) {
+  me = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+  sb.rows('user_settings').push({ user_id: me.id, strategy: 'avalanche', extra_monthly: 0 });
+  await page.goto('/signin');
+  await page.getByLabel('Email or mobile number').fill('asha@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
+}
+
+const drawer = (page: Page) => page.getByRole('dialog', { name: 'Menu' });
+async function openItem(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await drawer(page).getByRole('button', { name, exact: true }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  sb = new FakeSupabase();
+  await sb.install(page);
+});
+
+test('profile, password and recovery code', async ({ page }) => {
+  await signIn(page);
+  await openItem(page, 'Profile');
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
+  await expect(page.getByText(/Member since/)).toBeVisible();
+  await page.getByLabel('Full name *').fill('Asha M');
+  await page.getByLabel('Mobile number *').fill('98470 22222');
+  await page.getByLabel('Annual income (₹)').fill('1200000');
+  await expect(page.getByText('≈ ₹1,00,000 a month')).toBeVisible();
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByText('Profile saved')).toBeVisible();
+  expect(me).toMatchObject({ fullName: 'Asha M', annualIncome: 1200000, phone: '9847022222' });
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await page
+    .getByLabel('Profile photo')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  expect(sb.storage[0]).toContain('avatars/');
+  expect(me.avatarPath).toBe(`${me.id}/avatar.jpg`);
+
+  await openItem(page, 'Change password');
+  await page.getByLabel('Current password').fill('wrong-one');
+  await page.getByLabel('New password').fill('N3w!Passw0rd#');
+  await page.getByLabel('Confirm password').fill('N3w!Passw0rd#');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Your current password is wrong.')).toBeVisible();
+  await page.getByLabel('Current password').fill(PW);
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Password changed')).toBeVisible();
+  expect(me.password).toBe('N3w!Passw0rd#');
+
+  await page.getByRole('button', { name: 'Get a new recovery code' }).click();
+  await expect(page.getByTestId('recovery-code')).toHaveText('K7QM-4XPA-9RTD');
+});
+
+test('language, currency and calculators', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await drawer(page).getByRole('button', { name: 'മലയാളം' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ml');
+  expect(me.lang).toBe('ml');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await drawer(page)
+    .getByRole('button', { name: /Currency/ })
+    .click();
+  await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click();
+  expect(me.currency).toBe('USD');
+
+  await openItem(page, 'EMI calculator');
+  await expect(page.getByText('$10,747')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(5);
+
+  await openItem(page, 'Prepayment calculator');
+  await expect(page.getByText('Add a loan with an EMI to use this.')).toBeVisible();
+});
+
+test('your data: sample, backup, erase, restore', async ({ page }) => {
+  await signIn(page);
+  await openItem(page, 'Your data');
+  await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect.poll(() => sb.rows('debts').length).toBe(10);
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download backup' }).click();
+  const file = await (await dl).path();
+  const backup = JSON.parse(readFileSync(file, 'utf8'));
+  expect(backup.app).toBe('debt-free-tracker');
+  expect(backup.tables.debts).toHaveLength(10);
+  expect(backup.tables.debts[0].user_id).toBeUndefined();
+
+  await page.getByRole('button', { name: 'Erase all data' }).click();
+  await page.getByRole('button', { name: 'Tap again to erase everything' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
+  expect(sb.rows('debts')).toHaveLength(0);
+  expect(sb.rows('debt_payments')).toHaveLength(0);
+
+  await openItem(page, 'Your data');
+  await page.getByLabel('Restore from file').setInputFiles(file);
+  await expect(page.getByText('Backup restored')).toBeVisible();
+  expect(sb.rows('debts')).toHaveLength(10);
+  await page.getByLabel('Restore from file').setInputFiles({
+    name: 'x.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"nope":1}'),
+  });
+  await expect(page.getByText("That file isn't a valid backup.")).toBeVisible();
+
+  await openItem(page, 'Prepayment calculator');
+  await expect(page.getByText('Months saved')).toBeVisible();
+});
+
+test('delete my account', async ({ page }) => {
+  await signIn(page);
+  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await drawer(page).getByRole('button', { name: 'Delete my account' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Delete your account?' });
+  await sheet.getByRole('button', { name: 'Delete my account' }).click();
+  await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  expect(sb.users).toHaveLength(0);
+});

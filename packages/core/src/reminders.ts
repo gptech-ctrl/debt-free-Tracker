@@ -1,0 +1,139 @@
+/** Which reminders are due today, and their bilingual copy (§13.1). Pure; send-reminders uses it. */
+import { addMonthsStart, daysBetween, parseDate, toLocalISODate, type ISODate } from './dates';
+import { dueInfo, isActive, type Debt } from './debts';
+import { investmentDues, type Investment } from './investments';
+import { goalSchedule, type Goal } from './goals';
+import { formatMoney, type CurrencyCode } from './format';
+
+export type ReminderKind = 'due' | 'overdue' | 'renewal' | 'invest' | 'goal';
+
+export interface Reminder {
+  kind: ReminderKind;
+  refType: 'debt' | 'investment' | 'goal';
+  refId: string;
+  /** The date this reminder is about. */
+  dueDate: ISODate;
+  /** notifications_log.kind: renewals log each of 30/15/7/0 days separately. */
+  logKind: string;
+  name: string;
+  amount: number;
+  /** Days until the date (0 today); renewals also 30, 15, 7. */
+  days: number;
+  /** Screen to open on tap. */
+  url: string;
+}
+
+export interface ReminderInput {
+  debts: readonly Debt[];
+  investments: readonly Investment[];
+  goals?: readonly Goal[];
+  daysBefore: number;
+  /** Goal deposits on the 1st (optional, §13.1). */
+  goalReminders?: boolean;
+}
+
+export const RENEWAL_DAYS = [30, 15, 7, 0] as const;
+
+export function remindersDue(input: ReminderInput, today: Date): Reminder[] {
+  const out: Reminder[] = [];
+  const before = Math.max(0, Math.min(3, Math.round(input.daysBefore)));
+  const hit = (n: number) => n === before || n === 0;
+
+  for (const d of input.debts) {
+    if (!isActive(d) || d.type === 'lent') continue;
+    const i = dueInfo(d, today);
+    const base = { refType: 'debt' as const, refId: d.id, name: d.name, url: '/debts' };
+    if (i.status === 'upcoming' && hit(i.daysLeft))
+      out.push({
+        ...base,
+        kind: 'due',
+        logKind: 'due',
+        dueDate: toLocalISODate(i.due),
+        amount: i.amount,
+        days: i.daysLeft,
+      });
+    // Only on the first day it becomes overdue.
+    if (i.status === 'overdue' && i.daysLate === 1)
+      out.push({
+        ...base,
+        kind: 'overdue',
+        logKind: 'overdue',
+        dueDate: toLocalISODate(i.due),
+        amount: i.amount,
+        days: -1,
+      });
+    const ren = d.type === 'gold' ? parseDate(d.renewalDate) : null;
+    if (ren) {
+      const n = daysBetween(today, ren);
+      if ((RENEWAL_DAYS as readonly number[]).includes(n))
+        out.push({
+          ...base,
+          kind: 'renewal',
+          logKind: `renewal_${n}`,
+          dueDate: toLocalISODate(ren),
+          amount: d.balance,
+          days: n,
+        });
+    }
+  }
+
+  const until = new Date(today.getFullYear(), today.getMonth(), today.getDate() + before);
+  for (const x of input.investments) {
+    if (x.closed) continue;
+    for (const due of investmentDues(x, until, today)) {
+      const n = daysBetween(today, due.date);
+      if (!due.paid && n >= 0 && hit(n))
+        out.push({
+          kind: 'invest',
+          logKind: 'invest',
+          refType: 'investment',
+          refId: x.id,
+          dueDate: due.key,
+          name: x.name,
+          amount: x.amount,
+          days: n,
+          url: '/savings/investments',
+        });
+    }
+  }
+
+  if (input.goalReminders && today.getDate() === 1)
+    for (const g of input.goals ?? []) {
+      if (g.done || !(g.monthly > 0)) continue;
+      const q = goalSchedule(g, today);
+      if (q.start > today || (q.readyBy && q.readyBy < today)) continue;
+      out.push({
+        kind: 'goal',
+        logKind: 'goal',
+        refType: 'goal',
+        refId: g.id,
+        dueDate: toLocalISODate(addMonthsStart(today, 0)),
+        name: g.name,
+        amount: g.monthly,
+        days: 0,
+        url: '/savings/goals',
+      });
+    }
+  return out;
+}
+
+type Translate = (key: string, vars?: Record<string, string | number>) => string;
+
+/** Notification body, e.g. "Activa scooter loan · ₹3,450 due tomorrow". `t` comes from @dft/i18n. */
+export function reminderText(r: Reminder, t: Translate, cur: CurrencyCode = 'INR'): string {
+  const v = { name: r.name, x: formatMoney(r.amount, cur), n: r.days };
+  switch (r.kind) {
+    case 'overdue':
+      return t('rem_overdue', v);
+    case 'renewal':
+      return r.days === 0 ? t('rem_renew_today', v) : t('rem_renew_in', v);
+    case 'goal':
+      return t('rem_goal', v);
+    default:
+      return r.days === 0
+        ? t('rem_due_today', v)
+        : r.days === 1
+          ? t('rem_due_tomorrow', v)
+          : t('rem_due_in', v);
+  }
+}
