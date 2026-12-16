@@ -1,0 +1,10 @@
+reference/
+docs/
+dist/
+pnpm-lock.yaml
+supabase/functions/_shared/core/
+playwright-report/
+test-results/
+dist-e2e/
+dist-demo/
+dist-pages/
