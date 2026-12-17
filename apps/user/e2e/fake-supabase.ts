@@ -131,6 +131,12 @@ export class FakeSupabase {
       created_at: new Date().toISOString(),
     };
   }
+  /** Users whose session has ended (token expired and refresh refused), e.g. signed out elsewhere. */
+  revoked = new Set<string>();
+  revoke(id: string): void {
+    this.revoked.add(id);
+  }
+
   private byToken(route: Route): FakeUser | undefined {
     const auth = route.request().headers()['authorization'] ?? '';
     const tok = auth.replace(/^Bearer /, '');
@@ -198,6 +204,17 @@ export class FakeSupabase {
       json(status, { code: status, error_code: code, msg });
 
     // ---------------------------------------------------------------- auth
+    if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {
+      const id = String(body.refresh_token ?? '').replace(/^refresh-/, '');
+      const u = this.users.find((x) => x.id === id);
+      if (!u || this.revoked.has(id))
+        return authErr(
+          400,
+          'refresh_token_not_found',
+          'Invalid Refresh Token: Refresh Token Not Found',
+        );
+      return json(200, this.session(u));
+    }
     if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
       const email = String(body.email);
       const u = this.users.find((x) => x.email === email);
@@ -213,6 +230,7 @@ export class FakeSupabase {
         return authErr(400, 'invalid_credentials', 'Invalid login credentials');
       }
       if (u.banned) return authErr(400, 'user_banned', 'User is banned');
+      this.revoked.delete(u.id);
       if (!u.confirmed) return authErr(400, 'email_not_confirmed', 'Email not confirmed');
       return json(200, this.session(u));
     }
@@ -268,6 +286,12 @@ export class FakeSupabase {
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
 
     // ---------------------------------------------------------------- rest
+    // A session that has ended: every data request is refused until signing in again.
+    if (path.startsWith('/rest/v1/')) {
+      const who = this.byToken(route);
+      if (who && this.revoked.has(who.id))
+        return json(401, { code: 'PGRST301', message: 'JWT expired' });
+    }
     if (path === '/rest/v1/app_config' && method === 'POST') {
       const b = body as { key?: string; value?: unknown };
       if (b.key === 'features') this.features = b.value as Record<string, boolean>;
@@ -375,7 +399,16 @@ export class FakeSupabase {
         const limit = Number(body.p_limit ?? 20);
         const offset = Number(body.p_offset ?? 0);
         const all = this.users
-          .filter((x) => !q || x.fullName.toLowerCase().includes(q) || x.email.includes(q))
+          .filter((x) => {
+            // Like normalize_phone(): digits only, without +91 / 0 in front.
+            const ph = q.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+            return (
+              !q ||
+              x.fullName.toLowerCase().includes(q) ||
+              x.email.includes(q) ||
+              (!!ph && !!x.phone && x.phone.includes(ph))
+            );
+          })
           .filter((x) =>
             f === 'admins'
               ? x.role === 'admin'
@@ -498,14 +531,19 @@ export class FakeSupabase {
     const tm = /^\/rest\/v1\/([a-z_]+)$/.exec(path);
     if (tm) {
       const u = this.byToken(route);
+      if (u && this.revoked.has(u.id))
+        return json(401, { code: 'PGRST301', message: 'JWT expired' });
       const rows = this.rows(tm[1]!);
       const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       const filters = [...url.searchParams].filter(
         ([k]) => !['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k),
       );
       const owned = OWNED.has(tm[1]!);
+      // Like the real policies: admins may read (not write) everyone's personal rows.
+      const mayRead = (r: Record<string, unknown>) =>
+        !owned || r.user_id === u?.id || (method === 'GET' && u?.role === 'admin');
       const match = (r: Record<string, unknown>) =>
-        (!owned || r.user_id === u?.id) &&
+        mayRead(r) &&
         filters.every(([k, v]) =>
           v.startsWith('eq.')
             ? String(r[k]) === v.slice(3)
@@ -517,7 +555,13 @@ export class FakeSupabase {
         );
       const out = (list: Record<string, unknown>[]) => {
         if (single)
-          return list[0] ? json(200, list[0]) : json(406, { code: 'PGRST116', message: 'no rows' });
+          return list.length === 1
+            ? json(200, list[0])
+            : json(406, {
+                code: 'PGRST116',
+                message: 'JSON object requested, multiple (or no) rows returned',
+                details: `The result contains ${list.length} rows`,
+              });
         return json(200, list);
       };
       if (method === 'GET') {
@@ -532,6 +576,12 @@ export class FakeSupabase {
       }
       if (method === 'POST') {
         const items = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
+        // Like the primary key: a row with an id that exists already is refused.
+        if (items.some((it) => it.id != null && rows.some((r) => r.id === it.id)))
+          return json(409, {
+            code: '23505',
+            message: 'duplicate key value violates unique constraint',
+          });
         const now = new Date().toISOString();
         const made: Record<string, unknown>[] = items.map((it) => ({
           id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,

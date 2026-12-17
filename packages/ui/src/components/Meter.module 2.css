@@ -1,0 +1,29 @@
+.meter {
+  height: 8px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  margin-top: 6px;
+}
+.meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--blue);
+  border-radius: 4px;
+  transform-origin: left center;
+}
+.meter i.caution {
+  background: var(--amber);
+}
+.meter i.high {
+  background: var(--red);
+}
+.meter b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+  opacity: 0.5;
+}

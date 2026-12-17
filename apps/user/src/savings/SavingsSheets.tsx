@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useDraft } from '../lib/drafts';
 import {
   FREQ_PER_YEAR,
   INVESTMENT_KINDS,
@@ -20,6 +21,7 @@ import {
   type InvestmentGroup,
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
+import { fixMessage, focusField } from '../lib/fieldErrors';
 import {
   goalFormToRow,
   goalToForm,
@@ -163,21 +165,40 @@ function InvFormSheet({
   const { t, lang } = useI18n();
   const actions = useSavingsActions();
   const today = startOfDay();
-  const [f, setF] = useState<InvestmentForm>(() =>
-    inv ? investmentToForm(inv) : newInvestmentForm(kind, toLocalISODate(today)),
+  const [f, setF] = useDraft<InvestmentForm>(
+    inv ? `sheet:inv:${inv.id}` : `sheet:inv:new:${kind}`,
+    () => (inv ? investmentToForm(inv) : newInvestmentForm(kind, toLocalISODate(today))),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [bad, setBad] = useState<{ field: keyof InvestmentForm; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const g = INVESTMENT_KINDS[kind][0];
   const ins = g === 'insure';
   const growsK = investmentGrows(kind);
-  const set = <K extends keyof InvestmentForm>(k: K, v: InvestmentForm[K]) =>
+  const set = <K extends keyof InvestmentForm>(k: K, v: InvestmentForm[K]) => {
     setF((o) => ({ ...o, [k]: v }));
+    if (bad?.field === k) setBad(null);
+  };
+  const labels: Partial<Record<keyof InvestmentForm, string>> = {
+    name: t('f_name'),
+    amount: t(ins ? 'i_premium' : 'i_amount'),
+    startDate: t('i_start'),
+    ret: t('i_ret'),
+  };
+  const err = (k: keyof InvestmentForm) => (bad?.field === k ? bad.msg : undefined);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const r = investmentFormToRow(f);
-    if (!r.ok) return setError(t(r.error));
+    if (!r.ok) {
+      setBad({
+        field: r.field,
+        msg: fixMessage(t, r.error, labels[r.field] ?? '', { maxRate: 40 }),
+      });
+      focusField(formRef.current, r.field);
+      return;
+    }
+    setBad(null);
     setBusy(true);
     const ok = inv ? await actions.editInvestment(inv, r.row) : await actions.addInvestment(r.row);
     setBusy(false);
@@ -231,8 +252,9 @@ function InvFormSheet({
     );
   }
   const num = (k: keyof InvestmentForm, label: string, hint?: string, extra?: { max?: number }) => (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} error={err(k)}>
       <input
+        name={k}
         type="number"
         min={0}
         step="any"
@@ -250,15 +272,11 @@ function InvFormSheet({
         <TypeIcon kind={g} size={28} />{' '}
         <b style={{ color: 'var(--ink)' }}>{t(`k_${kind}` as Key)}</b>
       </p>
-      {error && (
-        <p className={styles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
-          <Field label={`${t('f_name')} *`} className={styles.wide}>
+          <Field label={`${t('f_name')} *`} className={styles.wide} error={err('name')}>
             <input
+              name="name"
               type="text"
               maxLength={60}
               value={f.name}
@@ -283,8 +301,9 @@ function InvFormSheet({
               ))}
             </select>
           </Field>
-          <Field label={`${t('i_start')} *`}>
+          <Field label={`${t('i_start')} *`} error={err('startDate')}>
             <input
+              name="startDate"
               type="date"
               value={f.startDate}
               onChange={(e) => set('startDate', e.target.value)}
@@ -436,17 +455,34 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
   const { t, lang } = useI18n();
   const actions = useSavingsActions();
   const today = startOfDay();
-  const [f, setF] = useState<GoalForm>(() =>
+  const [f, setF] = useDraft<GoalForm>(goal ? `sheet:goal:${goal.id}` : 'sheet:goal:new', () =>
     goal ? goalToForm(goal) : newGoalForm(toISOMonth(today)),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [bad, setBad] = useState<{ field: keyof GoalForm; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = <K extends keyof GoalForm>(k: K, v: GoalForm[K]) => setF((o) => ({ ...o, [k]: v }));
+  const formRef = useRef<HTMLFormElement>(null);
+  const set = <K extends keyof GoalForm>(k: K, v: GoalForm[K]) => {
+    setF((o) => ({ ...o, [k]: v }));
+    if (bad?.field === k) setBad(null);
+  };
+  const labels: Partial<Record<keyof GoalForm, string>> = {
+    name: t('gf_name'),
+    monthly: t('gf_monthly'),
+    target: t('gf_target'),
+    startMonth: t('gf_start'),
+    saved: t('gf_saved'),
+  };
+  const err = (k: keyof GoalForm) => (bad?.field === k ? bad.msg : undefined);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const r = goalFormToRow(f);
-    if (!r.ok) return setError(t(r.error));
+    if (!r.ok) {
+      setBad({ field: r.field, msg: fixMessage(t, r.error, labels[r.field] ?? '') });
+      focusField(formRef.current, r.field);
+      return;
+    }
+    setBad(null);
     setBusy(true);
     const ok = goal ? await actions.editGoal(goal, r.row) : await actions.addGoal(r.row);
     setBusy(false);
@@ -469,8 +505,9 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
     today,
   );
   const num = (k: 'monthly' | 'target' | 'saved', label: string, hint?: string) => (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} error={err(k)}>
       <input
+        name={k}
         type="number"
         min={0}
         step="any"
@@ -488,15 +525,11 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
       title={t(goal ? 'goal_edit' : 'goal_new')}
       closeLabel={t('close')}
     >
-      {error && (
-        <p className={styles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
-          <Field label={`${t('gf_name')} *`} className={styles.wide}>
+          <Field label={`${t('gf_name')} *`} className={styles.wide} error={err('name')}>
             <input
+              name="name"
               type="text"
               maxLength={60}
               value={f.name}
@@ -514,8 +547,9 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
           </Field>
           {num('monthly', `${t('gf_monthly')} *`)}
           {num('target', `${t('gf_target')} *`)}
-          <Field label={`${t('gf_start')} *`}>
+          <Field label={`${t('gf_start')} *`} error={err('startMonth')}>
             <input
+              name="startMonth"
               type="month"
               value={f.startMonth}
               onChange={(e) => set('startMonth', e.target.value)}

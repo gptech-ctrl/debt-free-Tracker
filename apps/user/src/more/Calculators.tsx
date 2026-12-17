@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { debtRate, emi, emiSchedule, isActive, prepayment } from '@dft/core';
 import {
+  Button,
   ChipGroup,
   Disclaimer,
+  EmptyState,
   Field,
   FieldGrid,
   PageTitle,
@@ -13,6 +15,8 @@ import {
 } from '@dft/ui';
 import { useDebts } from '../debts/data';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
+import { useSheets } from '../debts/sheets';
 import { formatMoney } from '../lib/money';
 import styles from './more.module.css';
 
@@ -126,7 +130,9 @@ export function EmiPage() {
 /** Drawer → Prepayment calculator (§7.11 item 6). */
 export function PrepayPage() {
   const { t } = useI18n();
-  const { data: debts = [] } = useDebts();
+  const { open } = useSheets();
+  const debtsQ = useDebts();
+  const debts = debtsQ.data ?? [];
   const loans = debts.filter((d) => isActive(d) && d.type === 'loan' && (d.emi ?? 0) > 0);
   const [id, setId] = useState('');
   const [lump, setLump] = useState('100000');
@@ -136,6 +142,30 @@ export function PrepayPage() {
     ? prepayment(loan.balance, debtRate(loan), loan.emi ?? 0, num(lump), mode)
     : null;
 
+  if (!debtsQ.data)
+    return (
+      <>
+        <PageTitle>{t('prepay')}</PageTitle>
+        <Loader queries={[debtsQ]} variant="form" />
+      </>
+    );
+  if (!loan)
+    return (
+      <>
+        <PageTitle>{t('prepay')}</PageTitle>
+        <EmptyState
+          title={t('pp_empty_h')}
+          actions={
+            <Button variant="primary" onClick={() => open({ kind: 'add', type: 'loan' })}>
+              {t('pp_add_loan')}
+            </Button>
+          }
+        >
+          {t('no_loans')}
+        </EmptyState>
+        <Disclaimer>{t('disclaimer')}</Disclaimer>
+      </>
+    );
   return (
     <>
       <PageTitle>{t('prepay')}</PageTitle>

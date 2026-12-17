@@ -50,6 +50,12 @@ export interface Debt {
   monthsPaid?: number | null;
   closed?: boolean;
   payments?: DebtPayment[];
+  /** Cards: day of the month the statement is generated (1–31). */
+  statementDay?: number | null;
+  /** Cards: statement date of the last bill the user entered. */
+  lastBillOn?: ISODate | null;
+  /** Date the debt was added. */
+  createdAt?: ISODate | null;
 }
 
 const num = (v: number | null | undefined): number => +(v ?? 0) || 0;

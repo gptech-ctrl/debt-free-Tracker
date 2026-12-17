@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchReminderSettings,
@@ -23,8 +24,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDebts } from '../debts/data';
 import { useInvestments } from '../savings/data';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { supabase } from '../lib/supabase';
-import { isIOS, isStandalone, subscribePush, unsubscribePush } from '../lib/sw';
+import { isIOS, isStandalone, pushPermission, subscribePush, unsubscribePush } from '../lib/sw';
 import styles from './more.module.css';
 import { errorKey } from '../lib/errors';
 
@@ -45,14 +47,25 @@ export function RemindersPage() {
   const qc = useQueryClient();
   const uid = session?.user.id;
   const key = ['reminders', uid];
-  const { data: s } = useQuery({
+  const remQ = useQuery({
     queryKey: key,
-    queryFn: () => fetchReminderSettings(supabase!),
+    queryFn: () => fetchReminderSettings(supabase!, uid!),
     enabled: !!uid,
   });
+  const s = remQ.data;
   const { data: debts = [] } = useDebts();
   const { data: investments = [] } = useInvestments();
-  if (!s || !uid || !supabase) return <PageTitle>{t('dr_rem')}</PageTitle>;
+  // Why notifications can't be used here, if they can't: blocked by the user, or not supported.
+  const [block, setBlock] = useState<'denied' | 'unsupported' | null>(() =>
+    pushPermission() === 'denied' ? 'denied' : null,
+  );
+  if (!s || !uid || !supabase)
+    return (
+      <>
+        <PageTitle>{t('dr_rem')}</PageTitle>
+        <Loader queries={[remQ]} variant="form" />
+      </>
+    );
   const client = supabase;
 
   const save = async (next: ReminderSettings, note = true) => {
@@ -66,6 +79,12 @@ export function RemindersPage() {
     }
   };
 
+  const recheck = () => {
+    const now = pushPermission();
+    setBlock(now === 'denied' ? 'denied' : null);
+    if (now === 'denied') toast.show(t('pd_still_blocked'));
+  };
+
   async function togglePush(on: boolean) {
     if (!on) {
       const endpoint = await unsubscribePush();
@@ -73,20 +92,14 @@ export function RemindersPage() {
       return save({ ...s!, push: false });
     }
     const r = await subscribePush(vapid);
-    if (!r.ok)
-      return toast.show(
-        t(
-          r.reason === 'denied'
-            ? 'rem_denied'
-            : r.reason === 'unsupported'
-              ? 'rem_unsupported'
-              : 'err_generic',
-        ),
-      );
+    if (!r.ok) {
+      if (r.reason === 'failed') return toast.show(t('rem_sub_failed'));
+      return setBlock(r.reason);
+    }
     try {
       await savePushSubscription(client, r.sub, navigator.userAgent);
-    } catch {
-      return toast.show(t('err_generic'));
+    } catch (e) {
+      return toast.show(t(errorKey(e)));
     }
     await save({ ...s!, push: true, tz: localTz() });
   }
@@ -108,6 +121,26 @@ export function RemindersPage() {
       <div className={styles.wrap}>
         <Panel>
           {isIOS() && !isStandalone() && <Note>{t('rem_ios')}</Note>}
+          {block && (
+            <section aria-labelledby="pd-push-h" className={styles.blocked}>
+              <h2 id="pd-push-h">{t(block === 'denied' ? 'pd_push_h' : 'pd_unsup_h')}</h2>
+              {block === 'denied' ? (
+                <>
+                  <p>{t('pd_push_why')}</p>
+                  <p>{t('pd_push_how')}</p>
+                </>
+              ) : (
+                <p>{t('pd_unsup_why')}</p>
+              )}
+              <p className="small muted">{t('pd_push_manual')}</p>
+              <ButtonRow>
+                <Button variant="primary" onClick={exportIcs}>
+                  {t('pd_push_ics')}
+                </Button>
+                {block === 'denied' && <Button onClick={recheck}>{t('pd_check')}</Button>}
+              </ButtonRow>
+            </section>
+          )}
           <div className={styles.phrow} style={{ justifyContent: 'space-between' }}>
             <span>{t('rem_push')}</span>
             <Switch label={t('rem_push')} checked={s.push} onChange={(on) => void togglePush(on)} />
@@ -177,7 +210,7 @@ export function RemindersPage() {
               disabled={!s.push}
               onClick={() =>
                 void sendTestNotification(client).then((ok) =>
-                  toast.show(t(ok ? 'rem_test_sent' : 'err_generic')),
+                  toast.show(t(ok ? 'rem_test_sent' : 'rem_test_failed')),
                 )
               }
             >

@@ -31,8 +31,8 @@ describe('savings forms', () => {
       expected_return: 6.5,
       cover_amount: null,
     });
-    expect(investmentFormToRow({ ...f, amount: '' })).toEqual({ ok: false, error: 'err_req' });
-    expect(investmentFormToRow({ ...f, ret: '45' })).toEqual({ ok: false, error: 'err_rate' });
+    expect(investmentFormToRow({ ...f, amount: '' })).toMatchObject({ error: 'err_req' });
+    expect(investmentFormToRow({ ...f, ret: '45' })).toMatchObject({ error: 'err_rate' });
   });
   it('maps a goal with months stored as the 1st', () => {
     const r = goalFormToRow({

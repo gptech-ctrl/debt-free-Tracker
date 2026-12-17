@@ -10,11 +10,12 @@ import {
   StatTile,
   StatTiles,
   TypeIcon,
-  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts } from './data';
 import { useSheets } from './sheets';
+import { useCardBillsDue } from './cardBills';
 import { DebtsSubnav } from './DebtsPage';
 import { DueText } from './text';
 import styles from './debts.module.css';
@@ -24,9 +25,11 @@ const levelColor = { good: 'var(--ok)', caution: 'var(--amber)', high: 'var(--re
 /** Credit cards: usage against limits, bills, cost of paying only the minimum (§7.2). */
 export function CardsView() {
   const { t } = useI18n();
-  const { data: debts = [], isLoading } = useDebts();
+  const listQ = useDebts();
+  const debts = listQ.data ?? [];
   const { open } = useSheets();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  const billsDue = new Set(useCardBillsDue().map((x) => x.card.id));
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const s = cardsSummary(debts);
   const add = () => open({ kind: 'add', type: 'card' });
   const today = startOfDay();
@@ -126,6 +129,11 @@ export function CardsView() {
                     onClick={() => open({ kind: 'pay', id: d.id })}
                   >
                     {t('cc_pay')}
+                  </Button>
+                )}
+                {billsDue.has(d.id) && (
+                  <Button size="sm" onClick={() => open({ kind: 'cardBill', id: d.id })}>
+                    {t('cb_btn')}
                   </Button>
                 )}
                 <Button size="sm" onClick={() => open({ kind: 'edit', id: d.id })}>

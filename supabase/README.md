@@ -65,6 +65,14 @@ are out of date.
   (default 20 / 0) and returns `match_count`. Run `db push` before deploying the admin app.
 - Edge Functions give up on a database call after 15 s and on a push service after 10 s.
 
+## Credit cards and Paid from (Dec 2026)
+
+- `20261217000100_cards_paid_with.sql`: `debts.statement_day` (1–31) and `debts.last_bill_on`;
+  `expenses.paid_with` references the user's own card (`owns_card()` in the insert and update
+  policies, `on delete set null`). Tests in `tests/90_cards.test.sql`.
+- After `db push`, redeploy `send-reminders` (run `functions:copy-core` first) for the
+  statement reminder.
+
 ## Phase 4: auth
 
 - **Password reset** is by the emailed 6-digit code only. Recovery codes were removed

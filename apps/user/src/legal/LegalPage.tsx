@@ -20,6 +20,24 @@ export function LegalPage({ kind }: { kind: keyof typeof TEXT }) {
   const { status } = useAuth();
   const signedIn = status === 'signedIn';
   const page = TEXT[kind];
+  // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
+  const body = (
+    <div className={`${styles.wrap} ui-enter`}>
+      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t(page.title)}</h1>
+      <p className="muted small">{t('lg_updated')}</p>
+      <Panel>
+        {page.paras.map((k) => (
+          <p key={k}>{t(k)}</p>
+        ))}
+      </Panel>
+      <p>
+        <Link className={authStyles.link} to={kind === 'privacy' ? '/terms' : '/privacy'}>
+          {t(kind === 'privacy' ? 'au_terms' : 'au_privacy')}
+        </Link>
+      </p>
+    </div>
+  );
+  if (signedIn) return body;
   return (
     <>
       <AppHeader
@@ -29,8 +47,8 @@ export function LegalPage({ kind }: { kind: keyof typeof TEXT }) {
         linkComponent={RouterLink}
         right={
           <span className={styles.head}>
-            <Link className={styles.headLink} to={signedIn ? '/' : '/signin'}>
-              {signedIn ? t('tl_back') : t('au_signin')}
+            <Link className={styles.headLink} to="/signin">
+              {t('au_signin')}
             </Link>
             <button
               type="button"
@@ -43,22 +61,7 @@ export function LegalPage({ kind }: { kind: keyof typeof TEXT }) {
           </span>
         }
       />
-      <AppMain>
-        <div className={`${styles.wrap} ui-enter`}>
-          <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t(page.title)}</h1>
-          <p className="muted small">{t('lg_updated')}</p>
-          <Panel>
-            {page.paras.map((k) => (
-              <p key={k}>{t(k)}</p>
-            ))}
-          </Panel>
-          <p>
-            <Link className={authStyles.link} to={kind === 'privacy' ? '/terms' : '/privacy'}>
-              {t(kind === 'privacy' ? 'au_terms' : 'au_privacy')}
-            </Link>
-          </p>
-        </div>
-      </AppMain>
+      <AppMain>{body}</AppMain>
     </>
   );
 }

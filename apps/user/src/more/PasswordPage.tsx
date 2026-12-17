@@ -7,6 +7,7 @@ import { FormError } from '../auth/AuthLayout';
 import { PasswordField } from '../auth/PasswordField';
 import { useFormError } from '../auth/useAuthError';
 import { supabase } from '../lib/supabase';
+import { ProfileMissing } from '../lib/Loader';
 import { useI18n } from '../lib/i18n';
 import styles from './more.module.css';
 
@@ -20,14 +21,15 @@ export function PasswordPage() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!profile || !supabase) return null;
+  if (!profile || !supabase) return <ProfileMissing />;
   const client = supabase;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!cur) return err.set(t('fx_cur_pw'), 'cur');
     const bad = checkNewPassword(pw, pw2);
-    if (bad) return err.set(t(bad));
+    if (bad) return err.key(bad);
     err.clear();
     setBusy(true);
     const r = await changePassword(client, profile!.email, cur, pw);
@@ -36,7 +38,7 @@ export function PasswordPage() {
     setCur('');
     setPw('');
     setPw2('');
-    toast.show(t('pw_changed'));
+    toast.show(t('ok_pw'));
   }
 
   return (
@@ -50,6 +52,8 @@ export function PasswordPage() {
               value={cur}
               onChange={setCur}
               autoComplete="current-password"
+              name="cur"
+              error={err.at('cur')}
             />
             <PasswordField
               label={t('fp_newpw')}
@@ -57,12 +61,16 @@ export function PasswordPage() {
               onChange={setPw}
               autoComplete="new-password"
               meter
+              name="pw"
+              error={err.at('pw')}
             />
             <PasswordField
               label={t('au_confirm')}
               value={pw2}
               onChange={setPw2}
               autoComplete="new-password"
+              name="pw2"
+              error={err.at('pw2')}
             />
             <FormError>{err.error}</FormError>
             <div>

@@ -7,8 +7,13 @@ const must = <T>(r: { data: T; error: unknown }): T => {
   return r.data;
 };
 
-export async function fetchReminderSettings(client: DftClient): Promise<ReminderSettings> {
-  const r = must(await client.from('user_settings').select('reminders').maybeSingle());
+export async function fetchReminderSettings(
+  client: DftClient,
+  userId: string,
+): Promise<ReminderSettings> {
+  const r = must(
+    await client.from('user_settings').select('reminders').eq('user_id', userId).maybeSingle(),
+  );
   return withDefaults(REMINDER_DEFAULTS, r?.reminders);
 }
 

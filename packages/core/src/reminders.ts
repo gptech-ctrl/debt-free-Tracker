@@ -10,12 +10,21 @@ import {
 import { cleanSalaryDay } from './spending.ts';
 import { cleanMoneyDateDay } from './habits.ts';
 import { dueInfo, isActive, type Debt } from './debts.ts';
+import { cardBillDue } from './cardbills.ts';
 import { investmentDues, type Investment } from './investments.ts';
 import { goalSchedule, type Goal } from './goals.ts';
 import { formatMoney, type CurrencyCode } from './format.ts';
 
 export type ReminderKind =
-  'due' | 'overdue' | 'renewal' | 'invest' | 'goal' | 'payday' | 'money_date' | 'morning';
+  | 'due'
+  | 'overdue'
+  | 'renewal'
+  | 'statement'
+  | 'invest'
+  | 'goal'
+  | 'payday'
+  | 'money_date'
+  | 'morning';
 
 export interface Reminder {
   kind: ReminderKind;
@@ -60,6 +69,20 @@ export function remindersDue(input: ReminderInput, today: Date): Reminder[] {
   const hit = (n: number) => n === before || n === 0;
 
   for (const d of input.debts) {
+    // The day after a card's statement date: ask for this month's bill.
+    const bill = cardBillDue(d, today);
+    if (bill && daysBetween(parseDate(bill.statementOn)!, today) === 1)
+      out.push({
+        refType: 'debt' as const,
+        refId: d.id,
+        name: d.name,
+        kind: 'statement',
+        logKind: 'statement',
+        dueDate: bill.statementOn,
+        amount: 0,
+        days: 0,
+        url: '/debts/cards',
+      });
     if (!isActive(d) || d.type === 'lent') continue;
     const i = dueInfo(d, today);
     const base = { refType: 'debt' as const, refId: d.id, name: d.name, url: '/debts' };
@@ -172,6 +195,8 @@ export function reminderText(r: Reminder, t: Translate, cur: CurrencyCode = 'INR
       return r.days === 0 ? t('rem_renew_today', v) : t('rem_renew_in', v);
     case 'goal':
       return t('rem_goal', v);
+    case 'statement':
+      return t('rem_statement', v);
     case 'payday':
       return t('rem_payday');
     case 'money_date':

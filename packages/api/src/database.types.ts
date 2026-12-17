@@ -148,6 +148,8 @@ export type Database = {
           split_group_id: string | null;
           created_at: string;
           updated_at: string;
+          statement_day: number | null;
+          last_bill_on: string | null;
         };
         Insert: {
           id?: string;
@@ -179,6 +181,8 @@ export type Database = {
           split_group_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          statement_day?: number | null;
+          last_bill_on?: string | null;
         };
         Update: {
           id?: string;
@@ -210,6 +214,8 @@ export type Database = {
           split_group_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          statement_day?: number | null;
+          last_bill_on?: string | null;
         };
         Relationships: [];
       };
@@ -224,6 +230,7 @@ export type Database = {
           spent_on: string;
           created_at: string;
           updated_at: string;
+          paid_with: string | null;
         };
         Insert: {
           id?: string;
@@ -235,6 +242,7 @@ export type Database = {
           spent_on?: string;
           created_at?: string;
           updated_at?: string;
+          paid_with?: string | null;
         };
         Update: {
           id?: string;
@@ -246,6 +254,7 @@ export type Database = {
           spent_on?: string;
           created_at?: string;
           updated_at?: string;
+          paid_with?: string | null;
         };
         Relationships: [];
       };

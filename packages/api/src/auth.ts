@@ -267,7 +267,8 @@ export async function fetchMyProfile(client: DftClient, userId: string): Promise
     )
     .eq('id', userId)
     .maybeSingle();
-  if (error || !data) return null;
+  if (error) throw error;
+  if (!data) return null;
   return {
     id: data.id,
     fullName: data.full_name,

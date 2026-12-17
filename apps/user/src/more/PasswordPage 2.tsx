@@ -1,0 +1,78 @@
+import { useState, type FormEvent } from 'react';
+import { checkNewPassword } from '@dft/core';
+import { changePassword } from '@dft/api';
+import { Button, PageTitle, Panel, useToast } from '@dft/ui';
+import { useAuth } from '../auth/AuthProvider';
+import { FormError } from '../auth/AuthLayout';
+import { PasswordField } from '../auth/PasswordField';
+import { useFormError } from '../auth/useAuthError';
+import { supabase } from '../lib/supabase';
+import { useI18n } from '../lib/i18n';
+import styles from './more.module.css';
+
+/** Drawer → Change password (§7.11 item 2). */
+export function PasswordPage() {
+  const { t } = useI18n();
+  const { profile } = useAuth();
+  const toast = useToast();
+  const err = useFormError();
+  const [cur, setCur] = useState('');
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!profile || !supabase) return null;
+  const client = supabase;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const bad = checkNewPassword(pw, pw2);
+    if (bad) return err.set(t(bad));
+    err.clear();
+    setBusy(true);
+    const r = await changePassword(client, profile!.email, cur, pw);
+    setBusy(false);
+    if (!r.ok) return err.fromFailure(r);
+    setCur('');
+    setPw('');
+    setPw2('');
+    toast.show(t('pw_changed'));
+  }
+
+  return (
+    <>
+      <PageTitle>{t('pr_cpw')}</PageTitle>
+      <div className={styles.wrap}>
+        <Panel>
+          <form className={styles.stack} onSubmit={submit} noValidate>
+            <PasswordField
+              label={t('pr_cur')}
+              value={cur}
+              onChange={setCur}
+              autoComplete="current-password"
+            />
+            <PasswordField
+              label={t('fp_newpw')}
+              value={pw}
+              onChange={setPw}
+              autoComplete="new-password"
+              meter
+            />
+            <PasswordField
+              label={t('au_confirm')}
+              value={pw2}
+              onChange={setPw2}
+              autoComplete="new-password"
+            />
+            <FormError>{err.error}</FormError>
+            <div>
+              <Button variant="primary" type="submit" disabled={busy}>
+                {t('pr_cpw')}
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      </div>
+    </>
+  );
+}

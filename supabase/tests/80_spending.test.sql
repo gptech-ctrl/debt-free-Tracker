@@ -44,6 +44,11 @@ select tests.login_as(:'a');
 select tests.ok((select amount from expenses where id = :'a_exp') = 20, 'others could not change or delete A''s expense');
 delete from expenses where id = :'a_exp';
 select tests.ok(tests.count('select * from expenses') = 1, 'owner deletes own expense');
+-- Offline queue: the phone picks the id, so sending the same expense twice cannot make two rows.
+insert into expenses (id, amount, jar, category) values ('30000000-0000-4000-8000-0000000000aa', 99, 'wants', 'shopping');
+select tests.ok(tests.count('select * from expenses where id = ''30000000-0000-4000-8000-0000000000aa''') = 1, 'owner may choose the expense id');
+select tests.throws($$ insert into expenses (id, amount, jar, category) values ('30000000-0000-4000-8000-0000000000aa', 99, 'wants', 'shopping') $$,
+  'the same expense sent twice is refused as a duplicate', 'duplicate key');
 select tests.logout();
 
 select tests.ok(tests.count('select 1 from information_schema.role_table_grants where table_name = ''expenses'' and grantee = ''anon''') = 0,

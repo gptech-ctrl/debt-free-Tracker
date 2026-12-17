@@ -29,6 +29,7 @@ const SCREENS = [
   '/reminders',
   '/spend',
   '/money-date',
+  '/report',
   '/tools/rules',
   '/tools/loan',
   '/tools/small',
@@ -53,7 +54,40 @@ const PUBLIC = [
 const SKIP = /delete|erase|sign out|remove|clear|restore|reset|undo|×|close|cancel|log out/i;
 
 async function signIn(page: Page, sb: FakeSupabase) {
-  sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+  // Signed in as an admin next to another member's data, like the live site: an admin's
+  // policy can read every row, and the app must still show only their own.
+  const other = sb.addUser({ email: 'ravi@example.com', password: PW, fullName: 'Ravi Kumar' });
+  const me = sb.addUser({
+    email: 'asha@example.com',
+    password: PW,
+    fullName: 'Asha Menon',
+    role: 'admin',
+  });
+  for (const [id, income] of [
+    [other.id, 90000],
+    [me.id, 30000],
+  ] as const)
+    sb.rows('user_settings').push({
+      user_id: id,
+      strategy: 'avalanche',
+      extra_monthly: 0,
+      budget: { income, preset: 'jars', salary_day: 1 },
+      retirement: {},
+      npv: {},
+      habits: {},
+      reminders: {},
+      last_savings_tab: null,
+    });
+  sb.rows('expenses').push({
+    id: 'e-other',
+    user_id: other.id,
+    amount: 777,
+    jar: 'needs',
+    category: 'food',
+    note: 'Ravi lunch',
+    spent_on: new Date().toISOString().slice(0, 10),
+    created_at: new Date().toISOString(),
+  });
   await page.goto(`${BASE}#/signin`);
   await page.getByLabel('Email or mobile number').fill('asha@example.com');
   await page.getByLabel('Password', { exact: true }).fill(PW);
@@ -72,13 +106,19 @@ async function open(page: Page, path: string) {
 
 /** Counts DOM mutations and URL changes caused by one action. */
 async function effectOf(page: Page, act: () => Promise<void>): Promise<boolean> {
-  let other = false; // a download or a file picker counts as doing something
+  let other = false; // a download, a file picker or the print dialog counts as doing something
   const hit = () => (other = true);
   page.on('download', hit);
   page.on('filechooser', hit);
   await page.evaluate(() => {
-    const w = window as unknown as { __m: number; __u: string; __o?: MutationObserver };
+    const w = window as unknown as {
+      __m: number;
+      __u: string;
+      __o?: MutationObserver;
+      print: () => void;
+    };
     w.__m = 0;
+    w.print = () => void (w.__m += 1); // headless has no print dialog; count the call
     w.__u = location.href;
     w.__o?.disconnect();
     w.__o = new MutationObserver((l) => (w.__m += l.length));

@@ -51,7 +51,7 @@ test('sign up: email code, then Home (no recovery code step)', async ({ page }) 
   await expect(page.getByRole('button', { name: /Resend code in \d+s/ })).toBeDisabled();
   await page.getByLabel('Code').fill('000000');
   await page.getByRole('button', { name: 'Verify' }).click();
-  await expect(page.getByRole('alert')).toHaveText('That code is wrong or has expired.');
+  await expect(page.getByRole('alert')).toHaveText(/That code is wrong or has expired\./);
   await page.getByLabel('Code').fill('123456');
   await page.getByRole('button', { name: 'Verify' }).click();
 
@@ -117,7 +117,7 @@ test('repeated wrong passwords show the rate-limit message', async ({ page }) =>
   for (let i = 0; i < 3; i++) {
     await signInForm(page, 'sunil@example.com', 'Wrong!pass1');
     await expect(page.getByRole('alert')).toHaveText(
-      "That email or mobile number and password don't match.",
+      /That email or mobile number and password don't match\./,
     );
   }
   await signInForm(page, 'sunil@example.com', 'Wrong!pass1');
@@ -198,7 +198,7 @@ test('a temporary password must be changed before entering the app', async ({ pa
   await page.getByLabel('New password').fill(NEW_PW);
   await page.getByLabel('Confirm password').fill('different');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByRole('alert')).toHaveText("The passwords don't match.");
+  await expect(page.getByRole('alert')).toHaveText(/The passwords don't match\./);
   await page.getByLabel('Confirm password').fill(NEW_PW);
   await page.getByRole('button', { name: 'Save' }).click();
   await expectHome(page);

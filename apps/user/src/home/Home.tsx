@@ -40,11 +40,12 @@ import {
   StatTiles,
   TypeIcon,
   useToast,
-  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
-import { copyText, useSample } from '../lib/sample';
+import { Loader } from '../lib/Loader';
+import { useSample } from '../lib/sample';
+import { copyOrShow } from '../lib/copy';
 import { useDebtActions, useDebts, usePlanSettings } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { typeKey } from '../debts/text';
@@ -52,6 +53,7 @@ import { useGoals, useInvestments, useMarkInvestmentPaid } from '../savings/data
 import { SafeCard } from '../spend/SpendPage';
 import { useSpendBudget } from '../spend/data';
 import { HabitBanners } from '../habits/Banners';
+import { CardBills } from './CardBills';
 import { ProgressCard } from '../habits/Progress';
 import { QuickTools } from './QuickTools';
 import styles from './home.module.css';
@@ -60,7 +62,8 @@ import styles from './home.module.css';
 export function Home() {
   const { t, lang, locale } = useI18n();
   const { announcement, features } = useAuth();
-  const { data: debts, isLoading } = useDebts();
+  const listQ = useDebts();
+  const debts = listQ.data;
   const { data: invs = [] } = useInvestments();
   const { data: goals = [] } = useGoals();
   const { settings } = usePlanSettings();
@@ -96,7 +99,7 @@ export function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, invs, goals, settings.extra, settings.strategy]);
 
-  if (isLoading) return <Skeleton variant="hero" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="hero" />;
 
   const banner = announcement ? <Note tone="announcement">{announcement}</Note> : null;
   if (!all.length)
@@ -104,6 +107,7 @@ export function Home() {
       <>
         {banner}
         <HabitBanners />
+        <CardBills />
         <SafeCard link />
         <EmptyState
           level={1}
@@ -145,7 +149,7 @@ export function Home() {
       `${t('still_due')}: ${formatMoney(sum.stillDue)}`,
       `${t('total')}: ${formatMoney(sum.totalOwed)}`,
     ].join('\n');
-    toast.show(t((await copyText(text)) ? 'copied' : 'copy_fail'));
+    if (await copyOrShow(text)) toast.show(t('copied'));
   }
 
   return (
@@ -163,6 +167,7 @@ export function Home() {
         </Note>
       )}
       <HabitBanners />
+      <CardBills />
       <section className={styles.hero}>
         <span className={styles.lbl}>{fm ? t('free_by') : ''}</span>
         <h1 className={styles.big} style={fm ? undefined : { color: 'var(--red)' }}>

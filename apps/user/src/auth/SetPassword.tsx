@@ -26,7 +26,7 @@ export function SetPassword() {
     e.preventDefault();
     if (!supabase || busy) return;
     const bad = checkNewPassword(pw, pw2);
-    if (bad) return err.set(t(bad));
+    if (bad) return err.key(bad);
     setBusy(true);
     const r = await setNewPassword(supabase, pw);
     if (!r.ok) {
@@ -51,12 +51,16 @@ export function SetPassword() {
           onChange={setPw}
           autoComplete="new-password"
           meter
+          name="pw"
+          error={err.at('pw')}
         />
         <PasswordField
           label={t('au_confirm')}
           value={pw2}
           onChange={setPw2}
           autoComplete="new-password"
+          name="pw2"
+          error={err.at('pw2')}
         />
         <Button variant="primary" type="submit" disabled={busy}>
           {t('save')}

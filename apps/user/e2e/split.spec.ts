@@ -27,8 +27,9 @@ test('create a group, add expenses, settle up, track in Debts', async ({ page })
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Group name *').fill('Goa trip');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(sheet.getByRole('alert')).toHaveText(
-    'Give the group a name and at least one other member.',
+  // The message sits under the first member box and says how to fix it.
+  await expect(sheet.getByLabel('Members 2', { exact: true })).toHaveAccessibleDescription(
+    "Add at least one other person's name, for example Ravi.",
   );
   await sheet.getByLabel('Members 2', { exact: true }).fill('Rahul');
   await sheet.getByLabel('Email or mobile, to invite (optional) 2').fill('not-an-email@');
@@ -53,7 +54,9 @@ test('create a group, add expenses, settle up, track in Debts', async ({ page })
   await ex.getByLabel('Anu Percent').fill('50');
   await expect(ex.getByText(/% \/ 100%/)).toBeVisible();
   await ex.getByRole('button', { name: 'Save' }).click();
-  await expect(ex.getByRole('alert')).toHaveText('Fix the split so it adds up.');
+  await expect(ex.getByRole('alert')).toHaveText(
+    /^Fix the split so it adds up\. 116\.66% \/ 100%$/,
+  );
   await ex.getByRole('button', { name: 'Equally' }).click();
   await ex.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: /Dinner/ })).toBeVisible();

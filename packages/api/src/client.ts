@@ -46,6 +46,8 @@ export interface ClientOptions {
   /** Separate keys keep the user and admin apps' sessions apart on localhost. */
   storageKey: string;
   storage?: KeyValueStorage;
+  /** Wraps the timed fetch (the dev-only screen-state preview uses this). */
+  wrapFetch?: (f: typeof fetch) => typeof fetch;
 }
 
 /** Every request gives up after this long, so a save on a bad connection never spins forever. */
@@ -91,10 +93,39 @@ export function isNetworkError(e: unknown): boolean {
   );
 }
 
-export function createDftClient({ url, anonKey, storageKey, storage }: ClientOptions): DftClient {
+/** A failed session renewal that really ends the session (refused), not a dropped connection. */
+export function refreshEnded(e: unknown): boolean {
+  return !!e && !isNetworkError(e);
+}
+
+export type ErrorKind = 'network' | 'session' | 'denied' | 'server';
+
+/** What kind of trouble a failed request had, so the message can say how to fix it. */
+export function errorKind(e: unknown): ErrorKind {
+  if (isNetworkError(e)) return 'network';
+  const x = (e ?? {}) as { status?: number; code?: string; message?: string };
+  const msg = x.message ?? '';
+  if (
+    x.status === 401 ||
+    x.code === 'PGRST301' ||
+    /JWT expired|invalid JWT|not authenticated/i.test(msg)
+  )
+    return 'session';
+  if (x.status === 403 || x.code === '42501' || /permission denied|row-level security/i.test(msg))
+    return 'denied';
+  return 'server';
+}
+
+export function createDftClient({
+  url,
+  anonKey,
+  storageKey,
+  storage,
+  wrapFetch,
+}: ClientOptions): DftClient {
   if (!url || !anonKey) throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set');
   return createClient<Database>(url, anonKey, {
-    global: { fetch: timedFetch() },
+    global: { fetch: wrapFetch ? wrapFetch(timedFetch()) : timedFetch() },
     auth: {
       storageKey,
       ...(storage ? { storage } : {}),

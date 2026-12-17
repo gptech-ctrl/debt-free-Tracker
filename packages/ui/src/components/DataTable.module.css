@@ -58,3 +58,9 @@
     content: none;
   }
 }
+
+.empty {
+  text-align: center;
+  color: var(--mute);
+  padding: 28px 12px;
+}

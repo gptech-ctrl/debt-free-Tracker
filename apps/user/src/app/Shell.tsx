@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
 import {
   avatarUrl,
+  insertSpend,
   logScreen,
   markInstallPromptSeen,
   savingsTabVisible,
@@ -30,6 +31,12 @@ import { DebtSheets } from '../debts/DebtSheets';
 import { CurrencySheet, DeleteAccountSheet, LangSwitch } from '../more/DrawerSheets';
 import { supabase } from '../lib/supabase';
 import { useOnline } from '../lib/online';
+import { outbox, useOutbox } from '../lib/outbox';
+import { drafts } from '../lib/drafts';
+import { devEnabled } from '../dev/states';
+import { StateBanner } from '../dev/StateBanner';
+import { useQueryClient } from '@tanstack/react-query';
+import { ScreenBoundary } from '../lib/Loader';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from './Install';
 import styles from './install.module.css';
@@ -58,9 +65,13 @@ export function Shell() {
 function ShellFrame() {
   const sheets = useSheets();
   const { t, currency } = useI18n();
-  const { profile, features, signOut, refreshProfile } = useAuth();
+  const { profile, features, signOut, refreshProfile, session } = useAuth();
   const online = useOnline();
   const toast = useToast();
+  const qc = useQueryClient();
+  const uid = session?.user.id;
+  const queued = useOutbox(uid);
+  const waiting = queued.filter((q) => !q.failed).length;
   const [installOpen, setInstallOpen] = useState(false);
   const [welcome, setWelcome] = useState(false);
   const [curOpen, setCurOpen] = useState(false);
@@ -97,6 +108,11 @@ function ShellFrame() {
     tabs.find((x) => x.href !== '/' && loc.pathname.startsWith(x.href))?.key ??
     (loc.pathname === '/' ? 'home' : null);
   const name = profile?.fullName ?? '';
+  // Remember where the user is, to come back here if the session ends; once back, forget it.
+  useEffect(() => {
+    drafts.returnTo.track(loc.pathname + loc.search);
+  }, [loc.pathname, loc.search]);
+  useEffect(() => drafts.returnTo.clear(), []);
   // Usage tracking: log_screen on route change, skipping repeats of the same screen (§16).
   const lastScreen = useRef<string | null>(null);
   useEffect(() => {
@@ -116,13 +132,52 @@ function ShellFrame() {
     if (supabase && profile)
       void markInstallPromptSeen(supabase, profile.id).then(() => refreshProfile());
   };
-  // Writing is disabled while offline (§14.3): stop form submits and say why.
+  // The user signed in right now, read by a send already under way (see flush's isCurrent).
+  const uidNow = useRef(uid);
+  useEffect(() => {
+    uidNow.current = uid;
+  }, [uid]);
+  // While expenses wait, try again every 30 s and when the app comes back to the front: the
+  // 'online' event can fire before the link really works, and a send can time out while online.
+  const [kick, setKick] = useState(0);
+  useEffect(() => {
+    if (!waiting || !online) return;
+    const again = () => setKick((n) => n + 1);
+    const vis = () => document.visibilityState === 'visible' && again();
+    const h = setInterval(again, 30_000);
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      clearInterval(h);
+      document.removeEventListener('visibilitychange', vis);
+    };
+  }, [waiting, online]);
+  // Back online (or opening the app): send expenses that were logged offline.
+  useEffect(() => {
+    if (!online || !uid || !supabase) return;
+    const db = supabase;
+    void outbox
+      .flush(
+        uid,
+        (x) => insertSpend(db, x, uid),
+        () => uidNow.current === uid,
+      )
+      .then(({ sent }) => {
+        if (!sent) return;
+        void qc.invalidateQueries({ queryKey: ['spends', uid] });
+        toast.show(sent === 1 ? t('ob_sent_1') : t('ob_sent_n', { n: sent }));
+        const failed = outbox.list(uid).filter((q) => q.failed).length;
+        if (failed) toast.show(t('ob_failed_n', { n: failed }));
+      });
+  }, [online, uid, qc, toast, t, kick]);
+  // Other changes need the internet (§14.3): stop the submit, keep the form open with what was
+  // typed, and say so. Expense forms (data-offline-ok) still work: they queue.
   useEffect(() => {
     if (online) return;
     const stop = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('[data-offline-ok]')) return;
       e.preventDefault();
       e.stopPropagation();
-      toast.show(t('off_banner'));
+      toast.show(t('off_blocked'));
     };
     document.addEventListener('submit', stop, true);
     return () => document.removeEventListener('submit', stop, true);
@@ -144,7 +199,7 @@ function ShellFrame() {
         user={{ name, avatarUrl: photo }}
         menuLabel={t('dr_menu')}
         onAvatarClick={() => setDrawer(true)}
-        onAdd={online ? () => sheets.open({ kind: 'addMenu' }) : undefined}
+        onAdd={() => sheets.open({ kind: online ? 'addMenu' : 'spendAdd' })}
         addLabel={t('add')}
         nav={
           <TabNav items={tabs} active={active} label={t('dr_menu')} linkComponent={RouterLink} />
@@ -154,15 +209,24 @@ function ShellFrame() {
         {!online && (
           <p className={styles.banner} role="status">
             {t('off_banner')}
+            {waiting > 0 && (
+              <>
+                {' '}
+                <b>{waiting === 1 ? t('ob_waiting_1') : t('ob_waiting_n', { n: waiting })}</b>
+              </>
+            )}
           </p>
         )}
         <Page pageKey={active ?? loc.pathname}>
-          <Suspense fallback={<Skeleton label={t('loading')} />}>
-            <Outlet />
-          </Suspense>
+          <ScreenBoundary resetKey={loc.pathname}>
+            <Suspense fallback={<Skeleton label={t('loading')} />}>
+              <Outlet />
+            </Suspense>
+          </ScreenBoundary>
         </Page>
       </AppMain>
       <DebtSheets />
+      {devEnabled && <StateBanner />}
       <Suspense fallback={null}>
         <SavingsSheets />
         {features.split && <SplitSheets />}
@@ -207,6 +271,7 @@ function ShellFrame() {
           <DrawerItem icon="prepay" label={t('prepay')} onClick={() => go('/prepay')} />
         )}
         <DrawerItem icon="invest" label={t('sp_h')} onClick={() => go('/spend')} />
+        <DrawerItem icon="data" label={t('rp_h')} onClick={() => go('/report')} />
         <DrawerItem icon="calendar" label={t('md_h')} onClick={() => go('/money-date')} />
         <DrawerItem icon="goal" label={t('lr_h')} onClick={() => go('/learn')} />
         <DrawerItem icon="savings" label={t('tl_title')} onClick={() => go('/tools/rules')} />

@@ -1,0 +1,106 @@
+/** Supabase client factory (§4, §10.2). */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from './database.types';
+
+export type DftClient = SupabaseClient<Database>;
+
+const REMEMBER_KEY = 'dft.remember';
+
+/** Minimal storage interface, so tests and non-browser code can pass their own. */
+export interface KeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/**
+ * Session storage that follows "Keep me signed in on this device": the session lives in
+ * localStorage when ticked, sessionStorage when not. The choice itself is kept in localStorage.
+ */
+export function rememberMeStorage(local: KeyValueStorage, session: KeyValueStorage) {
+  const remember = (): boolean => local.getItem(REMEMBER_KEY) !== 'false';
+  const target = (): KeyValueStorage => (remember() ? local : session);
+  return {
+    setRememberMe(on: boolean): void {
+      local.setItem(REMEMBER_KEY, on ? 'true' : 'false');
+    },
+    getRememberMe: remember,
+    storage: {
+      getItem: (k: string) => target().getItem(k),
+      setItem: (k: string, v: string) => {
+        target().setItem(k, v);
+        // Never leave a copy in the other store.
+        (remember() ? session : local).removeItem(k);
+      },
+      removeItem: (k: string) => {
+        local.removeItem(k);
+        session.removeItem(k);
+      },
+    } satisfies KeyValueStorage,
+  };
+}
+
+export interface ClientOptions {
+  url: string;
+  anonKey: string;
+  /** Separate keys keep the user and admin apps' sessions apart on localhost. */
+  storageKey: string;
+  storage?: KeyValueStorage;
+}
+
+/** Every request gives up after this long, so a save on a bad connection never spins forever. */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
+/** One signal that aborts when any of `signals` does (AbortSignal.any isn't in older phones). */
+function anySignal(signals: AbortSignal[]): AbortSignal {
+  const c = new AbortController();
+  for (const s of signals) {
+    if (s.aborted) {
+      c.abort(s.reason);
+      break;
+    }
+    s.addEventListener('abort', () => c.abort(s.reason), { once: true });
+  }
+  return c.signal;
+}
+
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(new DOMException('The operation timed out.', 'TimeoutError')), ms);
+  return c.signal;
+}
+
+/** fetch with a time limit, keeping any signal the caller passed. */
+export function timedFetch(ms = REQUEST_TIMEOUT_MS, base?: typeof fetch): typeof fetch {
+  return (input, init = {}) => {
+    const limit = timeoutSignal(ms);
+    const signal = init.signal ? anySignal([init.signal, limit]) : limit;
+    return (base ?? globalThis.fetch)(input, { ...init, signal });
+  };
+}
+
+/** True for "couldn't reach the server" errors: offline, timed out, connection dropped. */
+export function isNetworkError(e: unknown): boolean {
+  const x = (e ?? {}) as { name?: string; message?: string; hint?: string; code?: string };
+  const text = `${x.name ?? ''} ${x.message ?? ''} ${x.hint ?? ''}`;
+  return (
+    x.name === 'TimeoutError' ||
+    x.name === 'AuthRetryableFetchError' ||
+    /TimeoutError|timed out|Failed to fetch|NetworkError|Load failed|network|aborted/i.test(text)
+  );
+}
+
+export function createDftClient({ url, anonKey, storageKey, storage }: ClientOptions): DftClient {
+  if (!url || !anonKey) throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set');
+  return createClient<Database>(url, anonKey, {
+    global: { fetch: timedFetch() },
+    auth: {
+      storageKey,
+      ...(storage ? { storage } : {}),
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
+  });
+}

@@ -118,8 +118,10 @@ test('no income yet: spending asks for it', async ({ page }) => {
   const u = await signIn(page, { income: 0 });
   u.annualIncome = 0;
   await page.goto('/spend');
-  await expect(page.getByRole('heading', { name: 'Add your monthly income first' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open Budget' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Set up your salary jars to start' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Add my income' }).click();
   await expect(page).toHaveURL(/\/savings\/budget$/);
 });
 

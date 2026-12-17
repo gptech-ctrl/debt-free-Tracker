@@ -14,8 +14,9 @@ import {
   type InvestmentGroup,
 } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { Button, DEBT_COLORS, GROUP_COLORS, List, Panel, Row, TypeIcon } from '@dft/ui';
+import { Button, DEBT_COLORS, EmptyState, GROUP_COLORS, List, Panel, Row, TypeIcon } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { typeKey } from '../debts/text';
@@ -31,8 +32,10 @@ const evColor = (e: CalendarEvent) =>
 /** Month calendar of dues (§7.14). */
 export function CalendarPage() {
   const { t, lang, locale } = useI18n();
-  const { data: debts = [] } = useDebts();
-  const { data: invs = [] } = useInvestments();
+  const debtsQ = useDebts();
+  const invsQ = useInvestments();
+  const debts = useMemo(() => debtsQ.data ?? [], [debtsQ.data]);
+  const invs = useMemo(() => invsQ.data ?? [], [invsQ.data]);
   const { open } = useSheets();
   const nav = useNavigate();
   const today = startOfDay();
@@ -53,6 +56,8 @@ export function CalendarPage() {
       : [];
   const step = (k: number) => setMonth(new Date(y, m + k, 1));
   const isPaid = (e: CalendarEvent) => e.kind !== 'renewal' && e.paid;
+  if (!debtsQ.data || !invsQ.data)
+    return <Loader queries={[debtsQ, invsQ]} labels={['ld_w_debts', 'ld_w_inv']} />;
 
   return (
     <div className={styles.wrap}>
@@ -128,52 +133,65 @@ export function CalendarPage() {
           ))}
         </div>
       </div>
-      <Panel title={formatDate(selDate, lang)}>
-        <List>
-          {selEv.length ? (
-            selEv.map((e, i) => {
-              const name = e.kind === 'investment' ? e.investment.name : e.debt.name;
-              const g = e.kind === 'investment' ? investmentGroup(e.investment) : null;
-              const sub =
-                g === 'insure'
-                  ? t('ins_cal')
-                  : g === 'savings'
-                    ? t('sav_cal')
-                    : g === 'invest'
-                      ? t('inv_cal')
-                      : e.kind === 'renewal'
-                        ? t('renewal')
-                        : null;
-              return (
-                <Row
-                  key={i}
-                  index={i}
-                  icon={<TypeIcon kind={evKind(e)} />}
-                  title={name}
-                  subtitle={
-                    sub ??
-                    (isPaid(e) ? (
-                      <span className="pd">{t('paid')}</span>
-                    ) : e.kind !== 'investment' ? (
-                      t(typeKey(e.debt.type))
-                    ) : (
-                      ''
-                    ))
-                  }
-                  right={<span className="num">{formatMoney(e.amount)}</span>}
-                  onClick={() =>
-                    e.kind === 'investment'
-                      ? nav('/savings')
-                      : open({ kind: 'detail', id: e.debt.id })
-                  }
-                />
-              );
-            })
-          ) : (
-            <p className="muted">{t('no_due')}</p>
-          )}
-        </List>
-      </Panel>
+      {!debts.length && !invs.length ? (
+        <EmptyState
+          title={t('cal_empty_h')}
+          actions={
+            <Button variant="primary" onClick={() => open({ kind: 'add' })}>
+              {t('add_first')}
+            </Button>
+          }
+        >
+          {t('cal_empty_p')}
+        </EmptyState>
+      ) : (
+        <Panel title={formatDate(selDate, lang)}>
+          <List>
+            {selEv.length ? (
+              selEv.map((e, i) => {
+                const name = e.kind === 'investment' ? e.investment.name : e.debt.name;
+                const g = e.kind === 'investment' ? investmentGroup(e.investment) : null;
+                const sub =
+                  g === 'insure'
+                    ? t('ins_cal')
+                    : g === 'savings'
+                      ? t('sav_cal')
+                      : g === 'invest'
+                        ? t('inv_cal')
+                        : e.kind === 'renewal'
+                          ? t('renewal')
+                          : null;
+                return (
+                  <Row
+                    key={i}
+                    index={i}
+                    icon={<TypeIcon kind={evKind(e)} />}
+                    title={name}
+                    subtitle={
+                      sub ??
+                      (isPaid(e) ? (
+                        <span className="pd">{t('paid')}</span>
+                      ) : e.kind !== 'investment' ? (
+                        t(typeKey(e.debt.type))
+                      ) : (
+                        ''
+                      ))
+                    }
+                    right={<span className="num">{formatMoney(e.amount)}</span>}
+                    onClick={() =>
+                      e.kind === 'investment'
+                        ? nav('/savings')
+                        : open({ kind: 'detail', id: e.debt.id })
+                    }
+                  />
+                );
+              })
+            ) : (
+              <p className="muted">{t('no_due')}</p>
+            )}
+          </List>
+        </Panel>
+      )}
     </div>
   );
 }

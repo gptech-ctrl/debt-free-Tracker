@@ -5,6 +5,7 @@ import { BrowserRouter, HashRouter } from 'react-router-dom';
 const Router =
   import.meta.env.MODE === 'demo' || import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter;
 import { ToastProvider } from '@dft/ui';
+import { CopyFallback } from './lib/copy';
 import { AuthProvider } from './auth/AuthProvider';
 import { AuthLayout } from './auth/AuthLayout';
 import { I18nProvider, useI18n } from './lib/i18n';
@@ -16,6 +17,7 @@ function Providers() {
   const { t } = useI18n();
   return (
     <ToastProvider undoLabel={t('undo')}>
+      <CopyFallback />
       {supabase ? (
         <QueryProvider>
           <AuthProvider>

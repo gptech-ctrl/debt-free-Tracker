@@ -29,9 +29,9 @@ import {
   StatTile,
   StatTiles,
   TypeIcon,
-  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useSheets } from '../debts/sheets';
 import { useInvestments, useMarkInvestmentPaid } from './data';
 import { SavingsSubnav } from './SavingsPage';
@@ -42,11 +42,12 @@ const GROUPS: readonly InvestmentGroup[] = ['invest', 'savings', 'insure'];
 /** Investments and insurance (§7.6). */
 export function InvestmentsView() {
   const { t, lang } = useI18n();
-  const { data: list = [], isLoading } = useInvestments();
+  const listQ = useInvestments();
+  const list = listQ.data ?? [];
   const { open } = useSheets();
   const pay = useMarkInvestmentPaid();
   const today = startOfDay();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const add = () => open({ kind: 'invType' });
   if (!list.length)
     return (

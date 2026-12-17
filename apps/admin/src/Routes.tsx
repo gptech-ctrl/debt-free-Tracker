@@ -1,6 +1,7 @@
 import { Skeleton } from '@dft/ui';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider';
+import { drafts } from './lib/drafts';
 import { SignIn } from './auth/SignIn';
 import { ForgotPassword } from './auth/ForgotPassword';
 import { Shell } from './Shell';
@@ -13,7 +14,7 @@ import styles from './auth/auth.module.css';
 const PUBLIC = ['/signin', '/forgot'];
 
 export function AppRoutes() {
-  const { status } = useAuth();
+  const { status, profile } = useAuth();
   const loc = useLocation();
   if (status === 'loading')
     return (
@@ -23,7 +24,9 @@ export function AppRoutes() {
     );
   const isPublic = PUBLIC.includes(loc.pathname);
   if (status === 'signedOut' && !isPublic) return <Navigate to="/signin" replace />;
-  if (status === 'signedIn' && isPublic) return <Navigate to="/" replace />;
+  // Signed in again after the session ended: back to that page (the shell then forgets it).
+  if (status === 'signedIn' && isPublic)
+    return <Navigate to={(profile && drafts.returnTo.peek(profile.id)) || '/'} replace />;
   return (
     <Routes>
       <Route path="/signin" element={<SignIn />} />

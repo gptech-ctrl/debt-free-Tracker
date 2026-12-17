@@ -19,6 +19,7 @@ export function DataTable<T>({
   stack = true,
   highlight,
   caption,
+  empty,
 }: {
   columns: readonly Column<T>[];
   rows: readonly T[];
@@ -26,6 +27,8 @@ export function DataTable<T>({
   stack?: boolean;
   highlight?: (row: T) => boolean;
   caption?: ReactNode;
+  /** Shown in the table when there are no rows, e.g. "No users match". */
+  empty?: ReactNode;
 }) {
   return (
     <div className={styles.scroll}>
@@ -41,6 +44,13 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody>
+          {!rows.length && empty != null && (
+            <tr>
+              <td colSpan={columns.length} className={styles.empty}>
+                {empty}
+              </td>
+            </tr>
+          )}
           {rows.map((r, i) => (
             <tr key={rowKey(r, i)} className={highlight?.(r) ? styles.win : undefined}>
               {columns.map((c) => (

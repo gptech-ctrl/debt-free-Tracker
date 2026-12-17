@@ -28,10 +28,7 @@ test('manifest, service worker file and install sheet', async ({ page, request }
   await expect(sheet.getByRole('heading', { name: 'On a computer' })).toBeVisible();
 });
 
-test('offline banner blocks writes, and data is kept for offline reading', async ({
-  page,
-  context,
-}) => {
+test('offline: data is kept for reading, and + logs an expense', async ({ page, context }) => {
   const sb = new FakeSupabase();
   await sb.install(page);
   const u = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
@@ -64,13 +61,15 @@ test('offline banner blocks writes, and data is kept for offline reading', async
 
   await context.setOffline(true);
   await expect(
-    page
-      .getByText(
-        "You're offline. You can view your data; changes will work when you're back online.",
-      )
-      .first(),
+    page.getByText(/^You're offline\. Screens you've opened before stay readable/).first(),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0);
+  // Offline, + goes straight to logging an expense: the one change that works without internet.
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('dialog').getByLabel('Amount (₹)')).toBeVisible();
+  await page.keyboard.press('Escape');
   await context.setOffline(false);
-  await expect(page.getByRole('button', { name: 'Add', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Debt or loan' }),
+  ).toBeVisible();
 });

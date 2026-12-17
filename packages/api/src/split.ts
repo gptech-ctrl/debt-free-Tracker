@@ -69,7 +69,13 @@ export async function fetchSplitGroups(client: DftClient, userId: string): Promi
   const expenses = must(e) ?? [];
   const shares = must(s) ?? [];
   const settlements = must(st) ?? [];
-  return (must(g) ?? []).map((row) => {
+  // Only groups this user is in (an admin's policy can see every group's name).
+  const mine = (must(g) ?? []).filter(
+    (row) =>
+      row.created_by === userId ||
+      members.some((x) => x.group_id === row.id && x.user_id === userId),
+  );
+  return mine.map((row) => {
     const ms = members.filter((x) => x.group_id === row.id);
     const es = expenses.filter((x) => x.group_id === row.id);
     const ss = settlements.filter((x) => x.group_id === row.id);

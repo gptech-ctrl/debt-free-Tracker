@@ -39,7 +39,7 @@ export function ProgressCard({
     const r = blob ? await shareImage(blob, 'debt-free-progress.png', t('pg_title')) : 'failed';
     setBusy(false);
     if (r === 'saved') toast.show(t('pg_saved'));
-    if (r === 'failed') toast.show(t('err_generic'));
+    if (r === 'failed') toast.show(t('pg_share_failed'));
   }
 
   return (

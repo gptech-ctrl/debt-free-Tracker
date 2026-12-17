@@ -5,6 +5,8 @@ export * from './loans.ts';
 export * from './debts.ts';
 export * from './payoff.ts';
 export * from './cards.ts';
+export * from './cardbills.ts';
+export * from './report.ts';
 export * from './investments.ts';
 export * from './goals.ts';
 export * from './budget.ts';

@@ -7,8 +7,9 @@ import {
   toggleMoneyDateStep,
   type MoneyDateStep,
 } from '@dft/core';
-import { Checkbox, Disclaimer, PageTitle, Panel, Skeleton } from '@dft/ui';
+import { Checkbox, Disclaimer, PageTitle, Panel } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useHabits } from '../spend/data';
 import styles from './habits.module.css';
 
@@ -24,10 +25,10 @@ const LINKS: Record<MoneyDateStep, string> = {
 /** Money Date: 15 minutes once a month to look at the numbers (rule 10). */
 export function MoneyDatePage() {
   const { t, lang } = useI18n();
-  const { data, save } = useHabits();
+  const { data, save, query } = useHabits();
   const today = startOfDay();
   const month = toISOMonth(today);
-  if (!data) return <Skeleton variant="form" label={t('loading')} />;
+  if (!data) return <Loader queries={[query]} variant="form" />;
   const done = new Set(data.money_dates[month] ?? []);
   const past = Object.entries(data.money_dates)
     .filter(([m]) => m < month)

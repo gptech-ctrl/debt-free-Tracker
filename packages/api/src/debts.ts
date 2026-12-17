@@ -50,10 +50,14 @@ const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
   return r.data as NonNullable<T>;
 };
 
-export async function fetchDebts(client: DftClient): Promise<DebtRecord[]> {
+/**
+ * Reads take the user's id: an admin's policy can read everyone's rows, but their own
+ * screens must show only their own money.
+ */
+export async function fetchDebts(client: DftClient, userId: string): Promise<DebtRecord[]> {
   const [d, p] = await Promise.all([
-    client.from('debts').select('*').order('created_at'),
-    client.from('debt_payments').select('*').order('paid_on'),
+    client.from('debts').select('*').eq('user_id', userId).order('created_at'),
+    client.from('debt_payments').select('*').eq('user_id', userId).order('paid_on'),
   ]);
   const rows = must(d) ?? [];
   const pays = must(p) ?? [];
@@ -83,6 +87,7 @@ export type DebtField =
   | 'monthsPaid'
   | 'chittyValue'
   | 'dueDate'
+  | 'statementDay'
   | 'notes';
 
 /** Fields per type, in form order; true = required (§7.2, prototype FIELDS). */
@@ -110,11 +115,13 @@ export const DEBT_FIELDS: Record<DebtType, readonly (readonly [DebtField, boolea
   ],
   card: [
     ['name', true],
+    ['lender', false],
     ['limit', true],
     ['balance', true],
     ['minDue', false],
     ['rate', false],
     ['dueDay', true],
+    ['statementDay', false],
     ['notes', false],
   ],
   chitty: [
@@ -168,6 +175,7 @@ const NUMERIC: ReadonlySet<DebtField> = new Set([
   'totalMonths',
   'monthsPaid',
   'chittyValue',
+  'statementDay',
 ]);
 
 export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg';
@@ -175,23 +183,28 @@ export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg';
 /** Validate and turn form values into a debts row (§7.2 validation and auto-fill). */
 export function debtFormToRow(
   f: DebtForm,
-): { ok: true; row: Omit<TablesInsert<'debts'>, 'user_id'> } | { ok: false; error: DebtFormError } {
+):
+  | { ok: true; row: Omit<TablesInsert<'debts'>, 'user_id'> }
+  | { ok: false; error: DebtFormError; field: DebtField } {
   const fields = DEBT_FIELDS[f.type];
   const v = (k: DebtField) => (f[k] ?? '').trim();
   const num = (k: DebtField): number | null => (v(k) === '' ? null : Number(v(k)));
   for (const [k, req] of fields)
     if (req && v(k) === '' && !(f.type === 'chitty' && k === 'balance'))
-      return { ok: false, error: 'err_req' };
+      return { ok: false, error: 'err_req', field: k };
   for (const [k] of fields) {
     if (!NUMERIC.has(k)) continue;
     const n = num(k);
-    if (n !== null && (!Number.isFinite(n) || n < 0)) return { ok: false, error: 'err_neg' };
+    if (n !== null && (!Number.isFinite(n) || n < 0))
+      return { ok: false, error: 'err_neg', field: k };
   }
+  const badDay = (d: number | null) => d !== null && (d < 1 || d > 31 || !Number.isInteger(d));
   const day = num('dueDay');
-  if (day !== null && (day < 1 || day > 31 || !Number.isInteger(day)))
-    return { ok: false, error: 'err_day' };
+  const stmt = num('statementDay');
+  if (badDay(day)) return { ok: false, error: 'err_day', field: 'dueDay' };
+  if (badDay(stmt)) return { ok: false, error: 'err_day', field: 'statementDay' };
   const rate = num('rate') ?? 0;
-  if (rate > 60) return { ok: false, error: 'err_rate' };
+  if (rate > 60) return { ok: false, error: 'err_rate', field: 'rate' };
 
   const has = (k: DebtField) => fields.some(([x]) => x === k);
   let balance = num('balance') ?? 0;
@@ -229,6 +242,7 @@ export function debtFormToRow(
       chitty_value: has('chittyValue') ? num('chittyValue') : null,
       prize_taken: f.type === 'chitty' ? !!f.prizeTaken : null,
       due_date: has('dueDate') ? v('dueDate') || null : null,
+      statement_day: has('statementDay') ? stmt : null,
       notes: v('notes') || null,
     },
   };
@@ -256,6 +270,7 @@ export function debtToForm(d: DebtRecord): DebtForm {
     monthsPaid: s(d.monthsPaid),
     chittyValue: s(d.chittyValue),
     dueDate: s(d.dueDate),
+    statementDay: s(d.statementDay),
     notes: s(d.notes),
     prizeTaken: d.prizeTaken,
   };
@@ -371,8 +386,12 @@ export interface PlanSettings {
   extra: number;
 }
 
-export async function fetchPlanSettings(client: DftClient): Promise<PlanSettings> {
-  const r = await client.from('user_settings').select('strategy, extra_monthly').maybeSingle();
+export async function fetchPlanSettings(client: DftClient, userId: string): Promise<PlanSettings> {
+  const r = await client
+    .from('user_settings')
+    .select('strategy, extra_monthly')
+    .eq('user_id', userId)
+    .maybeSingle();
   if (r.error) throw r.error;
   const d = r.data;
   return {
@@ -387,5 +406,22 @@ export async function savePlanSettings(client: DftClient, userId: string, s: Pla
       .from('user_settings')
       .update({ strategy: s.strategy, extra_monthly: s.extra })
       .eq('user_id', userId),
+  );
+}
+
+/**
+ * Enter this month's credit card bill: it sets the balance and minimum due, and records which
+ * statement it was for so the app stops asking. Card spends never change the balance; this does.
+ */
+export async function saveCardBill(
+  client: DftClient,
+  cardId: string,
+  bill: { balance: number; minDue: number | null; statementOn: string },
+): Promise<void> {
+  must(
+    await client
+      .from('debts')
+      .update({ balance: bill.balance, min_due: bill.minDue, last_bill_on: bill.statementOn })
+      .eq('id', cardId),
   );
 }

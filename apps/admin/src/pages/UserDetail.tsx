@@ -46,6 +46,7 @@ import {
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { formatCompact, formatMoney } from '../lib/money';
 import { relDay, screenLabel } from '../lib/format';
 import { supabase } from '../lib/supabase';
@@ -62,17 +63,24 @@ export function UserDetail() {
   const qc = useQueryClient();
   const toast = useToast();
   const [temp, setTemp] = useState<string | null>(null);
-  const { data, isLoading } = useQuery({
+  const detailQ = useQuery({
     queryKey: ['admin', 'user', id],
     queryFn: () => fetchAdminUserDetail(supabase!, id),
     staleTime: 0,
   });
+  const data = detailQ.data;
   const back = (
     <Button size="sm" onClick={() => nav('/users')} style={{ marginBottom: 12 }}>
       ‹ {t('ad_all_users')}
     </Button>
   );
-  if (isLoading) return back;
+  if (detailQ.isPending || detailQ.isError)
+    return (
+      <>
+        {back}
+        <Loader queries={[detailQ]} />
+      </>
+    );
   if (!data)
     return (
       <>

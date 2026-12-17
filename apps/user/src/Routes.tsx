@@ -7,6 +7,8 @@ import { Shell } from './app/Shell';
 import { Home } from './home/Home';
 import { flow } from './lib/flow';
 import { redirectFor } from './lib/redirect';
+import { drafts } from './lib/drafts';
+import { ScreenBoundary } from './lib/Loader';
 import styles from './auth/auth.module.css';
 
 // Each area is its own file, downloaded the first time it is opened (the service worker
@@ -43,6 +45,9 @@ const RemindersPage = lazy(() =>
 const ToolsPage = lazy(() => import('./tools/ToolsPage').then((m) => ({ default: m.ToolsPage })));
 const LearnPage = lazy(() => import('./learn/LearnPage').then((m) => ({ default: m.LearnPage })));
 const SpendPage = lazy(() => import('./spend/SpendPage').then((m) => ({ default: m.SpendPage })));
+const ReportPage = lazy(() =>
+  import('./report/ReportPage').then((m) => ({ default: m.ReportPage })),
+);
 const MoneyDatePage = lazy(() =>
   import('./habits/MoneyDatePage').then((m) => ({ default: m.MoneyDatePage })),
 );
@@ -58,7 +63,7 @@ const Gallery = showGallery
   : null;
 
 export function AppRoutes() {
-  const { status, profile, features } = useAuth();
+  const { status, profile, features, session } = useAuth();
   const loc = useLocation();
   // Once signed in and idle, fetch the main tabs' files in the background, so the first tap on
   // Debts, Savings, Split or Calendar doesn't wait for a download.
@@ -82,54 +87,68 @@ export function AppRoutes() {
         <Skeleton variant="hero" />
       </div>
     );
-  const to = redirectFor(loc.pathname, status, !!profile?.mustChangePassword, flow.get());
+  let to = redirectFor(loc.pathname, status, !!profile?.mustChangePassword, flow.get());
+  // Signed in again after the session ended: back to where they were (Shell clears it there).
+  if (to === '/' && session) to = drafts.returnTo.peek(session.user.id) ?? '/';
   if (to && to !== loc.pathname) return <Navigate to={to} replace />;
 
+  const signedIn = status === 'signedIn';
+  // Free tools, Learn and the legal pages: their own header when signed out; inside the app
+  // frame (tabs and menu stay put) when signed in.
+  const openPages = (
+    <>
+      <Route path="/tools/*" element={<ToolsPage />} />
+      <Route path="/learn/*" element={<LearnPage />} />
+      <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+      <Route path="/terms" element={<LegalPage kind="terms" />} />
+    </>
+  );
   return (
-    <Suspense
-      fallback={
-        <div className={styles.boot}>
-          <Skeleton />
-        </div>
-      }
-    >
-      <Routes>
-        <Route path="/signin" element={<SignIn />} />
-        <Route path="/signup" element={<SignUp />} />
-        <Route path="/verify" element={<VerifyEmail />} />
-        <Route path="/forgot" element={<ForgotPassword />} />
-        <Route path="/set-password" element={<SetPassword />} />
-        <Route path="/tools/*" element={<ToolsPage />} />
-        <Route path="/learn/*" element={<LearnPage />} />
-        <Route path="/privacy" element={<LegalPage kind="privacy" />} />
-        <Route path="/terms" element={<LegalPage kind="terms" />} />
-        {Gallery && (
-          <Route
-            path="/dev/gallery"
-            element={
-              <Suspense fallback={null}>
-                <Gallery />
-              </Suspense>
-            }
-          />
-        )}
-        <Route element={<Shell />}>
-          <Route index element={<Home />} />
-          <Route path="/debts/*" element={<DebtsPage />} />
-          <Route path="/savings/*" element={<SavingsPage />} />
-          {features.split && <Route path="/split/*" element={<SplitPage />} />}
-          {features.calendar && <Route path="/calendar" element={<CalendarPage />} />}
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/password" element={<PasswordPage />} />
-          {features.emi && <Route path="/emi" element={<EmiPage />} />}
-          {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
-          <Route path="/data" element={<DataPage />} />
-          <Route path="/reminders" element={<RemindersPage />} />
-          <Route path="/spend" element={<SpendPage />} />
-          <Route path="/money-date" element={<MoneyDatePage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Suspense>
+    <ScreenBoundary resetKey={loc.pathname}>
+      <Suspense
+        fallback={
+          <div className={styles.boot}>
+            <Skeleton />
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/signin" element={<SignIn />} />
+          <Route path="/signup" element={<SignUp />} />
+          <Route path="/verify" element={<VerifyEmail />} />
+          <Route path="/forgot" element={<ForgotPassword />} />
+          <Route path="/set-password" element={<SetPassword />} />
+          {!signedIn && openPages}
+          {Gallery && (
+            <Route
+              path="/dev/gallery"
+              element={
+                <Suspense fallback={null}>
+                  <Gallery />
+                </Suspense>
+              }
+            />
+          )}
+          <Route element={<Shell />}>
+            <Route index element={<Home />} />
+            <Route path="/debts/*" element={<DebtsPage />} />
+            <Route path="/savings/*" element={<SavingsPage />} />
+            {features.split && <Route path="/split/*" element={<SplitPage />} />}
+            {features.calendar && <Route path="/calendar" element={<CalendarPage />} />}
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/password" element={<PasswordPage />} />
+            {features.emi && <Route path="/emi" element={<EmiPage />} />}
+            {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
+            <Route path="/data" element={<DataPage />} />
+            <Route path="/reminders" element={<RemindersPage />} />
+            <Route path="/spend" element={<SpendPage />} />
+            <Route path="/report" element={<ReportPage />} />
+            <Route path="/money-date" element={<MoneyDatePage />} />
+            {signedIn && openPages}
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </ScreenBoundary>
   );
 }

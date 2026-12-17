@@ -19,9 +19,9 @@ import {
   StatTile,
   StatTiles,
   Tag,
-  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useSheets } from '../debts/sheets';
 import { useGoals, useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
@@ -31,11 +31,12 @@ import styles from './savings.module.css';
 /** Savings goals (§7.7). */
 export function GoalsView() {
   const { t, lang } = useI18n();
-  const { data: goals = [], isLoading } = useGoals();
+  const listQ = useGoals();
+  const goals = listQ.data ?? [];
   const { data: settings } = useSavingsSettings();
   const { open } = useSheets();
   const today = startOfDay();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const add = () => open({ kind: 'goalAdd' });
   if (!goals.length)
     return (

@@ -1,4 +1,13 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import {
+  Children,
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  useId,
+  type InputHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { cx } from '../cx';
 import styles from './Form.module.css';
 
@@ -16,13 +25,29 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const id = useId();
+  const hintId = hint ? `${id}-h` : undefined;
+  const errId = error ? `${id}-e` : undefined;
+  // A single control gets aria-invalid and is described by the hint and the error, so screen
+  // readers read how to fix it and tests can find the message from the field.
+  const only = Children.count(children) === 1 && isValidElement(children) ? children : null;
+  const control =
+    only && (typeof only.type === 'string' || only.type === PrefixInput)
+      ? cloneElement(only as ReactElement<Record<string, unknown>>, {
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby':
+            [errId, hintId, (only.props as { 'aria-describedby'?: string })['aria-describedby']]
+              .filter(Boolean)
+              .join(' ') || undefined,
+        })
+      : children;
   return (
-    <label className={cx(styles.field, className)}>
+    <label className={cx(styles.field, error ? styles.invalid : undefined, className)}>
       <span>{label}</span>
-      {children}
-      {hint && <small>{hint}</small>}
+      {control}
+      {hint && <small id={hintId}>{hint}</small>}
       {error && (
-        <small className={styles.err} role="alert">
+        <small id={errId} className={styles.err} role="alert">
           {error}
         </small>
       )}

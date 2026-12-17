@@ -44,10 +44,13 @@ const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
   return r.data as NonNullable<T>;
 };
 
-export async function fetchInvestments(client: DftClient): Promise<InvestmentRecord[]> {
+export async function fetchInvestments(
+  client: DftClient,
+  userId: string,
+): Promise<InvestmentRecord[]> {
   const [i, p] = await Promise.all([
-    client.from('investments').select('*').order('created_at'),
-    client.from('investment_payments').select('*'),
+    client.from('investments').select('*').eq('user_id', userId).order('created_at'),
+    client.from('investment_payments').select('*').eq('user_id', userId),
   ]);
   const pays = must(p) ?? [];
   return (must(i) ?? []).map((row) => ({
@@ -61,8 +64,9 @@ export async function fetchInvestments(client: DftClient): Promise<InvestmentRec
   }));
 }
 
-export async function fetchGoals(client: DftClient): Promise<GoalRecord[]> {
-  const rows = must(await client.from('goals').select('*').order('created_at')) ?? [];
+export async function fetchGoals(client: DftClient, userId: string): Promise<GoalRecord[]> {
+  const rows =
+    must(await client.from('goals').select('*').eq('user_id', userId).order('created_at')) ?? [];
   return rows.map((row) => ({ ...goalFromRow(row), isSample: row.is_sample, row }));
 }
 
@@ -159,23 +163,30 @@ export const investmentGrows = (kind: InvestmentKind) =>
 type InvIns = Omit<TablesInsert<'investments'>, 'user_id'>;
 export function investmentFormToRow(
   f: InvestmentForm,
-): { ok: true; row: InvIns } | { ok: false; error: 'err_req' | 'err_neg' | 'err_rate' } {
+):
+  | { ok: true; row: InvIns }
+  | { ok: false; error: 'err_req' | 'err_neg' | 'err_rate'; field: keyof InvestmentForm } {
   const n = (v: string): number | null => (v.trim() === '' ? null : Number(v));
   const amount = n(f.amount);
-  if (!f.name.trim() || !amount || !f.startDate) return { ok: false, error: 'err_req' };
-  const vals = [
-    amount,
-    n(f.ret),
-    n(f.cover),
-    n(f.maturity),
-    n(f.currentValue),
-    n(f.tenureY),
-    n(f.tenureM),
-  ];
-  if (vals.some((v) => v !== null && (!Number.isFinite(v) || v < 0)))
-    return { ok: false, error: 'err_neg' };
+  if (!f.name.trim()) return { ok: false, error: 'err_req', field: 'name' };
+  if (!amount) return { ok: false, error: 'err_req', field: 'amount' };
+  if (!f.startDate) return { ok: false, error: 'err_req', field: 'startDate' };
+  const nums = [
+    'amount',
+    'ret',
+    'cover',
+    'maturity',
+    'currentValue',
+    'tenureY',
+    'tenureM',
+  ] as const;
+  for (const k of nums) {
+    const v = n(f[k]);
+    if (v !== null && (!Number.isFinite(v) || v < 0))
+      return { ok: false, error: 'err_neg', field: k };
+  }
   const ret = n(f.ret) ?? 0;
-  if (ret > 40) return { ok: false, error: 'err_rate' };
+  if (ret > 40) return { ok: false, error: 'err_rate', field: 'ret' };
   const insure = INVESTMENT_KINDS[f.kind][0] === 'insure';
   const tm = n(f.tenureM);
   return {
@@ -262,13 +273,17 @@ export const goalToForm = (g: GoalRecord): GoalForm => ({
 type GoalIns = Omit<TablesInsert<'goals'>, 'user_id'>;
 export function goalFormToRow(
   f: GoalForm,
-): { ok: true; row: GoalIns } | { ok: false; error: 'err_req' | 'err_neg' } {
+): { ok: true; row: GoalIns } | { ok: false; error: 'err_req' | 'err_neg'; field: keyof GoalForm } {
   const monthly = Number(f.monthly) || 0;
   const target = Number(f.target) || 0;
-  if (!f.name.trim() || !monthly || !target || !f.startMonth)
-    return { ok: false, error: 'err_req' };
   const saved = Number(f.saved) || 0;
-  if (monthly < 0 || target < 0 || saved < 0) return { ok: false, error: 'err_neg' };
+  if (!f.name.trim()) return { ok: false, error: 'err_req', field: 'name' };
+  if (monthly < 0) return { ok: false, error: 'err_neg', field: 'monthly' };
+  if (!monthly) return { ok: false, error: 'err_req', field: 'monthly' };
+  if (target < 0) return { ok: false, error: 'err_neg', field: 'target' };
+  if (!target) return { ok: false, error: 'err_req', field: 'target' };
+  if (!f.startMonth) return { ok: false, error: 'err_req', field: 'startMonth' };
+  if (saved < 0) return { ok: false, error: 'err_neg', field: 'saved' };
   return {
     ok: true,
     row: {
@@ -306,10 +321,14 @@ export interface SavingsSettings {
   npv: NpvSettings;
   lastTab: string | null;
 }
-export async function fetchSavingsSettings(client: DftClient): Promise<SavingsSettings> {
+export async function fetchSavingsSettings(
+  client: DftClient,
+  userId: string,
+): Promise<SavingsSettings> {
   const r = await client
     .from('user_settings')
     .select('budget, retirement, npv, last_savings_tab')
+    .eq('user_id', userId)
     .maybeSingle();
   if (r.error) throw r.error;
   return {

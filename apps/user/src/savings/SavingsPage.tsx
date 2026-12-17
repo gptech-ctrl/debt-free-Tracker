@@ -1,10 +1,10 @@
-import { Skeleton } from '@dft/ui';
 import { useEffect } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { FeatureKey } from '@dft/api';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { useSavingsSettings } from './data';
+import { Loader } from '../lib/Loader';
 import { InvestmentsView } from './InvestmentsView';
 import { GoalsView } from './GoalsView';
 import { RetirementView } from './RetirementView';
@@ -27,9 +27,8 @@ const TABS: readonly {
 
 /** Savings tab: sub-views switched off are hidden; reopens the last one used (§6, §12). */
 export function SavingsPage() {
-  const { t } = useI18n();
   const { features } = useAuth();
-  const { data, save } = useSavingsSettings();
+  const { data, save, query } = useSavingsSettings();
   const loc = useLocation();
   const on = TABS.filter((x) => features[x.flag]);
   const current = on.find((x) => loc.pathname.startsWith(`/savings/${x.path}`));
@@ -51,11 +50,8 @@ export function SavingsPage() {
       <Route
         index
         element={
-          data ? (
-            <Navigate to={last.path} replace />
-          ) : (
-            <Skeleton variant="list" label={t('loading')} />
-          )
+          // Reopen the last tab; if settings can't be read, just open the first one.
+          data || query.isError ? <Navigate to={last.path} replace /> : <Loader queries={[query]} />
         }
       />
       {on.map((x) => (

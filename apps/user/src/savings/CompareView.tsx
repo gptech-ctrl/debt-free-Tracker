@@ -14,9 +14,9 @@ import {
   Panel,
   VBars,
   useToast,
-  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts } from '../debts/data';
 import { useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
@@ -35,13 +35,13 @@ export function CompareView() {
   const { t } = useI18n();
   const toast = useToast();
   const { data: debts = [] } = useDebts();
-  const { data, save } = useSavingsSettings();
+  const { data, save, query } = useSavingsSettings();
   const stored = data && {
     ...data.npv,
     options: data.npv.options.length ? data.npv.options : example(),
   };
   const [N, setN] = useDraft<NpvSettings>(stored, (v) => save({ npv: v }));
-  if (!N) return <Skeleton variant="form" label={t('loading')} />;
+  if (!N) return <Loader queries={[query]} variant="form" />;
   const loan = Math.max(
     0,
     ...debts.filter((d) => isActive(d) && d.type === 'loan').map((d) => +(d.rate ?? 0) || 0),

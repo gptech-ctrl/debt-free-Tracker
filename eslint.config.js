@@ -40,6 +40,8 @@ export default tseslint.config(
             'useI18n',
             'captchaRequired',
             'useSheets',
+            'useSheetsOptional',
+            'copyOrShow',
             'useDebtMeta',
             'typeKey',
             'subKey',

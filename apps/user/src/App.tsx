@@ -12,12 +12,14 @@ import { supabase } from './lib/supabase';
 import { AppRoutes } from './Routes';
 import { QueryProvider } from './lib/query';
 import { SwUpdates } from './app/SwUpdates';
+import { CopyFallback } from './lib/copy';
 
 function Providers() {
   const { t } = useI18n();
   return (
     <ToastProvider undoLabel={t('undo')}>
       <SwUpdates />
+      <CopyFallback />
       {supabase ? (
         <QueryProvider>
           <AuthProvider>

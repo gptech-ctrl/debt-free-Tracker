@@ -17,6 +17,7 @@ import {
   fetchHabits,
   fetchSpends,
   insertSpend,
+  isNetworkError,
   saveHabits,
   type BudgetSettings,
   type Habits,
@@ -29,6 +30,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDebts } from '../debts/data';
 import { useSavingsSettings } from '../savings/data';
 import { errorKey } from '../lib/errors';
+import { newSpendId, outbox, useOutbox, type Queued } from '../lib/outbox';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -63,23 +65,34 @@ export function useSpends(salaryDay: number | null) {
   const from = toLocalISODate(cycleBack(startOfDay(), salaryDay, HISTORY_CYCLES - 1).start);
   return useQuery({
     queryKey: ['spends', uid, from],
-    queryFn: () => fetchSpends(db(), from),
+    queryFn: () => fetchSpends(db(), uid!, from),
     enabled: !!uid,
   });
 }
 
-/** Safe to spend today, or null while loading or when no income is set. */
-export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: Spend[] }) | null {
+/** A spend on screen: from the server, or still waiting on this phone to be sent. */
+export type ShownSpend = Spend & { queued?: Queued };
+
+/** Safe to spend today, or null while loading or when no income is set. Counts queued spends too. */
+export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: ShownSpend[] }) | null {
   const b = useSpendBudget();
   const { data: debts = [] } = useDebts();
-  const { data: spends } = useSpends(b?.salaryDay ?? null);
-  if (!b || !spends || !(b.income > 0)) return null;
+  const { data: sent } = useSpends(b?.salaryDay ?? null);
+  const queued = useOutbox(useAuth().session?.user.id);
+  if (!b || !sent || !(b.income > 0)) return null;
+  // A queued spend that already reached the server (answer lost) is shown once.
+  const have = new Set(sent.map((x) => x.id));
+  const spends: ShownSpend[] = [
+    ...queued.filter((q) => !have.has(q.id)).map((q) => ({ ...q, queued: q })),
+    ...sent,
+  ];
   return {
     ...safeToSpend({
       income: b.income,
       split: b.split,
       salaryDay: b.salaryDay,
-      expenses: spends,
+      // One the server turned down isn't spent: shown in the list, left out of the totals.
+      expenses: spends.filter((x) => !x.queued?.failed),
       debts,
       funds: b.funds,
       today: startOfDay(),
@@ -96,12 +109,24 @@ export function useSpendActions() {
   const uid = useAuth().session?.user.id;
   const refresh = () => qc.invalidateQueries({ queryKey: ['spends', uid] });
   return {
-    async add(s: SpendInput): Promise<boolean> {
+    /**
+     * Save a spend. Offline (or when the connection drops mid-send) it is kept on this phone and
+     * sent later: 'queued'. A refusal from the server shows why: false.
+     */
+    async add(input: SpendInput): Promise<boolean | 'queued'> {
+      const s = { ...input, id: input.id ?? newSpendId() };
+      const keep = () => {
+        if (!uid) return false;
+        outbox.add(uid, s);
+        return 'queued' as const;
+      };
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return keep();
       try {
         await insertSpend(db(), s);
         await refresh();
         return true;
       } catch (e) {
+        if (isNetworkError(e)) return keep();
         toast.show(t(errorKey(e)));
         return false;
       }
@@ -130,7 +155,7 @@ export function useHabits() {
   const { t } = useI18n();
   const toast = useToast();
   const key = ['habits', uid];
-  const q = useQuery({ queryKey: key, queryFn: () => fetchHabits(db()), enabled: !!uid });
+  const q = useQuery({ queryKey: key, queryFn: () => fetchHabits(db(), uid!), enabled: !!uid });
   const save = async (h: Habits) => {
     const prev = qc.getQueryData<Habits>(key);
     qc.setQueryData(key, h);
@@ -141,5 +166,5 @@ export function useHabits() {
       toast.show(t(errorKey(e)));
     }
   };
-  return { data: q.data, save };
+  return { data: q.data, save, query: q };
 }

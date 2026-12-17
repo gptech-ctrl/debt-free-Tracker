@@ -46,7 +46,7 @@ export function VerifyEmail() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!supabase || busy) return;
-    if (!/^\d{6}$/.test(code.trim())) return err.set(t('fp_bad_code'));
+    if (!/^\d{6}$/.test(code.trim())) return err.set(t('fx_code'), 'code');
     err.clear();
     setBusy(true);
     // Keep this flow on screen while the new session arrives.
@@ -83,8 +83,9 @@ export function VerifyEmail() {
       <InfoNote>{info}</InfoNote>
       <FormError>{err.error}</FormError>
       <form className={styles.form} onSubmit={submit} noValidate>
-        <Field label={t('fp_code')}>
+        <Field label={t('fp_code')} error={err.at('code')}>
           <input
+            name="code"
             className={styles.code}
             type="text"
             inputMode="numeric"

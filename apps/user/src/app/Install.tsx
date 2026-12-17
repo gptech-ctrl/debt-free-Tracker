@@ -11,7 +11,7 @@ import {
   type Platform,
 } from '../lib/install';
 import { isStandalone } from '../lib/sw';
-import { copyText } from '../lib/sample';
+import { copyOrShow } from '../lib/copy';
 import styles from './install.module.css';
 
 const STEPS: Record<Platform, Key[]> = {
@@ -84,8 +84,8 @@ export function InstallSheet({
             <Button
               style={{ marginTop: 10 }}
               onClick={() =>
-                void copyText(location.href.split('#')[0]!).then((ok) =>
-                  toast.show(t(ok ? 'copied' : 'copy_fail')),
+                void copyOrShow(location.href.split('#')[0]!).then(
+                  (ok) => ok && toast.show(t('copied')),
                 )
               }
             >

@@ -36,14 +36,18 @@ export function useInvestments() {
   const uid = useAuth().session?.user.id;
   return useQuery({
     queryKey: ['investments', uid],
-    queryFn: () => fetchInvestments(db()),
+    queryFn: () => fetchInvestments(db(), uid!),
     enabled: !!uid,
   });
 }
 
 export function useGoals() {
   const uid = useAuth().session?.user.id;
-  return useQuery({ queryKey: ['goals', uid], queryFn: () => fetchGoals(db()), enabled: !!uid });
+  return useQuery({
+    queryKey: ['goals', uid],
+    queryFn: () => fetchGoals(db(), uid!),
+    enabled: !!uid,
+  });
 }
 
 /** Mark a tracked investment due paid, with Undo (§11.6). */
@@ -108,7 +112,7 @@ export function useSavingsActions() {
       return run(
         'investments',
         async () => (id = (await insertInvestment(db(), row)).id),
-        'toast_saved',
+        'ok_inv_added',
         () => deleteInvestment(db(), id),
       );
     },
@@ -138,7 +142,7 @@ export function useSavingsActions() {
       return run(
         'goals',
         async () => (id = (await insertGoal(db(), row)).id),
-        'toast_saved',
+        'ok_goal_added',
         () => deleteGoal(db(), id),
       );
     },
@@ -170,8 +174,14 @@ export function useSavingsActions() {
 export function useSavingsSettings() {
   const uid = useAuth().session?.user.id;
   const qc = useQueryClient();
+  const { t } = useI18n();
+  const toast = useToast();
   const key = ['savings-settings', uid];
-  const q = useQuery({ queryKey: key, queryFn: () => fetchSavingsSettings(db()), enabled: !!uid });
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => fetchSavingsSettings(db(), uid!),
+    enabled: !!uid,
+  });
   const save = (patch: Partial<Omit<SavingsSettings, 'lastTab'>> & { lastTab?: string }) => {
     const prev = qc.getQueryData<SavingsSettings>(key);
     if (prev) qc.setQueryData(key, { ...prev, ...patch });
@@ -179,7 +189,11 @@ export function useSavingsSettings() {
     void saveSavingsSettings(db(), uid!, {
       ...rest,
       ...(lastTab ? { last_savings_tab: lastTab } : {}),
-    }).catch(() => undefined);
+    }).catch((e: unknown) => {
+      // Put back what is really saved, and say why the change didn't stick.
+      void qc.invalidateQueries({ queryKey: key });
+      toast.show(t(errorKey(e)));
+    });
   };
-  return { data: q.data, save };
+  return { data: q.data, save, query: q };
 }

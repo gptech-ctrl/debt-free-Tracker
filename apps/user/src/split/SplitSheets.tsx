@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useDraft } from '../lib/drafts';
 import { useNavigate } from 'react-router-dom';
 import {
   expenseShares,
@@ -12,6 +13,7 @@ import { formatMoney } from '../lib/money';
 import {
   SPLIT_CATS,
   checkGroup,
+  parseInvite,
   createGroup,
   deleteExpense,
   deleteGroup,
@@ -48,6 +50,8 @@ import { useMemberName } from './SplitPage';
 import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
 import { errorKey } from '../lib/errors';
+import { fixMessage, focusField } from '../lib/fieldErrors';
+import { FieldNote } from '../lib/FieldNote';
 
 const MODES: readonly SplitMode[] = ['equal', 'exact', 'percent', 'shares'];
 const db = () => supabase!;
@@ -134,8 +138,9 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
   const { t } = useI18n();
   const run = useRun();
   const nav = useNavigate();
-  const [name, setName] = useState(g?.name ?? '');
-  const [members, setMembers] = useState<MemberDraft[]>(() =>
+  const dk = `sheet:group:${g?.id ?? 'new'}`;
+  const [name, setName] = useDraft(`${dk}:name`, g?.name ?? '');
+  const [members, setMembers] = useDraft<MemberDraft[]>(`${dk}:members`, () =>
     g
       ? g.members
           .filter((m) => m.id !== g.me)
@@ -149,21 +154,38 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
           { name: '', invite: '' },
         ],
   );
-  const [error, setError] = useState<string | null>(null);
+  const [bad, setBad] = useState<{ field: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const setM = (i: number, patch: Partial<MemberDraft>) =>
+  const formRef = useRef<HTMLFormElement>(null);
+  const setM = (i: number, patch: Partial<MemberDraft>) => {
     setMembers((ms) => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+    setBad(null);
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const problem = checkGroup(name, members);
-    if (problem) return setError(t(problem));
+    if (problem) {
+      const badInvite = members.findIndex((m) => m.name.trim() && parseInvite(m.invite) === null);
+      const b = !name.trim()
+        ? { field: 'gname', msg: fixMessage(t, 'err_req', t('group_name')) }
+        : problem === 'err_invite' && badInvite >= 0
+          ? { field: `m${badInvite}inv`, msg: t('err_invite') }
+          : { field: 'm0name', msg: t('fx_member') };
+      setBad(b);
+      focusField(formRef.current, b.field);
+      return;
+    }
+    setBad(null);
     setBusy(true);
     let id = g?.id;
-    const ok = await run(async () => {
-      if (g) await updateGroup(db(), g, name, members);
-      else id = await createGroup(db(), name, members);
-    });
+    const ok = await run(
+      async () => {
+        if (g) await updateGroup(db(), g, name, members);
+        else id = await createGroup(db(), name, members);
+      },
+      g ? 'toast_saved' : 'ok_group_added',
+    );
     setBusy(false);
     if (ok) {
       onClose();
@@ -173,19 +195,18 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
 
   return (
     <Sheet open onClose={onClose} title={t(g ? 'edit_group' : 'new_group')} closeLabel={t('close')}>
-      {error && (
-        <p className={dstyles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
-        <Field label={`${t('group_name')} *`}>
+      <form ref={formRef} onSubmit={submit} noValidate>
+        <Field label={`${t('group_name')} *`} error={bad?.field === 'gname' ? bad.msg : undefined}>
           <input
+            name="gname"
             type="text"
             maxLength={50}
             placeholder={t('group_ph')}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setBad(null);
+            }}
           />
         </Field>
         <div className="small" style={{ fontWeight: 500, margin: '12px 0 6px' }}>
@@ -199,39 +220,50 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
             const cur = g?.members.find((x) => x.id === m.id);
             const used = !!(g && m.id && memberUsed(g, m.id));
             const joined = !!cur?.user_id;
+            const nameBad = bad?.field === `m${i}name`;
+            const invBad = bad?.field === `m${i}inv`;
             return (
-              <div key={m.id ?? `n${i}`} className={styles.mrow}>
-                <input
-                  type="text"
-                  maxLength={30}
-                  placeholder={t('member_ph')}
-                  aria-label={`${t('members')} ${i + 2}`}
-                  value={m.name}
-                  disabled={joined}
-                  onChange={(e) => setM(i, { name: e.target.value })}
-                />
-                <input
-                  type="text"
-                  maxLength={120}
-                  placeholder={t('invite_ph')}
-                  aria-label={`${t('invite_ph')} ${i + 2}`}
-                  value={m.invite}
-                  disabled={joined}
-                  inputMode="email"
-                  onChange={(e) => setM(i, { invite: e.target.value })}
-                />
-                {!used && cur?.role !== 'owner' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    aria-label={t('del')}
-                    onClick={() => setMembers((ms) => ms.filter((_, j) => j !== i))}
-                  >
-                    ×
-                  </Button>
-                ) : (
-                  <span />
-                )}
+              <div key={m.id ?? `n${i}`}>
+                <div className={styles.mrow}>
+                  <input
+                    name={`m${i}name`}
+                    type="text"
+                    maxLength={30}
+                    placeholder={t('member_ph')}
+                    aria-label={`${t('members')} ${i + 2}`}
+                    aria-invalid={nameBad || undefined}
+                    aria-describedby={nameBad ? `gm-err-${i}` : undefined}
+                    value={m.name}
+                    disabled={joined}
+                    onChange={(e) => setM(i, { name: e.target.value })}
+                  />
+                  <input
+                    name={`m${i}inv`}
+                    type="text"
+                    maxLength={120}
+                    placeholder={t('invite_ph')}
+                    aria-label={`${t('invite_ph')} ${i + 2}`}
+                    aria-invalid={invBad || undefined}
+                    aria-describedby={invBad ? `gm-err-${i}` : undefined}
+                    value={m.invite}
+                    disabled={joined}
+                    inputMode="email"
+                    onChange={(e) => setM(i, { invite: e.target.value })}
+                  />
+                  {!used && cur?.role !== 'owner' ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      aria-label={t('del')}
+                      onClick={() => setMembers((ms) => ms.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+                {(nameBad || invBad) && <FieldNote id={`gm-err-${i}`}>{bad!.msg}</FieldNote>}
               </div>
             );
           })}
@@ -285,22 +317,26 @@ function ExpenseForm({
   const run = useRun();
   const name = useMemberName();
   const ids = g.members.map((m) => m.id);
-  const [title, setTitle] = useState(e?.title ?? '');
-  const [amount, setAmount] = useState(e ? String(e.amount) : '');
-  const [paidBy, setPaidBy] = useState(e?.paid_by ?? g.me ?? ids[0]!);
-  const [date, setDate] = useState(e?.spent_on ?? toLocalISODate(startOfDay()));
-  const [cat, setCat] = useState<SplitCategory>(e?.category ?? 'food');
-  const [mode, setMode] = useState<SplitMode>(e?.mode ?? 'equal');
-  const [on, setOn] = useState<Record<string, boolean>>(() =>
+  const dk = `sheet:exp:${g.id}:${e?.id ?? 'new'}`;
+  const [title, setTitle] = useDraft(`${dk}:title`, e?.title ?? '');
+  const [amount, setAmount] = useDraft(`${dk}:amount`, e ? String(e.amount) : '');
+  const [paidBy, setPaidBy] = useDraft(`${dk}:paidBy`, e?.paid_by ?? g.me ?? ids[0]!);
+  const [date, setDate] = useDraft(`${dk}:date`, e?.spent_on ?? toLocalISODate(startOfDay()));
+  const [cat, setCat] = useDraft<SplitCategory>(`${dk}:cat`, e?.category ?? 'food');
+  const [mode, setMode] = useDraft<SplitMode>(`${dk}:mode`, e?.mode ?? 'equal');
+  const [on, setOn] = useDraft<Record<string, boolean>>(`${dk}:on`, () =>
     Object.fromEntries(ids.map((id) => [id, e ? (e.parts[id] ?? 0) > 0 : true])),
   );
-  const [vals, setVals] = useState<Record<string, string>>(() =>
+  const [vals, setVals] = useDraft<Record<string, string>>(`${dk}:vals`, () =>
     Object.fromEntries(
       ids.map((id) => [id, e && e.mode !== 'equal' ? String(e.parts[id] ?? '') : '']),
     ),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [badF, setBadF] = useState<{ field: 'title' | 'amount' | 'split'; msg: string } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const A = Number(amount) || 0;
   const parts = Object.fromEntries(
     ids.map((id) => [id, on[id] ? (mode === 'equal' ? 1 : Number(vals[id]) || 0) : 0]),
@@ -340,9 +376,18 @@ function ExpenseForm({
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
-    if (!title.trim() || !A) return setError(t('err_req'));
-    if (bad || !validateSplit({ amount: A, split: { mode, parts } }, ids).ok)
-      return setError(t('err_split'));
+    const b = !title.trim()
+      ? { field: 'title' as const, msg: fixMessage(t, 'err_req', t('exp_title')) }
+      : !(A > 0)
+        ? { field: 'amount' as const, msg: fixMessage(t, 'err_amt', '', { example: 1200 }) }
+        : bad || !validateSplit({ amount: A, split: { mode, parts } }, ids).ok
+          ? { field: 'split' as const, msg: `${t('err_split')} ${msg}`.trim() }
+          : null;
+    setBadF(b);
+    if (b) {
+      if (b.field !== 'split') focusField(formRef.current, b.field);
+      return;
+    }
     setBusy(true);
     const ok = await run(() =>
       saveExpense(
@@ -362,15 +407,15 @@ function ExpenseForm({
       <p className="muted small" style={{ margin: '-8px 0 12px' }}>
         {g.name}
       </p>
-      {error && (
-        <p className={dstyles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
-          <Field label={`${t('exp_title')} *`} className={dstyles.wide}>
+          <Field
+            label={`${t('exp_title')} *`}
+            className={dstyles.wide}
+            error={badF?.field === 'title' ? badF.msg : undefined}
+          >
             <input
+              name="title"
               type="text"
               maxLength={60}
               placeholder={t('exp_ph')}
@@ -378,8 +423,9 @@ function ExpenseForm({
               onChange={(x) => setTitle(x.target.value)}
             />
           </Field>
-          <Field label={`${t('amount')} *`}>
+          <Field label={`${t('amount')} *`} error={badF?.field === 'amount' ? badF.msg : undefined}>
             <input
+              name="amount"
               type="number"
               min={0}
               step="any"
@@ -458,6 +504,7 @@ function ExpenseForm({
         >
           {msg}
         </p>
+        {badF?.field === 'split' && <FieldNote id="exp-split-err">{badF.msg}</FieldNote>}
         <ButtonRow>
           <Button variant="primary" type="submit" disabled={busy}>
             {t('save')}
@@ -536,11 +583,16 @@ function SettleForm({
   const name = useMemberName();
   const s = id ? g.settlements.find((x) => x.id === id) : undefined;
   const other = g.members.find((m) => m.id !== g.me)?.id ?? '';
-  const [from, setFrom] = useState(s?.from_member ?? pre?.from ?? g.me ?? '');
-  const [to, setTo] = useState(s?.to_member ?? pre?.to ?? other);
-  const [amount, setAmount] = useState(s ? String(s.amount) : pre ? String(pre.amount) : '');
-  const [date, setDate] = useState(s?.paid_on ?? toLocalISODate(startOfDay()));
-  const [error, setError] = useState<string | null>(null);
+  const dk = `sheet:settle:${g.id}:${id ?? 'new'}`;
+  const [from, setFrom] = useDraft(`${dk}:from`, s?.from_member ?? pre?.from ?? g.me ?? '');
+  const [to, setTo] = useDraft(`${dk}:to`, s?.to_member ?? pre?.to ?? other);
+  const [amount, setAmount] = useDraft(
+    `${dk}:amount`,
+    s ? String(s.amount) : pre ? String(pre.amount) : '',
+  );
+  const [date, setDate] = useDraft(`${dk}:date`, s?.paid_on ?? toLocalISODate(startOfDay()));
+  const [bad, setBad] = useState<{ field: 'amount' | 'to'; msg: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const opts = g.members.map((m) => (
     <option key={m.id} value={m.id}>
       {name(g, m.id)}
@@ -549,30 +601,33 @@ function SettleForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const a = Number(amount) || 0;
-    if (!a || from === to) return setError(t('err_settle'));
+    const b =
+      from === to
+        ? { field: 'to' as const, msg: t('fx_settle_to') }
+        : !(a > 0)
+          ? { field: 'amount' as const, msg: fixMessage(t, 'err_amt', '', { example: 500 }) }
+          : null;
+    setBad(b);
+    if (b) return focusField(formRef.current, b.field);
     if (await run(() => saveSettlement(db(), g.id, { from, to, amount: a, date }, id))) onClose();
   }
   return (
     <Sheet open onClose={onClose} title={t('settle_up')} closeLabel={t('close')}>
-      {error && (
-        <p className={dstyles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
           <Field label={t('who_paid')}>
             <select value={from} onChange={(e) => setFrom(e.target.value)}>
               {opts}
             </select>
           </Field>
-          <Field label={t('to_whom')}>
-            <select value={to} onChange={(e) => setTo(e.target.value)}>
+          <Field label={t('to_whom')} error={bad?.field === 'to' ? bad.msg : undefined}>
+            <select name="to" value={to} onChange={(e) => setTo(e.target.value)}>
               {opts}
             </select>
           </Field>
-          <Field label={`${t('amount')} *`}>
+          <Field label={`${t('amount')} *`} error={bad?.field === 'amount' ? bad.msg : undefined}>
             <input
+              name="amount"
               type="number"
               min={0}
               step="any"

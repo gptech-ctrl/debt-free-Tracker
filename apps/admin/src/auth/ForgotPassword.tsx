@@ -55,7 +55,7 @@ export function ForgotPassword() {
   async function findAccount(e: FormEvent) {
     e.preventDefault();
     if (!supabase || busy) return;
-    if (!identifier.trim()) return err.set(t('err_req'));
+    if (!identifier.trim()) return err.set(t('fx_id'), 'id');
     if (captchaRequired() && !token) return err.set(t('err_captcha'));
     setBusy(true);
     const r = await resolveIdentifier(supabase, identifier);
@@ -94,9 +94,9 @@ export function ForgotPassword() {
   async function reset(e: FormEvent) {
     e.preventDefault();
     if (!supabase || busy) return;
-    if (!/^\d{6}$/.test(code.trim())) return err.set(t('fp_bad_code'));
+    if (!/^\d{6}$/.test(code.trim())) return err.set(t('fx_code'), 'code');
     const bad = checkNewPassword(pw, pw2);
-    if (bad) return err.set(t(bad));
+    if (bad) return err.key(bad);
     err.clear();
     setBusy(true);
     // Verifying the code briefly signs the user in; keep this screen until we sign out again.
@@ -115,8 +115,9 @@ export function ForgotPassword() {
         <p className={styles.lead}>{t('fp_p')}</p>
         <FormError>{err.error}</FormError>
         <form className={styles.form} onSubmit={findAccount} noValidate>
-          <Field label={t('au_id')}>
+          <Field label={t('au_id')} error={err.at('id')}>
             <input
+              name="id"
               type="text"
               autoComplete="username"
               value={identifier}
@@ -138,8 +139,9 @@ export function ForgotPassword() {
       <p className={styles.lead}>{t('fp_sent_to', { email: maskEmail(email) })}</p>
       <FormError>{err.error}</FormError>
       <form className={styles.form} onSubmit={reset} noValidate>
-        <Field label={t('fp_code')}>
+        <Field label={t('fp_code')} error={err.at('code')}>
           <input
+            name="code"
             className={styles.code}
             type="text"
             autoComplete="one-time-code"
@@ -155,12 +157,16 @@ export function ForgotPassword() {
           onChange={setPw}
           autoComplete="new-password"
           meter
+          name="pw"
+          error={err.at('pw')}
         />
         <PasswordField
           label={t('au_confirm')}
           value={pw2}
           onChange={setPw2}
           autoComplete="new-password"
+          name="pw2"
+          error={err.at('pw2')}
         />
         <Button variant="primary" type="submit" disabled={busy}>
           {t('fp_reset')}

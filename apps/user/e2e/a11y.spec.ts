@@ -48,6 +48,7 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     ['/data', 'Your data'],
     ['/reminders', 'Reminders'],
     ['/spend', 'Spending'],
+    ['/report', 'Monthly report'],
     ['/money-date', 'Money Date'],
   ] as const) {
     await page.goto(path);

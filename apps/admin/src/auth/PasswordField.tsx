@@ -15,6 +15,8 @@ export function PasswordField({
   autoComplete,
   meter,
   required,
+  name,
+  error,
 }: {
   label: string;
   value: string;
@@ -22,6 +24,10 @@ export function PasswordField({
   autoComplete: 'current-password' | 'new-password';
   meter?: boolean;
   required?: boolean;
+  /** Form field name, used to focus it when it's wrong. */
+  name?: string;
+  /** Message shown under the field. */
+  error?: string;
 }) {
   const { t } = useI18n();
   const [show, setShow] = useState(false);
@@ -41,7 +47,12 @@ export function PasswordField({
             autoComplete={autoComplete}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            aria-describedby={meter ? `${id}-m` : undefined}
+            name={name}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={
+              [error ? `${id}-e` : '', meter ? `${id}-m` : ''].filter(Boolean).join(' ') ||
+              undefined
+            }
           />
           <Button
             type="button"
@@ -54,6 +65,11 @@ export function PasswordField({
           </Button>
         </span>
       </div>
+      {error && (
+        <small id={`${id}-e`} role="alert" className={styles.fieldErr}>
+          {error}
+        </small>
+      )}
       {meter && (
         <div className={styles.pwm} id={`${id}-m`}>
           <div className={styles.pwbar}>

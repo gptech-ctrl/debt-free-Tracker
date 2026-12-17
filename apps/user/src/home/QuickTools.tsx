@@ -11,6 +11,7 @@ export function QuickTools() {
   type Item = { to: string; label: Key; sub: Key; on?: boolean };
   const all: Item[] = [
     { to: '/spend', label: 'sp_h', sub: 'hm_t_spend' },
+    { to: '/report', label: 'rp_h', sub: 'hm_t_report' },
     { to: '/tools/rules', label: 'tl_rules', sub: 'hm_t_rules' },
     { to: '/tools/loan', label: 'tl_loan', sub: 'hm_t_loan' },
     { to: '/tools/small', label: 'tl_small', sub: 'hm_t_small' },

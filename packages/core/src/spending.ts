@@ -31,6 +31,8 @@ export interface Spend {
   category: string;
   note?: string | null;
   spentOn: ISODate;
+  /** The credit card it was paid with; null or missing = savings / bank. */
+  paidWith?: string | null;
 }
 
 /** A small monthly fund inside a jar, e.g. Petrol ₹500. */

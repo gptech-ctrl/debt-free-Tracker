@@ -11,17 +11,9 @@ import {
   type Strategy,
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
-import {
-  ChartLegend,
-  Columns,
-  DataTable,
-  OptionCard,
-  OptionGrid,
-  PayoffChart,
-  Tag,
-  Skeleton,
-} from '@dft/ui';
+import { ChartLegend, Columns, DataTable, OptionCard, OptionGrid, PayoffChart, Tag } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts, usePlanSettings } from './data';
 import { DebtsSubnav } from './DebtsPage';
 import { DebtsEmpty } from './MyDebts';
@@ -30,7 +22,8 @@ import styles from './debts.module.css';
 /** Payoff plan: strategy, extra amount, debt-free date, comparison and order (§7.2, §11.1). */
 export function PlanView() {
   const { t, lang, locale } = useI18n();
-  const { data: debts = [], isLoading } = useDebts();
+  const listQ = useDebts();
+  const debts = listQ.data ?? [];
   const { settings, save } = usePlanSettings();
   const [extra, setExtra] = useState(settings.extra);
   useEffect(() => setExtra(settings.extra), [settings.extra]);
@@ -52,7 +45,7 @@ export function PlanView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debts, extra, settings.strategy]);
 
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   if (!owed.length) return <DebtsEmpty />;
 
   const { plan, base, av, sn } = r;

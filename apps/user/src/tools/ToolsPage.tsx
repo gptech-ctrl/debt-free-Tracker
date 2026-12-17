@@ -87,14 +87,52 @@ export function ToolsPage() {
   const { t, lang, setLang } = useI18n();
   const { status, features } = useAuth();
   const signedIn = status === 'signedIn';
+  // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
+  const body = (
+    <div className={`${styles.wrap} ui-enter`}>
+      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('tl_title')}</h1>
+      <p className="muted" style={{ margin: '6px 0 0' }}>
+        {t('tl_lead')}
+      </p>
+      <nav className={styles.tabs} aria-label={t('tl_title')}>
+        {TOOLS.map((x) => (
+          <NavLink key={x.path} to={`/tools/${x.path}`}>
+            {t(x.label)}
+          </NavLink>
+        ))}
+        <NavLink to="/learn">{t('lr_h')}</NavLink>
+      </nav>
+      <Routes>
+        <Route index element={<Navigate to="rules" replace />} />
+        <Route path="rules" element={<RulesTool />} />
+        <Route path="loan" element={<LoanTool />} />
+        <Route path="small" element={<SmallTool />} />
+        <Route path="hike" element={<HikeTool />} />
+        <Route path="*" element={<Navigate to="/tools/rules" replace />} />
+      </Routes>
+      {!signedIn && features.registration && (
+        <Panel className={styles.cta}>
+          <h2>{t('tl_cta_h')}</h2>
+          <p className="muted" style={{ margin: '0 0 12px' }}>
+            {t('tl_cta_p')}
+          </p>
+          <Link className={authStyles.link} to="/signup">
+            {t('au_create')}
+          </Link>
+        </Panel>
+      )}
+      <Disclaimer>{t('b_disc')}</Disclaimer>
+    </div>
+  );
+  if (signedIn) return body;
   return (
     <>
       <AppHeader
         appName={t('app')}
         right={
           <span className={styles.head}>
-            <Link className={styles.headLink} to={signedIn ? '/' : '/signin'}>
-              {signedIn ? t('tl_back') : t('au_signin')}
+            <Link className={styles.headLink} to="/signin">
+              {t('au_signin')}
             </Link>
             <button
               type="button"
@@ -107,42 +145,7 @@ export function ToolsPage() {
           </span>
         }
       />
-      <AppMain>
-        <div className={`${styles.wrap} ui-enter`}>
-          <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('tl_title')}</h1>
-          <p className="muted" style={{ margin: '6px 0 0' }}>
-            {t('tl_lead')}
-          </p>
-          <nav className={styles.tabs} aria-label={t('tl_title')}>
-            {TOOLS.map((x) => (
-              <NavLink key={x.path} to={`/tools/${x.path}`}>
-                {t(x.label)}
-              </NavLink>
-            ))}
-            <NavLink to="/learn">{t('lr_h')}</NavLink>
-          </nav>
-          <Routes>
-            <Route index element={<Navigate to="rules" replace />} />
-            <Route path="rules" element={<RulesTool />} />
-            <Route path="loan" element={<LoanTool />} />
-            <Route path="small" element={<SmallTool />} />
-            <Route path="hike" element={<HikeTool />} />
-            <Route path="*" element={<Navigate to="/tools/rules" replace />} />
-          </Routes>
-          {!signedIn && features.registration && (
-            <Panel className={styles.cta}>
-              <h2>{t('tl_cta_h')}</h2>
-              <p className="muted" style={{ margin: '0 0 12px' }}>
-                {t('tl_cta_p')}
-              </p>
-              <Link className={authStyles.link} to="/signup">
-                {t('au_create')}
-              </Link>
-            </Panel>
-          )}
-          <Disclaimer>{t('b_disc')}</Disclaimer>
-        </div>
-      </AppMain>
+      <AppMain>{body}</AppMain>
     </>
   );
 }

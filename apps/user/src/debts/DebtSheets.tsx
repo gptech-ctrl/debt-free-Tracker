@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useDraft } from '../lib/drafts';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   DEBT_TYPES,
   amort,
@@ -14,6 +15,7 @@ import {
   type DebtType,
 } from '@dft/core';
 import { formatMoney } from '../lib/money';
+import { fixMessage, focusField } from '../lib/fieldErrors';
 import {
   DEBT_FIELDS,
   SUB_TYPES,
@@ -45,18 +47,46 @@ import { useSheets } from './sheets';
 import { DueText, subKey, typeKey } from './text';
 import styles from './debts.module.css';
 
+// Spending's form downloads only when "Add expense" is opened.
+const CardBillSheet = lazy(() =>
+  import('./CardBillSheet').then((m) => ({ default: m.CardBillSheet })),
+);
+const loadSpendSheet = () => import('../spend/SpendSheet');
+const SpendSheet = lazy(() => loadSpendSheet().then((m) => ({ default: m.SpendSheet })));
+
 /** Hosts every debt sheet; screens open them through useSheets(). */
 export function DebtSheets() {
+  // Logging an expense works offline, so its (small) form is fetched when the app opens, not on
+  // tap: the connection may be gone by then.
+  useEffect(() => void loadSpendSheet().catch(() => {}), []);
   const { sheet, close } = useSheets();
   const { data: debts = [] } = useDebts();
   const find = (id: string) => debts.find((d) => d.id === id);
   if (!sheet) return null;
   if (sheet.kind === 'addMenu') return <AddMenu />;
+  if (sheet.kind === 'spendAdd')
+    return (
+      <Suspense fallback={null}>
+        <SpendSheet onClose={close} />
+      </Suspense>
+    );
   if (sheet.kind === 'add')
     return <DebtFormSheet key="add" initialType={sheet.type} onClose={close} />;
-  if (sheet.kind !== 'edit' && sheet.kind !== 'pay' && sheet.kind !== 'detail') return null;
+  if (
+    sheet.kind !== 'edit' &&
+    sheet.kind !== 'pay' &&
+    sheet.kind !== 'detail' &&
+    sheet.kind !== 'cardBill'
+  )
+    return null;
   const d = find(sheet.id);
   if (!d) return null;
+  if (sheet.kind === 'cardBill')
+    return (
+      <Suspense fallback={null}>
+        <CardBillSheet card={d} onClose={close} />
+      </Suspense>
+    );
   if (sheet.kind === 'edit') return <DebtFormSheet key={d.id} debt={d} onClose={close} />;
   if (sheet.kind === 'pay') return <PaymentSheet debt={d} onClose={close} />;
   return <DetailSheet debt={d} onClose={close} />;
@@ -70,6 +100,12 @@ function AddMenu() {
   return (
     <Sheet open onClose={close} title={t('am_h')} closeLabel={t('close')}>
       <div className={styles.menu}>
+        <OptionCard
+          pressed={false}
+          title={t('am_spend')}
+          description={t('am_spend_d')}
+          onClick={() => open({ kind: 'spendAdd' })}
+        />
         <OptionCard
           pressed={false}
           title={t('am_debt')}
@@ -120,11 +156,13 @@ const LABEL: Partial<Record<DebtField, Key>> = {
   totalMonths: 'f_totalMonths',
   monthsPaid: 'f_monthsPaid',
   chittyValue: 'f_chittyValue',
+  statementDay: 'f_statementDay',
   notes: 'f_notes',
 };
 
 function fieldLabel(t: (k: Key) => string, type: DebtType, k: DebtField): string {
   if (k === 'name' && (type === 'lent' || type === 'borrowed')) return t('f_person');
+  if (k === 'lender' && type === 'card') return t('f_lender_card');
   if (k === 'balance')
     return t(
       type === 'card'
@@ -147,6 +185,7 @@ function fieldLabel(t: (k: Key) => string, type: DebtType, k: DebtField): string
 const HINT: Partial<Record<DebtField, Key>> = {
   tenure: 'f_tenure_h',
   monthlyInterest: 'f_monthlyInterest_h',
+  statementDay: 'f_statementDay_h',
 };
 const NUMERIC = new Set<DebtField>([
   'balance',
@@ -161,6 +200,7 @@ const NUMERIC = new Set<DebtField>([
   'totalMonths',
   'monthsPaid',
   'chittyValue',
+  'statementDay',
 ]);
 
 /** Add (type grid, then fields) or edit a debt (§7.2). */
@@ -175,11 +215,13 @@ function DebtFormSheet({
 }) {
   const { t } = useI18n();
   const actions = useDebtActions();
-  const [form, setForm] = useState<DebtForm | null>(
-    debt ? debtToForm(debt) : initialType ? { type: initialType } : null,
+  const [form, setForm] = useDraft<DebtForm | null>(
+    debt ? `sheet:debt:${debt.id}` : 'sheet:debt:new',
+    () => (debt ? debtToForm(debt) : initialType ? { type: initialType } : null),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [bad, setBad] = useState<{ field: DebtField; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   if (!form)
     return (
@@ -200,12 +242,21 @@ function DebtFormSheet({
       </Sheet>
     );
 
-  const set = (k: DebtField, v: string) => setForm((f) => ({ ...f!, [k]: v }));
+  const set = (k: DebtField, v: string) => {
+    setForm((f) => ({ ...f!, [k]: v }));
+    if (bad?.field === k) setBad(null);
+  };
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
     const r = debtFormToRow(form!);
-    if (!r.ok) return setError(t(r.error));
+    if (!r.ok) {
+      const label = fieldLabel(t, form!.type, r.field);
+      setBad({ field: r.field, msg: fixMessage(t, r.error, label) });
+      focusField(formRef.current, r.field);
+      return;
+    }
+    setBad(null);
     setBusy(true);
     const ok = debt ? await actions.edit(debt, r.row) : await actions.add(r.row);
     setBusy(false);
@@ -222,20 +273,20 @@ function DebtFormSheet({
       <p className={styles.typeLine}>
         <TypeIcon kind={form.type} size={28} /> {t(typeKey(form.type))}
       </p>
-      {error && (
-        <p className={styles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
           {DEBT_FIELDS[form.type].map(([k, req]) => {
+            const error = bad?.field === k ? bad.msg : undefined;
             const label = `${fieldLabel(t, form.type, k)}${req ? ' *' : ''}`;
             const hint = HINT[k] ? t(HINT[k]!) : undefined;
             if (k === 'sub')
               return (
-                <Field key={k} label={label}>
-                  <select value={form.sub ?? ''} onChange={(e) => set('sub', e.target.value)}>
+                <Field key={k} label={label} error={error}>
+                  <select
+                    name={k}
+                    value={form.sub ?? ''}
+                    onChange={(e) => set('sub', e.target.value)}
+                  >
                     <option value="">—</option>
                     {SUB_TYPES[form.type]!.map((s) => (
                       <option key={s} value={s}>
@@ -247,8 +298,14 @@ function DebtFormSheet({
               );
             if (k === 'notes')
               return (
-                <Field key={k} label={`${label} (${t('optional')})`} className={styles.wide}>
+                <Field
+                  key={k}
+                  label={`${label} (${t('optional')})`}
+                  className={styles.wide}
+                  error={error}
+                >
                   <textarea
+                    name={k}
                     rows={2}
                     maxLength={1000}
                     value={form.notes ?? ''}
@@ -259,8 +316,9 @@ function DebtFormSheet({
             const type =
               k === 'renewalDate' || k === 'dueDate' ? 'date' : NUMERIC.has(k) ? 'number' : 'text';
             return (
-              <Field key={k} label={label} hint={hint}>
+              <Field key={k} label={label} hint={hint} error={error}>
                 <input
+                  name={k}
                   type={type}
                   inputMode={type === 'number' ? (k === 'rate' ? 'decimal' : 'numeric') : undefined}
                   min={type === 'number' ? 0 : undefined}
@@ -395,17 +453,24 @@ function DetailSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => vo
 function PaymentSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => void }) {
   const { t } = useI18n();
   const actions = useDebtActions();
-  const [amount, setAmount] = useState(() => String(Math.round(amountDue(d)) || ''));
-  const [date, setDate] = useState(() => toLocalISODate(startOfDay()));
+  const [amount, setAmount] = useDraft(`sheet:pay:${d.id}:amount`, () =>
+    String(Math.round(amountDue(d)) || ''),
+  );
+  const [date, setDate] = useDraft(`sheet:pay:${d.id}:date`, () => toLocalISODate(startOfDay()));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => setError(null), [amount]);
   const min = d.type === 'card' ? Math.round(cardMinimum(d.balance, d.minDue)) : 0;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const n = Number(amount);
-    if (!(n > 0)) return setError(t('err_amt'));
+    if (!(n > 0)) {
+      setError(fixMessage(t, 'err_amt', '', { example: Math.round(amountDue(d)) || 500 }));
+      focusField(formRef.current, 'amount');
+      return;
+    }
     setBusy(true);
     const ok = await actions.pay(d, n, date);
     setBusy(false);
@@ -419,12 +484,7 @@ function PaymentSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => v
       title={`${t(d.type === 'lent' ? 'received' : 'record')} · ${d.name}`}
       closeLabel={t('close')}
     >
-      {error && (
-        <p className={styles.err} role="alert">
-          {error}
-        </p>
-      )}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         {d.type === 'card' && (
           <div className={styles.chips}>
             <Chip
@@ -439,8 +499,9 @@ function PaymentSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => v
           </div>
         )}
         <FieldGrid>
-          <Field label={t('amount')}>
+          <Field label={t('amount')} error={error ?? undefined}>
             <input
+              name="amount"
               type="number"
               inputMode="decimal"
               min={0}

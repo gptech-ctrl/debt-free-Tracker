@@ -1,24 +1,19 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useDraft } from '../lib/drafts';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   JAR_KEYS,
   MAX_FUNDS,
-  SPEND_CATEGORIES,
   breakdown,
   cycleBack,
   formatDayMonth,
-  fundCategory,
   fundUse,
   startOfDay,
-  toLocalISODate,
   type Fund,
-  type Jar,
-  type Spend,
 } from '@dft/core';
 import {
   Button,
   ButtonRow,
-  Chip,
   ChipGroup,
   Disclaimer,
   EmptyState,
@@ -28,13 +23,27 @@ import {
   PageTitle,
   Panel,
   Section,
+  Tag,
   useToast,
-  Skeleton,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
-import { HISTORY_CYCLES, useSafeToSpend, useSpendActions, useSpendBudget } from './data';
+import { useSavingsSettings } from '../savings/data';
+import {
+  HISTORY_CYCLES,
+  useSafeToSpend,
+  useSpendActions,
+  useSpendBudget,
+  useSpends,
+  type ShownSpend,
+} from './data';
+import { useAuth } from '../auth/AuthProvider';
+import { outbox } from '../lib/outbox';
 import { JAR_COLORS, useCategoryName } from './categories';
+import { SpendForm } from './SpendForm';
+import { fixMessage, focusField } from '../lib/fieldErrors';
+import { cardLabel, useOpenCards } from './paidFrom';
 import styles from './spend.module.css';
 
 /** "₹420 safe to spend today" with what's left until salary. Home shows it too. */
@@ -71,20 +80,23 @@ const newId = () =>
 export function SpendPage() {
   const { t, lang } = useI18n();
   const b = useSpendBudget();
+  const settingsQ = useSavingsSettings().query;
+  const spendsQ = useSpends(b?.salaryDay ?? null);
   const s = useSafeToSpend();
   const acts = useSpendActions();
   const toast = useToast();
   const today = startOfDay();
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [date, setDate] = useState(() => toLocalISODate(today));
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const [back, setBack] = useState(0);
   const catName = useCategoryName(b?.funds ?? []);
+  const cards = useOpenCards();
+  const cardName = (id: string) => {
+    const c = cards.find((x) => x.id === id);
+    return c ? cardLabel(c) : '';
+  };
   const nav = useNavigate();
+  const uid = useAuth().session?.user.id;
 
-  if (!b) return <Skeleton variant="form" label={t('loading')} />;
+  if (!b) return <Loader queries={[settingsQ]} variant="form" />;
   if (!(b.income > 0))
     return (
       <>
@@ -102,23 +114,13 @@ export function SpendPage() {
       </>
     );
 
-  async function log(jar: Jar, category: string) {
-    const amt = Number(amount);
-    if (!(amt > 0) || amt > 1e9) {
-      setErr(t('sp_amt_err'));
-      return;
-    }
-    if (busy) return;
-    setErr('');
-    setBusy(true);
-    const ok = await acts.add({ amount: amt, jar, category, note, spentOn: date });
-    setBusy(false);
-    if (ok) {
-      toast.show(t('sp_saved', { x: formatMoney(amt), c: catName(category) }));
-      setAmount('');
-      setNote('');
-    }
-  }
+  if (!spendsQ.data)
+    return (
+      <>
+        <PageTitle lead={t('sp_lead')}>{t('sp_h')}</PageTitle>
+        <Loader queries={[spendsQ]} variant="form" />
+      </>
+    );
 
   const spends = s?.spends ?? [];
   const cycle = cycleBack(today, b.salaryDay, back);
@@ -142,65 +144,7 @@ export function SpendPage() {
       <SafeCard />
 
       <Panel title={t('sp_add')}>
-        <form
-          onSubmit={(e: FormEvent) => {
-            e.preventDefault();
-            void log('wants', 'other');
-          }}
-        >
-          <FieldGrid>
-            <Field label={t('sp_amount')} error={err || undefined}>
-              <input
-                className={styles.amt}
-                type="number"
-                min={1}
-                step="any"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </Field>
-            <Field label={t('sp_date')}>
-              <input
-                type="date"
-                max={toLocalISODate(today)}
-                value={date}
-                onChange={(e) => setDate(e.target.value || toLocalISODate(today))}
-              />
-            </Field>
-            <Field label={t('sp_note')}>
-              <input maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
-            </Field>
-          </FieldGrid>
-        </form>
-        <p className="small muted" style={{ margin: '10px 0 4px' }}>
-          {t('sp_tap')}
-        </p>
-        {JAR_KEYS.map((jar) => (
-          <div key={jar} className={styles.chipRow}>
-            <span className={styles.jarTag} style={{ color: JAR_COLORS[jar] }}>
-              {t(`jar_${jar}`)}
-            </span>
-            <div role="group" aria-label={t(`jar_${jar}`)} className={styles.chips}>
-              {b.funds
-                .filter((f) => f.jar === jar)
-                .map((f) => (
-                  <Chip
-                    key={f.id}
-                    disabled={busy}
-                    onClick={() => void log(jar, fundCategory(f.id))}
-                  >
-                    {f.name}
-                  </Chip>
-                ))}
-              {SPEND_CATEGORIES.filter((c) => c.jar === jar).map((c) => (
-                <Chip key={c.key} disabled={busy} onClick={() => void log(jar, c.key)}>
-                  {t(`spc_${c.key}`)}
-                </Chip>
-              ))}
-            </div>
-          </div>
-        ))}
+        <SpendForm funds={b.funds} />
       </Panel>
 
       {s && (
@@ -264,7 +208,12 @@ export function SpendPage() {
           </div>
         ))}
         {b.funds.length < MAX_FUNDS && (
-          <AddFund onAdd={(f) => b.saveBudget({ funds: [...b.funds, { ...f, id: newId() }] })} />
+          <AddFund
+            onAdd={(f) => {
+              b.saveBudget({ funds: [...b.funds, { ...f, id: newId() }] });
+              toast.show(t('ok_fund_added'));
+            }}
+          />
         )}
       </Section>
 
@@ -283,7 +232,7 @@ export function SpendPage() {
           {t('sp_total', { x: formatMoney(bd.total) })}
         </p>
         {bd.byCategory.length === 0 ? (
-          <p className="muted">{t('sp_none')}</p>
+          <p className="muted">{t(spends.length ? 'sp_none_cycle' : 'sp_none')}</p>
         ) : (
           <ul className={styles.cats}>
             {bd.byCategory.map((c) => (
@@ -305,14 +254,32 @@ export function SpendPage() {
           <details className={styles.list}>
             <summary>{t('sp_entries', { n: inCycle.length })}</summary>
             <ul>
-              {inCycle.map((x: Spend) => (
+              {inCycle.map((x: ShownSpend) => (
                 <li key={x.id}>
                   <span>
                     {catName(x.category)}
                     {x.note ? <span className="small muted"> · {x.note}</span> : null}
+                    {x.paidWith && cardName(x.paidWith) ? (
+                      <span className="small muted"> · {cardName(x.paidWith)}</span>
+                    ) : null}
                     <span className="small muted" style={{ display: 'block' }}>
                       {formatDayMonth(new Date(`${x.spentOn}T00:00:00`), lang)}
                     </span>
+                    {x.queued && !x.queued.failed && <Tag>{t('ob_tag')}</Tag>}
+                    {x.queued?.failed && (
+                      <span
+                        className="small"
+                        role="note"
+                        style={{ color: 'var(--red)', display: 'block' }}
+                      >
+                        {t('ob_failed', { r: t(x.queued.failed) })}{' '}
+                        {uid && (
+                          <Button size="sm" onClick={() => x.queued && outbox.add(uid, x.queued)}>
+                            {t('try_again')}
+                          </Button>
+                        )}
+                      </span>
+                    )}
                   </span>
                   <b className="num">{formatMoney(x.amount)}</b>
                   <button
@@ -322,7 +289,9 @@ export function SpendPage() {
                       c: catName(x.category),
                       x: formatMoney(x.amount),
                     })}
-                    onClick={() => void acts.remove(x)}
+                    onClick={() =>
+                      x.queued && uid ? outbox.remove(uid, x.id) : void acts.remove(x)
+                    }
                   >
                     ×
                   </button>
@@ -360,29 +329,49 @@ export function SpendPage() {
 
 function AddFund({ onAdd }: { onAdd: (f: Omit<Fund, 'id'>) => void }) {
   const { t } = useI18n();
-  const [name, setName] = useState('');
-  const [monthly, setMonthly] = useState('');
-  const [jar, setJar] = useState<'needs' | 'wants'>('needs');
-  const [err, setErr] = useState('');
+  const [name, setName, clearName] = useDraft('page:fund:name', '');
+  const [monthly, setMonthly, clearMonthly] = useDraft('page:fund:monthly', '');
+  const [jar, setJar] = useDraft<'needs' | 'wants'>('page:fund:jar', 'needs');
+  const [bad, setBad] = useState<{ field: 'fname' | 'fmonthly'; msg: string } | null>(null);
   return (
     <form
       className={styles.addFund}
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         const m = Number(monthly);
-        if (!name.trim() || !(m > 0)) return setErr(t('err_req'));
+        const b = !name.trim()
+          ? { field: 'fname' as const, msg: fixMessage(t, 'err_req', t('sp_fund_name')) }
+          : !(m > 0)
+            ? { field: 'fmonthly' as const, msg: fixMessage(t, 'err_amt', '', { example: 2000 }) }
+            : null;
+        setBad(b);
+        if (b) return focusField(e.currentTarget, b.field);
         onAdd({ name: name.trim().slice(0, 40), monthly: Math.min(1e9, m), jar });
         setName('');
         setMonthly('');
-        setErr('');
+        clearName();
+        clearMonthly();
       }}
     >
       <FieldGrid>
-        <Field label={`${t('sp_fund_name')} *`} error={err || undefined}>
-          <input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <Field label={`${t('sp_fund_monthly')} *`}>
+        <Field
+          label={`${t('sp_fund_name')} *`}
+          error={bad?.field === 'fname' ? bad.msg : undefined}
+        >
           <input
+            name="fname"
+            maxLength={40}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field
+          label={`${t('sp_fund_monthly')} *`}
+          error={bad?.field === 'fmonthly' ? bad.msg : undefined}
+        >
+          <input
+            name="fmonthly"
             type="number"
             min={1}
             inputMode="numeric"

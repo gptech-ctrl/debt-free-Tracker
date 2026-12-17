@@ -27,10 +27,10 @@ import {
   Section,
   SplitBar,
   levelColor,
-  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts, usePlanSettings } from '../debts/data';
 import { useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
@@ -46,13 +46,13 @@ export function BudgetView() {
   const { profile } = useAuth();
   const { data: debts = [] } = useDebts();
   const plan = usePlanSettings();
-  const { data, save } = useSavingsSettings();
+  const { data, save, query } = useSavingsSettings();
   const stored = data && {
     ...data.budget,
     income: data.budget.income || Math.round((profile?.annualIncome ?? 0) / 12),
   };
   const [b, setB] = useDraft<BudgetSettings>(stored, (v) => save({ budget: v }));
-  if (!b) return <Skeleton variant="form" label={t('loading')} />;
+  if (!b) return <Loader queries={[query]} variant="form" />;
   const set = <K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) =>
     setB((o) => ({ ...o, [k]: v }));
   const sp = presetSplit(b.preset, b.custom);

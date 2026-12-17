@@ -16,7 +16,7 @@ export function HabitBanners() {
   const { data: habits } = useHabits();
   const { data: rem } = useQuery({
     queryKey: ['reminders', uid],
-    queryFn: () => fetchReminderSettings(supabase!),
+    queryFn: () => fetchReminderSettings(supabase!, uid!),
     enabled: !!uid && !!supabase,
   });
   const today = startOfDay();

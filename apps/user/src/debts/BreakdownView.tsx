@@ -1,7 +1,8 @@
 import { DEBT_TYPES, debtRate, isActive } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { Columns, DEBT_COLORS, DataTable, HBars, Panel, PageTitle, Skeleton } from '@dft/ui';
+import { Columns, DEBT_COLORS, DataTable, HBars, Panel, PageTitle } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts } from './data';
 import { DebtsSubnav } from './DebtsPage';
 import { DebtsEmpty } from './MyDebts';
@@ -10,8 +11,9 @@ import { typeKey } from './text';
 /** Where the debt is: by type, by lender, and monthly interest (§7.2). */
 export function BreakdownView() {
   const { t } = useI18n();
-  const { data: debts = [], isLoading } = useDebts();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  const listQ = useDebts();
+  const debts = listQ.data ?? [];
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const owed = debts.filter((d) => isActive(d) && d.type !== 'lent');
   if (!owed.length) return <DebtsEmpty />;
   const total = owed.reduce((s, d) => s + d.balance, 0) || 1;

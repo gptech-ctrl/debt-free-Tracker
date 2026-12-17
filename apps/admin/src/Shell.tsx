@@ -1,8 +1,12 @@
-import { Link, NavLink, Outlet, useNavigate, type LinkProps } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
 import { AppHeader, AppMain, Button, Icon, cx, type IconName, type TabLinkProps } from '@dft/ui';
 import { useAuth } from './auth/AuthProvider';
 import { useI18n } from './lib/i18n';
 import { userAppUrl } from './lib/supabase';
+import { drafts } from './lib/drafts';
+import { devEnabled } from './dev/states';
+import { StateBanner } from './dev/StateBanner';
 import styles from './admin.module.css';
 import auth from './auth/auth.module.css';
 
@@ -15,6 +19,12 @@ export function Shell() {
   const { t, lang, setLang } = useI18n();
   const { signOut } = useAuth();
   const nav = useNavigate();
+  const loc = useLocation();
+  // Remember the page, to come back to it if the session ends; once back, forget it.
+  useEffect(() => {
+    drafts.returnTo.track(loc.pathname + loc.search);
+  }, [loc.pathname, loc.search]);
+  useEffect(() => drafts.returnTo.clear(), []);
   const out = () => void signOut().then(() => nav('/signin', { replace: true }));
   const items: [string, IconName, Parameters<typeof t>[0]][] = [
     ['/', 'admin', 'ad_dash'],
@@ -77,6 +87,7 @@ export function Shell() {
           </section>
         </div>
       </AppMain>
+      {devEnabled && <StateBanner />}
     </>
   );
 }

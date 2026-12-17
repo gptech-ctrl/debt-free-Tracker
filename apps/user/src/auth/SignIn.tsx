@@ -5,6 +5,7 @@ import { Button, Checkbox, Field } from '@dft/ui';
 import { remember, supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { pendingSignup } from '../lib/flow';
+import { drafts } from '../lib/drafts';
 import { useAuth } from './AuthProvider';
 import { AuthLayout, FormError, InfoNote } from './AuthLayout';
 import { PasswordField } from './PasswordField';
@@ -26,9 +27,16 @@ export function SignIn() {
   const [token, setToken] = useState<string | null>(null);
   const captcha = useRef<TurnstileHandle>(null);
   const err = useFormError();
+  // A session that ended is not an error the user made: say what happened, calmly.
+  const [expired, setExpired] = useState(
+    () => notice === 'se_expired' || drafts.returnTo.pending(),
+  );
 
   useEffect(() => {
-    if (notice) {
+    if (notice === 'se_expired') {
+      setExpired(true);
+      clearNotice();
+    } else if (notice) {
       err.set(t(notice));
       clearNotice();
     }
@@ -38,7 +46,8 @@ export function SignIn() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!supabase || busy) return;
-    if (!id.trim() || !pw) return err.set(t('err_req'));
+    if (!id.trim()) return err.set(t('fx_id'), 'id');
+    if (!pw) return err.set(t('fx_pw'), 'pw');
     if (captchaRequired() && !token) return err.set(t('err_captcha'));
     err.clear();
     setBusy(true);
@@ -61,11 +70,12 @@ export function SignIn() {
     <AuthLayout>
       <h1>{t('au_welcome')}</h1>
       <p className={styles.lead}>{t('au_sub')}</p>
-      <InfoNote>{info ? t(info) : null}</InfoNote>
+      <InfoNote>{info ? t(info) : expired ? t('se_expired') : null}</InfoNote>
       <FormError>{err.error}</FormError>
       <form className={styles.form} onSubmit={submit} noValidate>
-        <Field label={t('au_id')}>
+        <Field label={t('au_id')} error={err.at('id')}>
           <input
+            name="id"
             type="text"
             autoComplete="username"
             value={id}
@@ -77,6 +87,8 @@ export function SignIn() {
           value={pw}
           onChange={setPw}
           autoComplete="current-password"
+          name="pw"
+          error={err.at('pw')}
         />
         <Checkbox
           label={t('au_remember')}

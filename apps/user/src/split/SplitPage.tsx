@@ -17,11 +17,11 @@ import {
   StatTiles,
   TypeIcon,
   useToast,
-  Skeleton,
 } from '@dft/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '../lib/i18n';
-import { copyText } from '../lib/sample';
+import { Loader } from '../lib/Loader';
+import { copyOrShow } from '../lib/copy';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useSheets } from '../debts/sheets';
@@ -62,10 +62,11 @@ export function SplitPage() {
 
 function GroupsList() {
   const { t } = useI18n();
-  const { data: groups = [], isLoading } = useSplitGroups();
+  const listQ = useSplitGroups();
+  const groups = listQ.data ?? [];
   const { open } = useSheets();
   const nav = useNavigate();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const tot = groups.reduce(
     (a, g) => {
       const v = g.me ? (g.balances[g.me] ?? 0) : 0;
@@ -158,13 +159,14 @@ function GroupsList() {
 function GroupDetail() {
   const { id } = useParams();
   const { t, lang, locale } = useI18n();
-  const { data: groups = [], isLoading } = useSplitGroups();
+  const listQ = useSplitGroups();
+  const groups = listQ.data ?? [];
   const { open } = useSheets();
   const toast = useToast();
   const qc = useQueryClient();
   const uid = useAuth().session?.user.id;
   const name = useMemberName();
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const g = groups.find((x) => x.id === id);
   if (!g)
     return (
@@ -208,7 +210,7 @@ function GroupDetail() {
         ? sug.map((s) => `${name(g!, s.from)} → ${name(g!, s.to)}: ${formatMoney(s.amount)}`)
         : [t('all_settled')]),
     ].join('\n');
-    toast.show(t((await copyText(text)) ? 'copied' : 'copy_fail'));
+    if (await copyOrShow(text)) toast.show(t('copied'));
   }
   async function track(s: { from: string; to: string; amount: number }) {
     try {

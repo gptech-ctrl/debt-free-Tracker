@@ -30,6 +30,8 @@ test('no accounts yet, then members are turned away', async ({ page }) => {
   sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
   await signIn(page, 'asha@example.com');
   await expect(page.getByRole('alert')).toHaveText('This account does not have admin access.');
+  await expect(page.getByText(/Admin pages are only for the people who run the app/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open the user app/ })).toBeVisible();
 });
 
 test('dashboard, users, detail with actions and audit', async ({ page }) => {
@@ -61,6 +63,8 @@ test('dashboard, users, detail with actions and audit', async ({ page }) => {
   await page.getByRole('button', { name: 'Admins' }).click();
   await expect(page.getByText('1–1 of 1 · 2 users in all')).toBeVisible();
   await page.getByRole('button', { name: 'All' }).click();
+  await page.getByLabel('Search name, email or mobile').fill('nobody-by-this-name');
+  await expect(page.getByText('No one matches “nobody-by-this-name”.')).toBeVisible();
   await page.getByLabel('Search name, email or mobile').fill('asha');
   await expect(page.getByText('1–1 of 1 · 2 users in all')).toBeVisible();
   await page.getByRole('button', { name: /Asha Menon/ }).click();
@@ -148,4 +152,46 @@ test('users list: 20 a page, and search waits for typing to pause', async ({ pag
   // One search after the pause, not one per key (8 keys typed).
   expect(searches.filter((b) => b.includes('member')).length).toBeLessThanOrEqual(2);
   await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0);
+});
+
+test('a search that finds nobody fixes the typo and offers other searches', async ({ page }) => {
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  sb.addUser({
+    email: 'asha@gmail.com',
+    password: PW,
+    fullName: 'Asha Menon',
+    phone: '9847011111',
+  });
+  await signIn(page);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByLabel('Search name, email or mobile').fill('asha@gmial.com');
+  const none = page.getByRole('status').filter({ hasText: 'No one matches' });
+  await expect(none).toContainText('No one matches “asha@gmial.com”');
+  await expect(none).toContainText('Try their name or mobile number instead');
+  await none.getByRole('button', { name: 'Search asha@gmail.com' }).click();
+  await expect(page.getByLabel('Search name, email or mobile')).toHaveValue('asha@gmail.com');
+  await expect(page.getByRole('button', { name: /Asha Menon/ })).toBeVisible();
+
+  // A number typed with +91, spaces and dashes is found as it is.
+  await page.getByLabel('Search name, email or mobile').fill('+91 98470-11111');
+  await expect(page.getByRole('button', { name: /Asha Menon/ })).toBeVisible();
+
+  await page.getByLabel('Search name, email or mobile').fill('zzz');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page.getByLabel('Search name, email or mobile')).toHaveValue('');
+  await expect(page.getByRole('button', { name: /Anand GP/ })).toBeVisible();
+});
+
+test('CSV copy blocked by the browser: the CSV is shown to copy by hand', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')) },
+    });
+  });
+  sb.addUser({ email: 'admin@example.com', password: PW, fullName: 'Anand GP', role: 'admin' });
+  await signIn(page);
+  await page.getByRole('link', { name: 'Users' }).click();
+  await page.getByRole('button', { name: 'Copy as CSV' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Copy it yourself' });
+  await expect(sheet.getByRole('textbox')).toHaveValue(/Anand GP/);
 });

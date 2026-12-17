@@ -32,12 +32,12 @@ pnpm --filter user e2e:crawl   # clicks every link and button on every screen of
 
 Checked on a slow phone (CPU ÷4) over slow 3G with gzip, as GitHub Pages serves it:
 
-| | Before | After |
-|---|---|---|
-| Something on screen, first visit | 6.9 s (white page) | 0.5 s (loading screen in index.html) |
-| Sign-in form usable, first visit | 6.9 s | 5.5 s |
-| Sign in → Home | 3.3 s | 2.2 s |
-| Mark paid → row shows Paid | 2.8 s | 0.2 s (instant, saved in the background) |
+|                                  | Before             | After                                    |
+| -------------------------------- | ------------------ | ---------------------------------------- |
+| Something on screen, first visit | 6.9 s (white page) | 0.5 s (loading screen in index.html)     |
+| Sign-in form usable, first visit | 6.9 s              | 5.5 s                                    |
+| Sign in → Home                   | 3.3 s              | 2.2 s                                    |
+| Mark paid → row shows Paid       | 2.8 s              | 0.2 s (instant, saved in the background) |
 
 How: a loading screen inside `index.html` and placeholder skeletons; one file per area
 (`React.lazy` in `Routes.tsx`); Malayalam strings downloaded only when chosen; `modulepreload`
@@ -46,6 +46,22 @@ front; Home's data fetched alongside the profile at sign-in; a 20 s limit on eve
 (`timedFetch` in `packages/api/src/client.ts`) with a "can't reach the server" message; the
 admin users list is paged (20) and its search waits for typing to pause. Repeat visits load
 from the service worker.
+
+## QA review (Dec 2026)
+
+- **Admins saw endless loading.** The database lets admins read every member's rows (for support), so "my settings" reads returned one row per member and failed; Spending, Budget, Money Date and others spun forever, and an admin's Home could list other people's debts. Every read in `packages/api` now filters to the signed-in user's id (`e2e/admin-own-data.spec.ts`; the crawl signs in as an admin next to another member).
+- **No screen spins forever.** `lib/Loader.tsx` shows the reason and **Try again** when a load fails, says so when offline, and offers a retry after 12 seconds. A failed debts load is no longer shown as "No debts yet". A screen whose code can't download offers **Reload the app**.
+- **Navigation stays.** Signed in, the free tools, Learn, Privacy and Terms open inside the app frame, so the bottom tabs (phone), top tabs (wide screens) and the profile menu are on every screen (`e2e/nav.spec.ts`).
+- **Empty screens say what to do.** A new account sees a message and a button on every screen, never a loader (`e2e/empty.spec.ts`): Calendar ("Nothing on your calendar yet"), Prepayment ("Add a loan"), Spending ("No spending logged yet. Log an expense above…"), and the admin Users table when a search finds nobody. Savings no longer waits on settings before opening a tab.
+- Settings that fail to save now say so instead of failing silently. The offline cache version was bumped, so old cached data isn't reused.
+
+## Credit cards, Paid from and the monthly report (Dec 2026)
+
+- **Add expense from anywhere:** the + button's first option is "Expense", so a spend is two taps from any screen.
+- **Paid from:** every spend says what paid for it, "Savings / bank" or one of your open credit cards (shown as "Bank · Card"). The last choice is remembered. A card spend does not change the card's balance; the monthly bill does.
+- **Cards** ask for the issuing bank and the statement day. The day after a card's statement, Home and Debts → Cards show "Enter bill", prefilled with what the card owed plus what you logged on it since the last statement. Saving it sets the card's balance and minimum due. A reminder ("statement") is sent that day too.
+- **Monthly report** (`/report`, Home → Money tools and the profile menu): income, spent, saved, debt payments (card bills are left out: their spends are already in Spent), left over, spent by category, what paid for spends, and what is owed on debts today, for any of the last 12 months. Download as CSV or print.
+- **Deploy:** run `supabase db push` (migration `20261217000100_cards_paid_with.sql`), then `node scripts/copy-core-to-functions.mjs && supabase functions deploy send-reminders` so statement reminders go out.
 
 ## Browser demo (no backend)
 

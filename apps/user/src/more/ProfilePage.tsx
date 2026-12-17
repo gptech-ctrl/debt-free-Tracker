@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { useDraft } from '../lib/drafts';
 import {
   ageOn,
   formatDate,
@@ -7,13 +8,21 @@ import {
   normalizePhone,
   startOfDay,
 } from '@dft/core';
-import { avatarUrl, removeAvatar, updateProfile, uploadAvatar } from '@dft/api';
+import {
+  avatarUrl,
+  removeAvatar,
+  updateProfile,
+  uploadAvatar,
+  type DftClient,
+  type MyProfile,
+} from '@dft/api';
 import { Avatar, Button, ButtonRow, Field, PageTitle, Panel, PrefixInput, useToast } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { FormError } from '../auth/AuthLayout';
 import { useFormError } from '../auth/useAuthError';
 import { dataUrlToBlob, photoToDataUrl } from '../auth/photo';
 import { supabase } from '../lib/supabase';
+import { ProfileMissing } from '../lib/Loader';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import styles from './more.module.css';
@@ -23,20 +32,28 @@ const ymd = (d: Date) =>
 
 /** Drawer → Profile (§7.11 item 1). */
 export function ProfilePage() {
+  const { profile } = useAuth();
+  if (!profile || !supabase) return <ProfileMissing />;
+  // Mounted once the profile is here, so the boxes start from it (also after Try again).
+  return <ProfileForm key={profile.id} profile={profile} client={supabase} />;
+}
+
+function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClient }) {
   const { t, lang } = useI18n();
-  const { profile, refreshProfile } = useAuth();
+  const { refreshProfile } = useAuth();
   const toast = useToast();
   const err = useFormError();
   const file = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(profile?.fullName ?? '');
-  const [email, setEmail] = useState(profile?.email ?? '');
-  const [phone, setPhone] = useState(profile?.phone ?? '');
-  const [income, setIncome] = useState(profile?.annualIncome ? String(profile.annualIncome) : '');
-  const [dob, setDob] = useState(profile?.dob ?? '');
+  const [name, setName, clearName] = useDraft('page:profile:name', profile.fullName);
+  const [email, setEmail, clearEmail] = useDraft('page:profile:email', profile.email ?? '');
+  const [phone, setPhone, clearPhone] = useDraft('page:profile:phone', profile.phone ?? '');
+  const [income, setIncome, clearIncome] = useDraft(
+    'page:profile:income',
+    profile.annualIncome ? String(profile.annualIncome) : '',
+  );
+  const [dob, setDob, clearDob] = useDraft('page:profile:dob', profile.dob ?? '');
   const [busy, setBusy] = useState(false);
   const [bust, setBust] = useState('');
-  if (!profile || !supabase) return null;
-  const client = supabase;
 
   const age = ageOn(dob, startOfDay());
   const annual = Math.max(0, Number(income) || 0);
@@ -46,7 +63,7 @@ export function ProfilePage() {
     if (!f) return;
     try {
       const blob = await dataUrlToBlob(await photoToDataUrl(f));
-      const r = await uploadAvatar(client, profile!.id, blob);
+      const r = await uploadAvatar(client, profile.id, blob);
       if (!r.ok) return err.fromFailure(r);
       setBust(String(Date.now()));
       await refreshProfile();
@@ -56,7 +73,7 @@ export function ProfilePage() {
   }
 
   async function clearPhoto() {
-    const r = await removeAvatar(client, profile!.id);
+    const r = await removeAvatar(client, profile.id);
     if (!r.ok) return err.fromFailure(r);
     await refreshProfile();
   }
@@ -67,18 +84,18 @@ export function ProfilePage() {
     const em = email.trim().toLowerCase();
     const ph = normalizePhone(phone);
     const problem = !name.trim()
-      ? t('err_name')
+      ? 'err_name'
       : !isValidEmail(em)
-        ? t('err_email')
+        ? 'err_email'
         : !isValidPhone(ph)
-          ? t('err_mobile')
+          ? 'err_mobile'
           : age === null || age < 13 || age > 110
-            ? t('err_dob')
+            ? 'err_dob'
             : null;
-    if (problem) return err.set(problem);
+    if (problem) return err.key(problem);
     err.clear();
     setBusy(true);
-    const r = await updateProfile(client, profile!.id, profile!.email, {
+    const r = await updateProfile(client, profile.id, profile.email, {
       fullName: name,
       email: em,
       phone: ph,
@@ -88,7 +105,8 @@ export function ProfilePage() {
     setBusy(false);
     if (!r.ok) return err.fromFailure(r);
     await refreshProfile();
-    toast.show(t('pr_saved'));
+    for (const c of [clearName, clearEmail, clearPhone, clearIncome, clearDob]) c();
+    toast.show(t('ok_profile'));
   }
 
   return (
@@ -126,8 +144,9 @@ export function ProfilePage() {
                 />
               </div>
             </div>
-            <Field label={`${t('au_name')} *`} className={styles.w}>
+            <Field label={`${t('au_name')} *`} className={styles.w} error={err.at('name')}>
               <input
+                name="name"
                 type="text"
                 maxLength={120}
                 autoComplete="name"
@@ -135,8 +154,9 @@ export function ProfilePage() {
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field label={`${t('au_email')} *`} className={styles.w}>
+            <Field label={`${t('au_email')} *`} className={styles.w} error={err.at('email')}>
               <input
+                name="email"
                 type="email"
                 maxLength={120}
                 autoComplete="email"
@@ -144,8 +164,9 @@ export function ProfilePage() {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </Field>
-            <Field label={`${t('au_mobile')} *`}>
+            <Field label={`${t('au_mobile')} *`} error={err.at('phone')}>
               <PrefixInput
+                name="phone"
                 prefix="+91"
                 type="tel"
                 inputMode="numeric"
@@ -171,8 +192,9 @@ export function ProfilePage() {
                 onChange={(e) => setIncome(e.target.value)}
               />
             </Field>
-            <Field label={`${t('au_dob')} *`}>
+            <Field label={`${t('au_dob')} *`} error={err.at('dob')}>
               <input
+                name="dob"
                 type="date"
                 max={ymd(startOfDay())}
                 value={dob}

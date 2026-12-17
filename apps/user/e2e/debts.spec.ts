@@ -35,7 +35,7 @@ test('add a loan, record a payment, see the plan, delete', async ({ page }) => {
   await sheet.getByLabel('Months left').fill('60');
   await sheet.getByLabel('Due day of the month *').fill('5');
   await sheet.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Saved')).toBeVisible();
+  await expect(page.getByText('Debt added. It’s now in your payoff plan.')).toBeVisible();
   await expect(page.getByRole('button', { name: /Home loan/ })).toBeVisible();
   expect(sb.rows('debts')[0]).toMatchObject({
     name: 'Home loan',

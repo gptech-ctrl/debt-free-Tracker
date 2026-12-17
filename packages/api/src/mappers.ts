@@ -27,6 +27,12 @@ const month = (d: string | null): string | null => (d ? d.slice(0, 7) : null);
 const firstOfMonth = (ym: string): string => `${ym.slice(0, 7)}-01`;
 
 // ---------------------------------------------------------------- debts
+/** The India (UTC+5:30) calendar date of a timestamp; the app's days are IST days. */
+const istDate = (ts: string | null | undefined): string | undefined => {
+  const ms = ts ? Date.parse(ts) : NaN;
+  return Number.isFinite(ms) ? new Date(ms + 330 * 60_000).toISOString().slice(0, 10) : undefined;
+};
+
 export function debtFromRow(row: DebtRow, payments: readonly DebtPaymentRow[] = []): Debt {
   return {
     id: row.id,
@@ -46,6 +52,9 @@ export function debtFromRow(row: DebtRow, payments: readonly DebtPaymentRow[] = 
     totalMonths: row.total_months,
     monthsPaid: row.months_paid,
     closed: row.closed,
+    statementDay: row.statement_day,
+    lastBillOn: row.last_bill_on,
+    createdAt: istDate(row.created_at),
     payments: payments
       .filter((p) => p.debt_id === row.id)
       .map((p): DebtPayment => ({
@@ -133,6 +142,7 @@ export function spendFromRow(row: SpendRow): Spend {
     category: row.category,
     note: row.note,
     spentOn: row.spent_on,
+    paidWith: row.paid_with,
   };
 }
 

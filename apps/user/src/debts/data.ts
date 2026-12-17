@@ -1,3 +1,5 @@
+import { formatMoney } from '../lib/money';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toLocalISODate, amountDue, startOfDay } from '@dft/core';
 import {
@@ -33,7 +35,11 @@ export const debtsKey = (uid: string | undefined) => ['debts', uid] as const;
 export function useDebts() {
   const { session } = useAuth();
   const uid = session?.user.id;
-  return useQuery({ queryKey: debtsKey(uid), queryFn: () => fetchDebts(db()), enabled: !!uid });
+  return useQuery({
+    queryKey: debtsKey(uid),
+    queryFn: () => fetchDebts(db(), uid!),
+    enabled: !!uid,
+  });
 }
 
 export function usePlanSettings() {
@@ -42,7 +48,7 @@ export function usePlanSettings() {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['plan', uid],
-    queryFn: () => fetchPlanSettings(db()),
+    queryFn: () => fetchPlanSettings(db(), uid!),
     enabled: !!uid,
   });
   const save = useMutation({
@@ -59,6 +65,7 @@ export function useDebtActions() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const key = debtsKey(session?.user.id);
+  const nav = useNavigate();
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const fail = (e?: unknown) => toast.show(t(errorKey(e)));
 
@@ -67,8 +74,9 @@ export function useDebtActions() {
       try {
         const created = await insertDebt(db(), row);
         await refresh();
-        toast.show(t('toast_saved'), {
+        toast.show(t('ok_debt_added'), {
           onUndo: () => void deleteDebt(db(), created.id).then(refresh),
+          action: { label: t('ok_view_plan'), onClick: () => nav('/debts/plan') },
         });
         return true;
       } catch (e) {
@@ -81,7 +89,7 @@ export function useDebtActions() {
       try {
         await updateDebt(db(), d.id, patch);
         await refresh();
-        toast.show(t('toast_saved'), {
+        toast.show(t('ok_debt_saved'), {
           onUndo: () => {
             const { id: _id, user_id: _u, created_at: _c, updated_at: _up, ...rest } = before;
             void updateDebt(db(), d.id, rest).then(refresh);
@@ -107,7 +115,10 @@ export function useDebtActions() {
           prev.map((x) => (x.id === d.id ? next : x)),
         );
       const saving = recordPayment(db(), d, amount, date);
-      toast.show(t(next.row.closed ? 'toast_closed' : 'toast_paid'), {
+      const paidMsg = next.row.closed
+        ? t('toast_closed')
+        : t('ok_paid', { name: d.name, x: formatMoney(next.balance) });
+      toast.show(paidMsg, {
         onUndo: () =>
           void saving
             .then(({ undo }) => undoPayment(db(), undo))

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useDraft } from '../lib/drafts';
+import { searchHints } from '../lib/searchHints';
+import { copyOrShow } from '../lib/copy';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -26,15 +29,16 @@ import { relDay } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import styles from '../admin.module.css';
 import { errorKey } from '../lib/errors';
+import { Loader } from '../lib/Loader';
 
 /** Users list with search, filters and CSV copy (§8.3). */
 export function Users() {
   const { t, lang } = useI18n();
   const nav = useNavigate();
   const toast = useToast();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useDraft('page:users:q', '');
   // Search once typing pauses, not on every key.
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => q.trim());
   useEffect(() => {
     const id = setTimeout(() => setSearch(q.trim()), 300);
     return () => clearTimeout(id);
@@ -42,7 +46,7 @@ export function Users() {
   const [filter, setFilter] = useState<AdminFilter>('all');
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [search, filter]);
-  const { data: rows = [] } = useQuery({
+  const usersQ = useQuery({
     queryKey: ['admin', 'users', search, filter, page],
     queryFn: () =>
       fetchAdminUsers(supabase!, search, filter, {
@@ -51,6 +55,7 @@ export function Users() {
       }),
     placeholderData: (prev) => prev,
   });
+  const rows = usersQ.data ?? [];
   const total = rows[0] ? Number(rows[0].total_count) : 0;
   const matches = rows[0] ? Number(rows[0].match_count) : 0;
   const from = rows.length ? page * ADMIN_PAGE_SIZE + 1 : 0;
@@ -120,8 +125,7 @@ export function Users() {
     try {
       // Every user that matches, not just this page.
       const all = await fetchAdminUsers(supabase!, search, filter, { limit: 5000, offset: 0 });
-      await navigator.clipboard.writeText(usersCsv(all));
-      toast.show(t('copied'));
+      if (await copyOrShow(usersCsv(all))) toast.show(t('copied'));
     } catch (e) {
       toast.show(t(errorKey(e)));
     }
@@ -159,7 +163,27 @@ export function Users() {
         {t('ad_range', { from, to, n: matches })}
         {matches !== total && ` · ${t('ad_all_users', { n: total })}`}
       </p>
-      <DataTable columns={cols} rows={rows} rowKey={(u) => u.id} caption={t('ad_users')} />
+      {usersQ.data && rows.length === 0 && (search || filter !== 'all') ? (
+        <NoResults
+          q={search}
+          filtered={filter !== 'all'}
+          onSearch={(v) => {
+            setQ(v);
+            setSearch(v);
+          }}
+          onAll={() => setFilter('all')}
+        />
+      ) : usersQ.data ? (
+        <DataTable
+          columns={cols}
+          rows={rows}
+          rowKey={(u) => u.id}
+          caption={t('ad_users')}
+          empty={t('ad_no_match')}
+        />
+      ) : (
+        <Loader queries={[usersQ]} />
+      )}
       {matches > ADMIN_PAGE_SIZE && (
         <div className={styles.pager}>
           <Button size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
@@ -171,5 +195,57 @@ export function Users() {
         </div>
       )}
     </>
+  );
+}
+
+/** Nobody found: say so, offer a corrected search and other ways to look. Never a dead end. */
+function NoResults({
+  q,
+  filtered,
+  onSearch,
+  onAll,
+}: {
+  q: string;
+  filtered: boolean;
+  onSearch: (v: string) => void;
+  onAll: () => void;
+}) {
+  const { t } = useI18n();
+  if (!q)
+    return (
+      <div role="status" className={styles.none}>
+        <p>{t('nr_filter_none')}</p>
+        <Button size="sm" onClick={onAll}>
+          {t('nr_show_all')}
+        </Button>
+      </div>
+    );
+  const h = searchHints(q);
+  const tip = h.tips.includes('email')
+    ? h.tips.includes('mobile')
+      ? 'nr_tip_email_mobile'
+      : 'nr_tip_name_email'
+    : 'nr_tip_name_mobile';
+  return (
+    <div role="status" className={styles.none}>
+      <p>
+        <b>{t('nr_none', { q })}</b> {t(tip)}
+      </p>
+      <div className={styles.noneActions}>
+        {h.fixed && (
+          <Button size="sm" variant="primary" onClick={() => onSearch(h.fixed!)}>
+            {t('nr_fix', { q: h.fixed })}
+          </Button>
+        )}
+        {filtered && (
+          <Button size="sm" onClick={onAll}>
+            {t('nr_all')}
+          </Button>
+        )}
+        <Button size="sm" onClick={() => onSearch('')}>
+          {t('nr_clear')}
+        </Button>
+      </div>
+    </div>
   );
 }

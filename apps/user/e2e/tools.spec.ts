@@ -119,6 +119,6 @@ test('signed in: jars on the budget, new split, income from the tools', async ({
   await expect
     .poll(() => (sb.rows('user_settings')[0]?.budget as { income?: number }).income)
     .toBe(62000);
-  await page.getByRole('link', { name: 'Open my app' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
 });

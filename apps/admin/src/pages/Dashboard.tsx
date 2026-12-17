@@ -17,6 +17,7 @@ import {
   useToast,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { formatCompact } from '../lib/money';
 import { allowDemo, supabase } from '../lib/supabase';
 import { screenLabel } from '../lib/format';
@@ -30,16 +31,23 @@ export function Dashboard() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
-  const { data: d } = useQuery({
+  const dashQ = useQuery({
     queryKey: ['admin', 'dash'],
     queryFn: () => fetchAdminDashboard(db()),
   });
+  const d = dashQ.data;
   const { data: demo = [] } = useQuery({
     queryKey: ['admin', 'users', '', 'demo'],
     queryFn: () => fetchAdminUsers(db(), '', 'demo'),
     enabled: allowDemo,
   });
-  if (!d) return <PageTitle>{t('ad_dash')}</PageTitle>;
+  if (!d)
+    return (
+      <>
+        <PageTitle>{t('ad_dash')}</PageTitle>
+        <Loader queries={[dashQ]} variant="hero" />
+      </>
+    );
 
   const runDemo = async (action: 'add_demo' | 'remove_demo') => {
     const r = await adminAction(db(), action);

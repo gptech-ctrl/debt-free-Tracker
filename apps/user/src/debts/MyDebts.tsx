@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { DEBT_TYPES, dueInfo, isActive, startOfDay, type DebtType } from '@dft/core';
 import { formatMoney } from '../lib/money';
 import type { DebtRecord } from '@dft/api';
-import { Button, Chip, EmptyState, List, Meter, Row, Section, TypeIcon, Skeleton } from '@dft/ui';
+import { Button, Chip, EmptyState, List, Meter, Row, Section, TypeIcon } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useDebts } from './data';
 import { useSample } from '../lib/sample';
 import { useSheets } from './sheets';
@@ -39,7 +40,8 @@ export function DebtsEmpty() {
 /** My debts: filter by type, sort, open a debt; closed debts below (§7.2). */
 export function MyDebts() {
   const { t } = useI18n();
-  const { data: debts, isLoading } = useDebts();
+  const listQ = useDebts();
+  const debts = listQ.data;
   const { open } = useSheets();
   const meta = useDebtMeta();
   const [filter, setFilter] = useState<DebtType | 'all'>('all');
@@ -67,7 +69,7 @@ export function MyDebts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debts, filter, sort]);
 
-  if (isLoading) return <Skeleton variant="list" label={t('loading')} />;
+  if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   if (!debts?.length) return <DebtsEmpty />;
 
   return (
@@ -93,6 +95,14 @@ export function MyDebts() {
           </Chip>
         ))}
       </div>
+      {list.length === 0 && filter !== 'all' && (
+        <div role="status" className={styles.filterNone}>
+          <p>{t('nr_filter_debts')}</p>
+          <Button size="sm" onClick={() => setFilter('all')}>
+            {t('nr_show_all_debts')}
+          </Button>
+        </div>
+      )}
       <List>
         {list.map((d, i) => {
           const info = dueInfo(d, today);

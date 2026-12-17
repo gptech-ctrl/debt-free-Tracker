@@ -36,14 +36,54 @@ export function LearnPage() {
   const { t, lang, setLang } = useI18n();
   const { status } = useAuth();
   const signedIn = status === 'signedIn';
+  // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
+  const body = (
+    <div className={`${toolStyles.wrap} ui-enter`}>
+      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('lr_h')}</h1>
+      <p className="muted" style={{ margin: '6px 0 0' }}>
+        {t('lr_lead')}
+      </p>
+      <nav className={toolStyles.tabs} aria-label={t('lr_h')}>
+        <NavLink to="/learn/basics">{t('lr_m1')}</NavLink>
+        <NavLink to="/learn/safety">{t('lr_m2')}</NavLink>
+        <NavLink to="/learn/quiz">{t('qz_h')}</NavLink>
+        <NavLink to="/tools/rules">{t('tl_title')}</NavLink>
+      </nav>
+      <Routes>
+        <Route index element={<Navigate to="basics" replace />} />
+        <Route
+          path="basics"
+          element={
+            <Module
+              title={t('lr_m1')}
+              lead={t('lr_m1_p')}
+              items={BASICS}
+              signedIn={signedIn}
+              quiz
+            />
+          }
+        />
+        <Route
+          path="safety"
+          element={
+            <Module title={t('lr_m2')} lead={t('lr_m2_p')} items={SAFETY} signedIn={signedIn} />
+          }
+        />
+        <Route path="quiz" element={<Quiz />} />
+        <Route path="*" element={<Navigate to="/learn/basics" replace />} />
+      </Routes>
+      <Disclaimer>{t('b_disc')}</Disclaimer>
+    </div>
+  );
+  if (signedIn) return body;
   return (
     <>
       <AppHeader
         appName={t('app')}
         right={
           <span className={toolStyles.head}>
-            <Link className={toolStyles.headLink} to={signedIn ? '/' : '/signin'}>
-              {signedIn ? t('tl_back') : t('au_signin')}
+            <Link className={toolStyles.headLink} to="/signin">
+              {t('au_signin')}
             </Link>
             <button
               type="button"
@@ -56,44 +96,7 @@ export function LearnPage() {
           </span>
         }
       />
-      <AppMain>
-        <div className={`${toolStyles.wrap} ui-enter`}>
-          <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('lr_h')}</h1>
-          <p className="muted" style={{ margin: '6px 0 0' }}>
-            {t('lr_lead')}
-          </p>
-          <nav className={toolStyles.tabs} aria-label={t('lr_h')}>
-            <NavLink to="/learn/basics">{t('lr_m1')}</NavLink>
-            <NavLink to="/learn/safety">{t('lr_m2')}</NavLink>
-            <NavLink to="/learn/quiz">{t('qz_h')}</NavLink>
-            <NavLink to="/tools/rules">{t('tl_title')}</NavLink>
-          </nav>
-          <Routes>
-            <Route index element={<Navigate to="basics" replace />} />
-            <Route
-              path="basics"
-              element={
-                <Module
-                  title={t('lr_m1')}
-                  lead={t('lr_m1_p')}
-                  items={BASICS}
-                  signedIn={signedIn}
-                  quiz
-                />
-              }
-            />
-            <Route
-              path="safety"
-              element={
-                <Module title={t('lr_m2')} lead={t('lr_m2_p')} items={SAFETY} signedIn={signedIn} />
-              }
-            />
-            <Route path="quiz" element={<Quiz />} />
-            <Route path="*" element={<Navigate to="/learn/basics" replace />} />
-          </Routes>
-          <Disclaimer>{t('b_disc')}</Disclaimer>
-        </div>
-      </AppMain>
+      <AppMain>{body}</AppMain>
     </>
   );
 }
@@ -208,7 +211,7 @@ function Quiz() {
       ? await shareImage(blob, 'money-quiz.png', t('qz_share_title', { n: score }))
       : 'failed';
     if (r === 'saved') toast.show(t('pg_saved'));
-    if (r === 'failed') toast.show(t('err_generic'));
+    if (r === 'failed') toast.show(t('pg_share_failed'));
   }
 
   if (phase === 'ready')

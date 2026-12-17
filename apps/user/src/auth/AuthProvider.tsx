@@ -17,8 +17,10 @@ import {
   type Features,
   type MyProfile,
   type Session,
+  refreshEnded,
 } from '@dft/api';
-import { supabase } from '../lib/supabase';
+import { supabase, watchSession } from '../lib/supabase';
+import { drafts } from '../lib/drafts';
 import { persister, queryClient } from '../lib/query';
 import { useI18n } from '../lib/i18n';
 import { isCurrency } from '../lib/money';
@@ -33,8 +35,13 @@ interface AuthState {
   announcement: string;
   refreshProfile: () => Promise<MyProfile | null>;
   signOut: () => Promise<void>;
-  /** Set when a disabled account was signed out; the sign-in screen shows it. */
-  notice: 'err_disabled' | null;
+  /**
+   * The session can't be used any more: sign out but keep what was typed and where the user was,
+   * to bring them back after signing in again.
+   */
+  expire: () => Promise<void>;
+  /** Why the user is on the sign-in screen: a disabled account, or a session that ended. */
+  notice: 'err_disabled' | 'se_expired' | null;
   clearNotice: () => void;
 }
 
@@ -47,16 +54,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [features, setFeatures] = useState<Features>(() => featuresFromConfig(null));
   const [announcement, setAnnouncement] = useState('');
-  const [notice, setNotice] = useState<'err_disabled' | null>(null);
+  const [notice, setNotice] = useState<'err_disabled' | 'se_expired' | null>(null);
   const userId = useRef<string | null>(null);
+  // Set while signing out on purpose, so that isn't mistaken for a session that ended.
+  const leaving = useRef(false);
 
   const loadProfile = useCallback(
     async (uid: string) => {
       if (!supabase) return null;
-      const p = await fetchMyProfile(supabase, uid);
+      // Opened with no connection: carry on with the last profile seen on this device, so the
+      // saved data can be read offline at once (not after the request's retries give up).
+      const saved = () => queryClient.getQueryData<MyProfile | null>(['me', uid]) ?? null;
+      let p: MyProfile | null;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) p = saved();
+      else
+        try {
+          p = await fetchMyProfile(supabase, uid);
+          queryClient.setQueryData(['me', uid], p);
+        } catch {
+          // No connection or a server problem: the last profile seen here, until it can load.
+          p = saved();
+        }
       if (userId.current !== uid) return null;
       if (p?.disabled) {
         setNotice('err_disabled');
+        leaving.current = true;
+        drafts.clearAll();
         await supabase.auth.signOut();
         return null;
       }
@@ -99,8 +122,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       const uid = s?.user.id ?? null;
       if (uid === userId.current && uid) return;
+      const was = userId.current;
       userId.current = uid;
+      drafts.setOwner(uid);
       if (!uid) {
+        // Signed out without asking (token expired and couldn't be renewed, or ended elsewhere):
+        // remember where they were; drafts stay, tagged with who typed them.
+        if (was && !leaving.current) {
+          drafts.returnTo.save(was);
+          setNotice((n) => n ?? 'se_expired');
+          queryClient.clear();
+          void persister.removeClient();
+        }
+        leaving.current = false;
         setProfile(null);
         setStatus('signedOut');
         return;
@@ -109,23 +143,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // (one round trip fewer between "Sign in" and Home on a slow connection).
       void queryClient.prefetchQuery({
         queryKey: ['debts', uid],
-        queryFn: () => fetchDebts(client),
+        queryFn: () => fetchDebts(client, uid),
       });
       void queryClient.prefetchQuery({
         queryKey: ['plan', uid],
-        queryFn: () => fetchPlanSettings(client),
+        queryFn: () => fetchPlanSettings(client, uid),
       });
       // Load the profile before reporting signed-in, so guards see must-change and disabled.
-      void loadProfile(uid).then(() => {
-        if (userId.current === uid) setStatus('signedIn');
-      });
+      void loadProfile(uid)
+        .catch(() => null)
+        .then(() => {
+          if (userId.current === uid) setStatus('signedIn');
+        });
     };
     void client.auth.getSession().then(({ data }) => apply(data.session));
+    // Data refused for the session: try renewing it once; if that fails too, it has ended.
+    let checking = false;
+    watchSession(() => {
+      if (checking || !userId.current) return;
+      checking = true;
+      void client.auth
+        .refreshSession()
+        .then(async ({ error }) => {
+          // A dropped connection isn't an ended session: keep it, the next request tries again.
+          if (refreshEnded(error) && userId.current) await client.auth.signOut({ scope: 'local' });
+        })
+        .finally(() => {
+          checking = false;
+        });
+    });
     const { data: sub } = client.auth.onAuthStateChange((_event, s) => {
       // Defer: Supabase forbids awaiting other auth calls inside this callback.
       setTimeout(() => apply(s), 0);
     });
     return () => {
+      watchSession(null);
       sub.subscription.unsubscribe();
       void client.removeChannel(live);
     };
@@ -135,11 +187,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async () => (userId.current ? loadProfile(userId.current) : null),
     [loadProfile],
   );
+  // Back online after opening offline: fetch the up-to-date profile.
+  useEffect(() => {
+    const on = () => void refreshProfile().catch(() => null);
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+  }, [refreshProfile]);
   const signOut = useCallback(async () => {
+    leaving.current = true;
+    drafts.clearAll();
     await supabase?.auth.signOut();
     // Never show one user's cached data to the next (§12), in memory or offline storage.
     queryClient.clear();
     await persister.removeClient();
+  }, []);
+  const expire = useCallback(async () => {
+    await supabase?.auth.signOut({ scope: 'local' });
   }, []);
   const clearNotice = useCallback(() => setNotice(null), []);
 
@@ -152,10 +215,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       announcement,
       refreshProfile,
       signOut,
+      expire,
       notice,
       clearNotice,
     }),
     [
+      expire,
       status,
       session,
       profile,

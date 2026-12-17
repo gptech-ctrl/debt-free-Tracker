@@ -10,10 +10,10 @@ import {
   PayoffChart,
   StatTile,
   StatTiles,
-  Skeleton,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
 import { useInvestments, useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import { useDraft } from './useDraft';
@@ -41,7 +41,7 @@ export function RetirementView() {
   const { t, locale } = useI18n();
   const { profile } = useAuth();
   const { data: invs = [] } = useInvestments();
-  const { data, save } = useSavingsSettings();
+  const { data, save, query } = useSavingsSettings();
   const today = startOfDay();
   // Age defaults to the date of birth until the user changes it.
   const stored = data && {
@@ -51,7 +51,7 @@ export function RetirementView() {
       : (ageOn(profile?.dob, today) ?? data.retirement.age),
   };
   const [R, setR] = useDraft<RetirementSettings>(stored, (v) => save({ retirement: v }));
-  if (!R) return <Skeleton variant="form" label={t('loading')} />;
+  if (!R) return <Loader queries={[query]} variant="form" />;
   const c = retirementPlan(
     {
       age: R.age,

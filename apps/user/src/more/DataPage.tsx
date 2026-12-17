@@ -7,7 +7,8 @@ import { Button, ButtonRow, ConfirmButton, Disclaimer, PageTitle, Panel, useToas
 import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
-import { copyText, useSample } from '../lib/sample';
+import { useSample } from '../lib/sample';
+import { copyOrShow } from '../lib/copy';
 import { errorKey } from '../lib/errors';
 
 const ymd = (d: Date) =>
@@ -44,7 +45,7 @@ export function DataPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   const copy = guard(async () => {
-    toast.show(t((await copyText(await backup())) ? 'copied' : 'copy_fail'));
+    if (await copyOrShow(await backup())) toast.show(t('copied'));
   });
   const restore = async (f: File | undefined) => {
     if (!f) return;
@@ -54,7 +55,7 @@ export function DataPage() {
     await guard(async () => {
       await importData(client, uid, b);
       await qc.invalidateQueries();
-      toast.show(t('restored'));
+      toast.show(t('ok_restored'));
     })();
   };
   const erase = guard(async () => {
@@ -66,7 +67,9 @@ export function DataPage() {
 
   return (
     <>
-      <PageTitle lead={t('privacy')}>{t('data')}</PageTitle>
+      <PageTitle lead={t(import.meta.env.MODE === 'demo' ? 'privacy' : 'data_lead')}>
+        {t('data')}
+      </PageTitle>
       <Panel>
         <ButtonRow>
           <Button onClick={() => void download()}>{t('dl_backup')}</Button>

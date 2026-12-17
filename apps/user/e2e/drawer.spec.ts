@@ -70,14 +70,14 @@ test('language, currency and calculators', async ({ page }) => {
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await drawer(page).getByRole('button', { name: 'മലയാളം' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ml');
-  expect(me.lang).toBe('ml');
+  await expect.poll(() => me.lang).toBe('ml');
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await drawer(page)
     .getByRole('button', { name: /Currency/ })
     .click();
   await page.getByRole('dialog', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click();
-  expect(me.currency).toBe('USD');
+  await expect.poll(() => me.currency).toBe('USD');
 
   await openItem(page, 'EMI calculator');
   await expect(page.getByText('$10,747')).toBeVisible();
@@ -148,7 +148,7 @@ test('Home shows the money tools one tap away', async ({ page }) => {
   await tools.getByRole('link', { name: /Loan payoff/ }).click();
   await expect(page).toHaveURL(/\/tools\/loan$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Free money tools' })).toBeVisible();
-  await page.getByRole('link', { name: 'Open my app' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await page
     .getByTestId('home-tools')
     .getByRole('link', { name: /Spending/ })

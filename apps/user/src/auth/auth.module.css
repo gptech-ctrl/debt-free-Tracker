@@ -195,3 +195,9 @@
   margin: 0 auto;
   padding: 88px 20px 24px;
 }
+.fieldErr {
+  display: block;
+  color: var(--red);
+  font-size: 13px;
+  margin-top: 4px;
+}

@@ -18,6 +18,7 @@ import { pendingSignup } from '../lib/flow';
 import { useAuth } from './AuthProvider';
 import { AuthLayout, FormError } from './AuthLayout';
 import { PasswordField } from './PasswordField';
+import { FieldNote } from '../lib/FieldNote';
 import { Turnstile, captchaRequired, type TurnstileHandle } from './Turnstile';
 import { photoToDataUrl } from './photo';
 import { useFormError } from './useAuthError';
@@ -70,21 +71,21 @@ export function SignUp() {
     const ph = normalizePhone(phone);
     const em = email.trim().toLowerCase();
     const problem = !name.trim()
-      ? t('err_name')
+      ? 'err_name'
       : !isValidEmail(em)
-        ? t('err_email')
+        ? 'err_email'
         : !isValidPhone(ph)
-          ? t('err_mobile')
+          ? 'err_mobile'
           : age === null || age < 13 || age > 110
-            ? t('err_dob')
+            ? 'err_dob'
             : checkNewPassword(pw, pw2)
-              ? t(checkNewPassword(pw, pw2)!)
+              ? checkNewPassword(pw, pw2)!
               : !consent
-                ? t('err_consent')
+                ? 'err_consent'
                 : captchaRequired() && !token
-                  ? t('err_captcha')
+                  ? 'err_captcha'
                   : null;
-    if (problem) return err.set(problem);
+    if (problem) return err.key(problem);
     err.clear();
     setBusy(true);
     const r = await signUp(supabase, {
@@ -142,8 +143,9 @@ export function SignUp() {
             />
           </div>
         </div>
-        <Field label={`${t('au_name')} *`} className={styles.w}>
+        <Field label={`${t('au_name')} *`} className={styles.w} error={err.at('name')}>
           <input
+            name="name"
             type="text"
             autoComplete="name"
             maxLength={120}
@@ -151,8 +153,9 @@ export function SignUp() {
             onChange={(e) => setName(e.target.value)}
           />
         </Field>
-        <Field label={`${t('au_email')} *`} className={styles.w}>
+        <Field label={`${t('au_email')} *`} className={styles.w} error={err.at('email')}>
           <input
+            name="email"
             type="email"
             autoComplete="email"
             inputMode="email"
@@ -161,8 +164,9 @@ export function SignUp() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </Field>
-        <Field label={`${t('au_mobile')} *`}>
+        <Field label={`${t('au_mobile')} *`} error={err.at('phone')}>
           <PrefixInput
+            name="phone"
             prefix="+91"
             type="tel"
             autoComplete="tel-national"
@@ -188,8 +192,9 @@ export function SignUp() {
             onChange={(e) => setIncome(e.target.value)}
           />
         </Field>
-        <Field label={`${t('au_dob')} *`}>
+        <Field label={`${t('au_dob')} *`} error={err.at('dob')}>
           <input
+            name="dob"
             type="date"
             max={todayISO()}
             value={dob}
@@ -210,6 +215,8 @@ export function SignUp() {
             onChange={setPw}
             autoComplete="new-password"
             meter
+            name="pw"
+            error={err.at('pw')}
           />
         </div>
         <div className={styles.w}>
@@ -219,10 +226,15 @@ export function SignUp() {
             value={pw2}
             onChange={setPw2}
             autoComplete="new-password"
+            name="pw2"
+            error={err.at('pw2')}
           />
         </div>
         <div className={styles.w}>
           <Checkbox
+            name="consent"
+            aria-invalid={err.at('consent') ? true : undefined}
+            aria-describedby={err.at('consent') ? 'consent-err' : undefined}
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
             label={consentText.map((part, i) =>
@@ -239,6 +251,7 @@ export function SignUp() {
               ),
             )}
           />
+          {err.at('consent') && <FieldNote id="consent-err">{err.at('consent')}</FieldNote>}
         </div>
         <div className={styles.w}>
           <Turnstile ref={captcha} onToken={setToken} />

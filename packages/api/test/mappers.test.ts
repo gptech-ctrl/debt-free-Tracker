@@ -16,6 +16,7 @@ import {
   investmentFromRow,
   paymentWrites,
   shareRows,
+  spendFromRow,
   splitGroupFromRows,
   type Tables,
 } from '../src';
@@ -49,6 +50,8 @@ const debtRow: Tables<'debts'> = {
   closed_at: null,
   is_sample: false,
   split_group_id: null,
+  statement_day: null,
+  last_bill_on: null,
   ...stamp,
 };
 
@@ -236,5 +239,46 @@ describe('paidPreview (instant Mark paid)', () => {
     const p = paidPreview(debtRecord(debtRow, []), 101000, '2026-12-05');
     expect(p.row.closed).toBe(true);
     expect(p.row.closed_at).not.toBeNull();
+  });
+});
+
+describe('cards and paid-from', () => {
+  it('maps the statement day, last bill and the date the card was added', () => {
+    const d = debtFromRow({
+      ...debtRow,
+      type: 'card',
+      statement_day: 20,
+      last_bill_on: '2026-11-20',
+    });
+    expect(d).toMatchObject({
+      statementDay: 20,
+      lastBillOn: '2026-11-20',
+      createdAt: '2026-12-01',
+    });
+  });
+  it('dates a card by the day it was added in India, not in UTC', () => {
+    // 02:00 IST on the 17th is 20:30 UTC on the 16th.
+    const d = debtFromRow({ ...debtRow, created_at: '2026-12-16T20:30:00+00:00' });
+    expect(d.createdAt).toBe('2026-12-17');
+  });
+  it('does not throw on a row without created_at (old backups, partial selects)', () => {
+    const row = { ...debtRow } as Partial<typeof debtRow>;
+    delete row.created_at;
+    expect(debtFromRow(row as typeof debtRow).createdAt).toBeUndefined();
+  });
+  it('maps what paid for a spend', () => {
+    const row = {
+      id: 'e1',
+      user_id: 'u1',
+      amount: 500,
+      jar: 'wants',
+      category: 'tea',
+      note: null,
+      spent_on: '2026-12-10',
+      paid_with: 'c1',
+      ...stamp,
+    };
+    expect(spendFromRow(row).paidWith).toBe('c1');
+    expect(spendFromRow({ ...row, paid_with: null }).paidWith).toBeNull();
   });
 });
