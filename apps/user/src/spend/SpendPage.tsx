@@ -143,9 +143,11 @@ export function SpendPage() {
       <PageTitle lead={t('sp_lead')}>{t('sp_h')}</PageTitle>
       <SafeCard />
 
-      <Panel title={t('sp_add')}>
-        <SpendForm funds={b.funds} />
-      </Panel>
+      <div data-tour="spend">
+        <Panel title={t('sp_add')}>
+          <SpendForm funds={b.funds} />
+        </Panel>
+      </div>
 
       {s && (
         <Section title={t('sp_jars_h')}>

@@ -13,6 +13,9 @@ export interface AppHeaderProps {
   /** "+" button (opens the Add menu). */
   onAdd?: () => void;
   addLabel?: string;
+  /** "?" button: help for the current screen. */
+  onHelp?: () => void;
+  helpLabel?: string;
   /** Extra controls on the right, e.g. the language button on sign-in screens. */
   right?: ReactNode;
   /** Tabs rendered under the bar on wide screens (fixed at the bottom on phones). */
@@ -33,6 +36,8 @@ export function AppHeader({
   menuLabel = 'Menu',
   onAdd,
   addLabel = 'Add',
+  onHelp,
+  helpLabel = 'Help',
   right,
   nav,
   homeHref,
@@ -67,6 +72,18 @@ export function AppHeader({
           <div className={styles.brand}>{brand}</div>
         )}
         {right}
+        {onHelp && (
+          <button
+            type="button"
+            className={styles.help}
+            onClick={onHelp}
+            aria-label={helpLabel}
+            title={helpLabel}
+            data-tour="help"
+          >
+            <Icon name="help" size={22} />
+          </button>
+        )}
         {onAdd && (
           <button
             type="button"
@@ -74,6 +91,7 @@ export function AppHeader({
             onClick={onAdd}
             aria-label={addLabel}
             aria-haspopup="dialog"
+            data-tour="add"
           >
             <Icon name="plus" size={18} strokeWidth={2.2} />
             <span className={styles.addLabel}>{addLabel}</span>

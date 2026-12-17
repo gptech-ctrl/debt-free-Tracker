@@ -17,7 +17,7 @@ import {
 import { formatMoney } from '../lib/money';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import {
-  DEBT_FIELDS,
+  debtFields,
   SUB_TYPES,
   debtFormToRow,
   debtToForm,
@@ -215,6 +215,7 @@ function DebtFormSheet({
 }) {
   const { t } = useI18n();
   const actions = useDebtActions();
+  const { open } = useSheets();
   const [form, setForm] = useDraft<DebtForm | null>(
     debt ? `sheet:debt:${debt.id}` : 'sheet:debt:new',
     () => (debt ? debtToForm(debt) : initialType ? { type: initialType } : null),
@@ -249,7 +250,7 @@ function DebtFormSheet({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const r = debtFormToRow(form!);
+    const r = debtFormToRow(form!, debt ? 'edit' : 'add');
     if (!r.ok) {
       const label = fieldLabel(t, form!.type, r.field);
       setBad({ field: r.field, msg: fixMessage(t, r.error, label) });
@@ -258,7 +259,15 @@ function DebtFormSheet({
     }
     setBad(null);
     setBusy(true);
-    const ok = debt ? await actions.edit(debt, r.row) : await actions.add(r.row);
+    const ok = debt
+      ? await actions.edit(debt, r.row)
+      : await actions.add(
+          r.row,
+          // A new card: its current bill is the next step, now or when the statement comes.
+          r.row.type === 'card'
+            ? (id) => ({ label: t('cb_add_now'), onClick: () => open({ kind: 'cardBill', id }) })
+            : undefined,
+        );
     setBusy(false);
     if (ok) onClose();
   }
@@ -275,7 +284,7 @@ function DebtFormSheet({
       </p>
       <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
-          {DEBT_FIELDS[form.type].map(([k, req]) => {
+          {debtFields(form.type, debt ? 'edit' : 'add').map(([k, req]) => {
             const error = bad?.field === k ? bad.msg : undefined;
             const label = `${fieldLabel(t, form.type, k)}${req ? ' *' : ''}`;
             const hint = HINT[k] ? t(HINT[k]!) : undefined;

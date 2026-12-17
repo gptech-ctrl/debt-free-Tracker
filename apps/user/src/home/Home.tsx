@@ -168,7 +168,7 @@ export function Home() {
       )}
       <HabitBanners />
       <CardBills />
-      <section className={styles.hero}>
+      <section className={styles.hero} data-tour="debtfree">
         <span className={styles.lbl}>{fm ? t('free_by') : ''}</span>
         <h1 className={styles.big} style={fm ? undefined : { color: 'var(--red)' }}>
           {fm ? formatMonthLong(fm, lang) : t('free_never')}

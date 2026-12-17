@@ -47,6 +47,7 @@ const PATHS = {
   chevronRight: '<path d="M9 5l7 7-7 7"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.2"/><path d="M12 17h.01"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

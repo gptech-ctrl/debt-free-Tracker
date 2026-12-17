@@ -1,0 +1,75 @@
+.layer,
+.shield {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 12, 24, 0.55);
+}
+.spot {
+  position: fixed;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(10, 12, 24, 0.55);
+  outline: 2px solid #fff;
+  pointer-events: none;
+  transition:
+    left 0.2s var(--ease-out),
+    top 0.2s var(--ease-out),
+    width 0.2s var(--ease-out),
+    height 0.2s var(--ease-out);
+}
+.card {
+  position: fixed;
+  width: min(360px, calc(100vw - 24px));
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  padding: 16px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.card:focus {
+  outline: none;
+}
+.card:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.center {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.title {
+  font-size: 22px;
+  margin: 0 0 6px;
+}
+.label {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.text {
+  margin: 0;
+  line-height: 1.5;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spot {
+    transition: none;
+  }
+}

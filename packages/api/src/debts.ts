@@ -156,6 +156,28 @@ export const DEBT_FIELDS: Record<DebtType, readonly (readonly [DebtField, boolea
   ],
 };
 
+/**
+ * A new credit card asks only for its details; the current bill (balance, minimum due) is
+ * entered afterwards, when the statement comes. The statement date is needed for that.
+ */
+const NEW_CARD: readonly (readonly [DebtField, boolean])[] = [
+  ['name', true],
+  ['lender', false],
+  ['limit', true],
+  ['rate', false],
+  ['statementDay', true],
+  ['dueDay', true],
+  ['notes', false],
+];
+
+/** The form's fields: adding a card differs from editing one. */
+export function debtFields(
+  type: DebtType,
+  mode: 'add' | 'edit' = 'edit',
+): readonly (readonly [DebtField, boolean])[] {
+  return type === 'card' && mode === 'add' ? NEW_CARD : DEBT_FIELDS[type];
+}
+
 export const SUB_TYPES: Partial<Record<DebtType, readonly string[]>> = {
   loan: ['home', 'vehicle', 'personal', 'education', 'phone', 'coop', 'other'],
   chitty: ['ksfe', 'private'],
@@ -183,10 +205,11 @@ export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg';
 /** Validate and turn form values into a debts row (§7.2 validation and auto-fill). */
 export function debtFormToRow(
   f: DebtForm,
+  mode: 'add' | 'edit' = 'edit',
 ):
   | { ok: true; row: Omit<TablesInsert<'debts'>, 'user_id'> }
   | { ok: false; error: DebtFormError; field: DebtField } {
-  const fields = DEBT_FIELDS[f.type];
+  const fields = debtFields(f.type, mode);
   const v = (k: DebtField) => (f[k] ?? '').trim();
   const num = (k: DebtField): number | null => (v(k) === '' ? null : Number(v(k)));
   for (const [k, req] of fields)

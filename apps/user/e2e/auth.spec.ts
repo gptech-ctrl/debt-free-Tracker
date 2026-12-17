@@ -58,7 +58,11 @@ test('sign up: email code, then Home (no recovery code step)', async ({ page }) 
   await expectHome(page);
   await expect(page.getByText(/recovery code/i)).toHaveCount(0);
   expect(sb.calls.some((c) => c.path.includes('verify-recovery-code'))).toBe(false);
-  // Shown once after sign-up (§14.2).
+  // After sign-up: the tour is offered first, then the install welcome (§14.2).
+  const offer = page.getByRole('dialog', { name: 'Take a 1-minute tour?' });
+  await expect(offer).toBeVisible();
+  await offer.getByRole('button', { name: 'Skip' }).click();
+  await expect(offer).toHaveCount(0);
   const welcome = page.getByRole('dialog', { name: "You're all set. Add the app to your phone" });
   await expect(welcome).toBeVisible();
   await welcome.getByRole('button', { name: 'Maybe later' }).click();

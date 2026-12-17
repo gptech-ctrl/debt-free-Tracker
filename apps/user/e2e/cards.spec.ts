@@ -153,21 +153,42 @@ test('a card without a statement date never asks', async ({ page }) => {
   await expect(page.getByTestId('card-bills')).toHaveCount(0);
 });
 
-test('the card form asks for the bank and the statement date', async ({ page }) => {
+test('a new card asks only for its details; the current bill comes after', async ({ page }) => {
   await signIn(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Credit card' }).click();
   const sheet = page.getByRole('dialog');
+  await expect(sheet.getByLabel(/Current bill/)).toHaveCount(0);
+  await expect(sheet.getByLabel(/Minimum due/)).toHaveCount(0);
   await sheet.getByLabel('Name *').fill('Millennia');
   await sheet.getByLabel('Bank that issued the card').fill('HDFC Bank');
   await sheet.getByLabel('Credit limit (₹) *').fill('100000');
-  await sheet.getByLabel('Current bill (₹) *').fill('5000');
   await sheet.getByLabel('Due day of the month *').fill('5');
-  await sheet.getByLabel('Statement date (day of month)').fill('32');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  // The statement date is needed to ask for each month's bill.
+  await expect(sheet.getByText(/Enter the statement date/)).toBeVisible();
+  await sheet.getByLabel('Statement date (day of month) *').fill('32');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet.getByRole('alert')).toBeVisible();
-  await sheet.getByLabel('Statement date (day of month)').fill('18');
+  await sheet.getByLabel('Statement date (day of month) *').fill('18');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => sb.rows('debts')[0]?.statement_day).toBe(18);
-  expect(sb.rows('debts')[0]!.lender).toBe('HDFC Bank');
+  const row = sb.rows('debts')[0]!;
+  expect(row.lender).toBe('HDFC Bank');
+  expect(row.balance).toBe(0);
+  // Next step: the current bill, now or later from the card.
+  await page.getByRole('button', { name: 'Add current bill' }).first().click();
+  const bill = page.getByRole('dialog');
+  await bill.getByLabel('Total bill (₹)').fill('5000');
+  await bill.getByRole('button', { name: 'Save bill' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.balance).toBe(5000);
+});
+
+test('editing a card still shows its current bill and minimum due', async ({ page }) => {
+  addCard();
+  await signIn(page);
+  await page.goto('/debts/cards');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  await expect(page.getByRole('dialog').getByLabel(/Current bill/)).toBeVisible();
+  await expect(page.getByRole('dialog').getByLabel(/Minimum due/)).toBeVisible();
 });

@@ -12,10 +12,30 @@
 .field small.err {
   color: var(--red);
 }
+.msgs {
+  display: grid;
+  gap: 3px;
+}
 .grid {
   display: grid;
   gap: 12px;
   margin: 10px 0 14px;
+}
+/* Fields side by side share rows (label, box, help), so the boxes line up even when one
+   label wraps to two lines. */
+@supports (grid-template-rows: subgrid) {
+  .grid > * {
+    grid-row: span 3;
+  }
+  .grid > .field {
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 5px;
+    align-content: normal;
+  }
+  .grid > .field > span:first-child {
+    align-self: end;
+  }
 }
 .chk {
   display: flex;

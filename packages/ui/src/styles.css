@@ -113,6 +113,17 @@ textarea {
   font-size: 16px;
   width: 100%;
 }
+/* Date and month boxes in a half-width column: less room around the calendar icon, so
+   "December 2026" isn't cut off. */
+input[type='date'],
+input[type='month'] {
+  padding-right: 6px;
+  min-width: 0;
+}
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='month']::-webkit-calendar-picker-indicator {
+  margin-left: 2px;
+}
 input[type='range'] {
   width: 100%;
   accent-color: var(--blue);

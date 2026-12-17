@@ -39,6 +39,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ScreenBoundary } from '../lib/Loader';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from './Install';
+import { TourProvider } from '../tour/TourProvider';
+import { tourDone } from '../tour/context';
+import { guideForPath } from '../help/search';
 import styles from './install.module.css';
 
 // Their forms download right after the app shows, not before.
@@ -122,10 +125,22 @@ function ShellFrame() {
     void logScreen(supabase, s).catch(() => {});
   }, [loc.pathname]);
   // Once, right after sign-up: "You're all set. Add the app to your phone" (§14.2).
+  // The tour is offered first; the install welcome follows when it ends.
   const fromSignup = !!(loc.state as { welcome?: boolean } | null)?.welcome;
+  const arrived = useRef(false);
+  if (fromSignup) arrived.current = true;
+  const [tourOffer, setTourOffer] = useState(false);
+  const [tourOver, setTourOver] = useState(false);
+  const welcomed = useRef(false);
   useEffect(() => {
-    if (fromSignup && profile && !profile.installPromptSeen && !isStandalone()) setWelcome(true);
-  }, [fromSignup, profile]);
+    if (!arrived.current || !profile || welcomed.current) return;
+    if (!tourOver && !tourDone(uid)) {
+      setTourOffer(true);
+      return;
+    }
+    welcomed.current = true;
+    if (!profile.installPromptSeen && !isStandalone()) setWelcome(true);
+  }, [fromSignup, profile, uid, tourOver]);
   const closeWelcome = () => {
     setWelcome(false);
     nav(loc.pathname, { replace: true, state: null });
@@ -190,7 +205,13 @@ function ShellFrame() {
   const adminUrl = import.meta.env.VITE_ADMIN_APP_URL as string | undefined;
 
   return (
-    <>
+    <TourProvider
+      offerNow={tourOffer}
+      onEnd={() => {
+        setTourOffer(false);
+        setTourOver(true);
+      }}
+    >
       <AppHeader
         appName={t('app')}
         homeHref="/"
@@ -201,6 +222,8 @@ function ShellFrame() {
         onAvatarClick={() => setDrawer(true)}
         onAdd={() => sheets.open({ kind: online ? 'addMenu' : 'spendAdd' })}
         addLabel={t('add')}
+        onHelp={() => nav(`/help/guides/${guideForPath(loc.pathname)}`)}
+        helpLabel={t('hp_btn')}
         nav={
           <TabNav items={tabs} active={active} label={t('dr_menu')} linkComponent={RouterLink} />
         }
@@ -277,6 +300,7 @@ function ShellFrame() {
         <DrawerItem icon="savings" label={t('tl_title')} onClick={() => go('/tools/rules')} />
         <DrawerItem icon="data" label={t('data')} onClick={() => go('/data')} />
         <DrawerItem icon="reminders" label={t('dr_rem')} onClick={() => go('/reminders')} />
+        <DrawerItem icon="help" label={t('hp_h')} onClick={() => go('/help')} />
         {!isStandalone() && (
           <DrawerItem
             icon="install"
@@ -317,6 +341,6 @@ function ShellFrame() {
       <DeleteAccountSheet open={delOpen} onClose={() => setDelOpen(false)} />
       <InstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
       <InstallSheet open={welcome} onClose={closeWelcome} welcome />
-    </>
+    </TourProvider>
   );
 }

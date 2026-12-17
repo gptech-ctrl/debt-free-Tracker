@@ -70,13 +70,20 @@ export function useDebtActions() {
   const fail = (e?: unknown) => toast.show(t(errorKey(e)));
 
   return {
-    async add(row: Omit<TablesInsert<'debts'>, 'user_id'>) {
+    /** `next` names the step after adding (default: see the plan). */
+    async add(
+      row: Omit<TablesInsert<'debts'>, 'user_id'>,
+      next?: (id: string) => { label: string; onClick: () => void },
+    ) {
       try {
         const created = await insertDebt(db(), row);
         await refresh();
-        toast.show(t('ok_debt_added'), {
+        toast.show(t(row.type === 'card' ? 'ok_card_added' : 'ok_debt_added'), {
           onUndo: () => void deleteDebt(db(), created.id).then(refresh),
-          action: { label: t('ok_view_plan'), onClick: () => nav('/debts/plan') },
+          action: next?.(created.id) ?? {
+            label: t('ok_view_plan'),
+            onClick: () => nav('/debts/plan'),
+          },
         });
         return true;
       } catch (e) {

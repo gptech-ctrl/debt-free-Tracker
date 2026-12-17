@@ -76,9 +76,13 @@ test('credit cards view and the add menu', async ({ page }) => {
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name *').fill('HDFC card');
   await sheet.getByLabel('Credit limit (₹) *').fill('100000');
-  await sheet.getByLabel('Current bill (₹) *').fill('45000');
+  await sheet.getByLabel('Statement date (day of month) *').fill('20');
   await sheet.getByLabel('Due day of the month *').fill('12');
   await sheet.getByRole('button', { name: 'Save' }).click();
+  // The current bill is the next step.
+  await page.getByRole('button', { name: 'Add current bill' }).first().click();
+  await page.getByRole('dialog').getByLabel('Total bill (₹)').fill('45000');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByText('45% of limit used')).toBeVisible();
   await expect(page.getByText('Caution').first()).toBeVisible();
 });

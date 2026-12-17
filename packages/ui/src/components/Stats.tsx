@@ -44,9 +44,14 @@ export function StatTile({
 }) {
   return (
     <div className={styles.stat} style={{ ['--i' as string]: index }}>
-      <b className={cx('num', tone && styles[tone])}>
-        {value != null ? <CountUp value={value} format={format ?? String} /> : children}
-      </b>
+      {value == null && children != null && typeof children === 'object' ? (
+        // Already laid out (its own big number and a line under it): not wrapped again.
+        children
+      ) : (
+        <b className={cx('num', tone && styles[tone])}>
+          {value != null ? <CountUp value={value} format={format ?? String} /> : children}
+        </b>
+      )}
       <span>{label}</span>
       {sub != null && <span className={styles.sub}>{sub}</span>}
     </div>

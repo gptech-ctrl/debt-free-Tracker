@@ -48,6 +48,7 @@ const SpendPage = lazy(() => import('./spend/SpendPage').then((m) => ({ default:
 const ReportPage = lazy(() =>
   import('./report/ReportPage').then((m) => ({ default: m.ReportPage })),
 );
+const HelpPage = lazy(() => import('./help/HelpPage').then((m) => ({ default: m.HelpPage })));
 const MoneyDatePage = lazy(() =>
   import('./habits/MoneyDatePage').then((m) => ({ default: m.MoneyDatePage })),
 );
@@ -144,6 +145,7 @@ export function AppRoutes() {
             <Route path="/spend" element={<SpendPage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/money-date" element={<MoneyDatePage />} />
+            <Route path="/help/*" element={<HelpPage />} />
             {signedIn && openPages}
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

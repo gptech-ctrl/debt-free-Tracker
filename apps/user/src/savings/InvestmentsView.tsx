@@ -194,7 +194,15 @@ export function InvestmentsView() {
                       )
                     }
                     right={
-                      <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                      // Amount over the button keeps the name readable on a phone.
+                      <span
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          alignItems: 'flex-end',
+                        }}
+                      >
                         <span className="num">{formatMoney(x.amount)}</span>
                         {!o.paid && (
                           <Button

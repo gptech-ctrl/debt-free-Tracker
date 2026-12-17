@@ -58,6 +58,8 @@ Try again), **D** = form keeps a draft through session expiry, **—** = see not
 | Prepay calculator | built: Add a debt first | L | L | L | L | n/a | L | n/a | built | n/a |
 | Tools (public) | n/a: defaults filled | n/a | n/a | works offline once opened | n/a | n/a | n/a: no sign-in | n/a | built | n/a |
 | Learn | n/a: fixed lessons | n/a | built: share failed → copy link | works offline once opened | n/a | n/a | built: share blocked → copy box | n/a | n/a | built: quiz result |
+| Help | n/a: fixed guides and questions | n/a: text ships with the app | n/a | works offline once opened | n/a | built: FAQ search forgives one typo; no match shows common questions, Clear search and Browse the guides | n/a | n/a | n/a | n/a |
+| Guided tour | n/a | Start button busy while samples load | built: a missing target centres the card instead of failing | L | Start button busy | n/a | n/a | n/a | n/a | built: last stop offers "Clear samples and start mine" or "Keep exploring" (Done if no samples were added) |
 | Privacy / Terms | n/a: fixed text | n/a | n/a | works offline once opened | n/a | n/a | n/a | n/a | n/a | n/a |
 | Sign in | n/a | button shows busy | built: wrong details is a form message; network error says check internet | built: says sign-in needs internet | button busy | n/a | n/a | built: "Your session ended…" note | built | goes to the screen you were on |
 | Sign up | n/a | button busy | built | built | button busy | n/a | n/a | n/a | built | built: check your email |
@@ -67,7 +69,7 @@ Try again), **D** = form keeps a draft through session expiry, **—** = see not
 
 Notes:
 
-- "n/a: no search": only the admin Users screen has a search box. The user app's lists use filters,
+- "n/a: no search": only Help (its FAQ) and the admin Users screen have a search box. The user app's lists use filters,
   and a filter with no matches shows the "Show all" button (No-results state).
 - "Denied" for user screens means the server refused the data (row security). The loader then
   offers "Sign in again", because that is the only fix a person can make.

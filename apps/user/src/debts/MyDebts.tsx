@@ -103,7 +103,7 @@ export function MyDebts() {
           </Button>
         </div>
       )}
-      <List>
+      <List data-tour="debts">
         {list.map((d, i) => {
           const info = dueInfo(d, today);
           return (

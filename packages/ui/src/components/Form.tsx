@@ -45,11 +45,15 @@ export function Field({
     <label className={cx(styles.field, error ? styles.invalid : undefined, className)}>
       <span>{label}</span>
       {control}
-      {hint && <small id={hintId}>{hint}</small>}
-      {error && (
-        <small id={errId} className={styles.err} role="alert">
-          {error}
-        </small>
+      {(hint || error) && (
+        <span className={styles.msgs}>
+          {hint && <small id={hintId}>{hint}</small>}
+          {error && (
+            <small id={errId} className={styles.err} role="alert">
+              {error}
+            </small>
+          )}
+        </span>
       )}
     </label>
   );

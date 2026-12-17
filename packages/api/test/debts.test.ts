@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { debtFormToRow, saveCardBill } from '../src/index';
+import { debtFields, debtFormToRow, saveCardBill } from '../src/index';
 
 describe('debtFormToRow', () => {
   it('requires the marked fields', () => {
@@ -85,5 +85,23 @@ describe('saveCardBill', () => {
       { balance: 15400, min_due: 770, last_bill_on: '2026-12-20' },
       ['id', 'c1'],
     ]);
+  });
+});
+
+describe('a new credit card', () => {
+  const card = { type: 'card' as const, name: 'Millennia', limit: '100000', dueDay: '5' };
+  it('needs only its details: no current bill, but the statement date', () => {
+    expect(debtFields('card', 'add').map(([k]) => k)).not.toContain('balance');
+    expect(debtFields('card', 'add').map(([k]) => k)).not.toContain('minDue');
+    expect(debtFormToRow(card, 'add')).toEqual({
+      ok: false,
+      error: 'err_req',
+      field: 'statementDay',
+    });
+    const r = debtFormToRow({ ...card, statementDay: '18' }, 'add');
+    expect(r.ok && r.row).toMatchObject({ balance: 0, min_due: null, statement_day: 18 });
+  });
+  it('editing keeps the current bill fields', () => {
+    expect(debtFields('card', 'edit').map(([k]) => k)).toContain('balance');
   });
 });

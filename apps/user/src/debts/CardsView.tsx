@@ -131,10 +131,18 @@ export function CardsView() {
                     {t('cc_pay')}
                   </Button>
                 )}
-                {billsDue.has(d.id) && (
+                {billsDue.has(d.id) ? (
                   <Button size="sm" onClick={() => open({ kind: 'cardBill', id: d.id })}>
                     {t('cb_btn')}
                   </Button>
+                ) : (
+                  // Added without a bill yet: enter the current one whenever it's handy.
+                  !d.lastBillOn &&
+                  d.balance === 0 && (
+                    <Button size="sm" onClick={() => open({ kind: 'cardBill', id: d.id })}>
+                      {t('cb_add_now')}
+                    </Button>
+                  )
                 )}
                 <Button size="sm" onClick={() => open({ kind: 'edit', id: d.id })}>
                   {t('edit')}

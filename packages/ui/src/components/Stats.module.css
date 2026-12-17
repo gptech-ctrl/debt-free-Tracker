@@ -15,7 +15,7 @@
   background: var(--bg);
   padding: 14px 16px;
 }
-.stat b {
+.stat > b {
   display: block;
   font-family: var(--disp);
   font-size: clamp(24px, 3vw, 30px);
@@ -23,14 +23,15 @@
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
-.stat span {
+.stat > span {
+  display: block;
   font-size: 14px;
   color: var(--mute);
 }
-.stat b.ok {
+.stat > b.ok {
   color: var(--ok);
 }
-.stat b.red {
+.stat > b.red {
   color: var(--red);
 }
 .sub {
