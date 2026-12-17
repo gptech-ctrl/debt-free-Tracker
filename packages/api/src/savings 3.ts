@@ -1,0 +1,528 @@
+/** Investments and goals: reads and tracked-due payments (§7.6–7.7, §11.6). */
+import {
+  INVESTMENT_KINDS,
+  addMonthsStart,
+  dueOn,
+  toISOMonth,
+  toLocalISODate,
+  type Goal,
+  type Investment,
+} from '@dft/core';
+import type { DftClient } from './client';
+import type { Tables, TablesInsert } from './database.types';
+import { goalFromRow, goalMonthsToRow, investmentFromRow } from './mappers';
+import { registerSampleLoader } from './sample';
+import {
+  BUDGET_DEFAULTS,
+  NPV_DEFAULTS,
+  RETIREMENT_SETTINGS_DEFAULTS,
+  withDefaults,
+  type BudgetSettings,
+  type NpvSettings,
+  type RetirementSettings,
+} from './settings';
+
+export type InvestmentRow = Tables<'investments'>;
+export type InvestmentPaymentRow = Tables<'investment_payments'>;
+export type GoalRow = Tables<'goals'>;
+
+export interface InvestmentRecord extends Investment {
+  provider: string | null;
+  notes: string | null;
+  maturityBenefit: number | null;
+  isSample: boolean;
+  row: InvestmentRow;
+  paymentRows: InvestmentPaymentRow[];
+}
+export interface GoalRecord extends Goal {
+  isSample: boolean;
+  row: GoalRow;
+}
+
+const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
+  if (r.error) throw r.error;
+  return r.data as NonNullable<T>;
+};
+
+export async function fetchInvestments(
+  client: DftClient,
+  userId: string,
+): Promise<InvestmentRecord[]> {
+  const [i, p] = await Promise.all([
+    client.from('investments').select('*').eq('user_id', userId).order('created_at'),
+    client.from('investment_payments').select('*').eq('user_id', userId),
+  ]);
+  const pays = must(p) ?? [];
+  return (must(i) ?? []).map((row) => ({
+    ...investmentFromRow(row, pays),
+    provider: row.provider,
+    notes: row.notes,
+    maturityBenefit: row.maturity_benefit == null ? null : Number(row.maturity_benefit),
+    isSample: row.is_sample,
+    row,
+    paymentRows: pays.filter((p) => p.investment_id === row.id),
+  }));
+}
+
+export async function fetchGoals(client: DftClient, userId: string): Promise<GoalRecord[]> {
+  const rows =
+    must(await client.from('goals').select('*').eq('user_id', userId).order('created_at')) ?? [];
+  return rows.map((row) => ({ ...goalFromRow(row), isSample: row.is_sample, row }));
+}
+
+/** Mark one tracked due paid; returns the payment id for Undo. */
+export async function markInvestmentPaid(
+  client: DftClient,
+  investmentId: string,
+  dueDate: string,
+  amount: number,
+  paidOn: string,
+): Promise<string> {
+  const r = must(
+    await client
+      .from('investment_payments')
+      .insert({ investment_id: investmentId, due_date: dueDate, amount, paid_on: paidOn })
+      .select('id')
+      .single(),
+  );
+  return r.id;
+}
+
+export async function unmarkInvestmentPaid(client: DftClient, paymentId: string): Promise<void> {
+  must(await client.from('investment_payments').delete().eq('id', paymentId));
+}
+
+// ---------------------------------------------------------------- investment form
+export type InvestmentKind = InvestmentRow['kind'];
+export interface InvestmentForm {
+  kind: InvestmentKind;
+  name: string;
+  provider: string;
+  amount: string;
+  freq: InvestmentRow['freq'];
+  startDate: string;
+  tenureY: string;
+  tenureM: string;
+  ret: string;
+  cover: string;
+  maturity: string;
+  currentValue: string;
+  forRet: boolean;
+  notes: string;
+}
+
+/** Defaults for a new investment of `kind` (§7.6): frequency, typical rate, retirement tick. */
+export function newInvestmentForm(kind: InvestmentKind, today: string): InvestmentForm {
+  const [, rate, forRet] = INVESTMENT_KINDS[kind];
+  const freq = ['lumpsum', 'fd'].includes(kind)
+    ? 'once'
+    : ['term', 'health', 'vehicle', 'ppf'].includes(kind)
+      ? 'yearly'
+      : 'monthly';
+  return {
+    kind,
+    name: '',
+    provider: '',
+    amount: '',
+    freq,
+    startDate: today,
+    tenureY: '',
+    tenureM: '',
+    ret: rate ? String(rate) : '',
+    cover: '',
+    maturity: '',
+    currentValue: '',
+    forRet,
+    notes: '',
+  };
+}
+
+export function investmentToForm(x: InvestmentRecord): InvestmentForm {
+  const s = (v: number | null | undefined) => (v == null ? '' : String(v));
+  return {
+    kind: x.kind,
+    name: x.name,
+    provider: x.provider ?? '',
+    amount: String(x.amount),
+    freq: x.freq,
+    startDate: x.startDate,
+    tenureY: s(x.tenureY),
+    tenureM: s(x.tenureM),
+    ret: s(x.ret),
+    cover: s(x.cover),
+    maturity: s(x.maturityBenefit),
+    currentValue: s(x.currentValue),
+    forRet: !!x.forRetirement,
+    notes: x.notes ?? '',
+  };
+}
+
+export const investmentGrows = (kind: InvestmentKind) =>
+  INVESTMENT_KINDS[kind][0] !== 'insure' || kind === 'ulip';
+
+type InvIns = Omit<TablesInsert<'investments'>, 'user_id'>;
+export function investmentFormToRow(
+  f: InvestmentForm,
+):
+  | { ok: true; row: InvIns }
+  | { ok: false; error: 'err_req' | 'err_neg' | 'err_rate'; field: keyof InvestmentForm } {
+  const n = (v: string): number | null => (v.trim() === '' ? null : Number(v));
+  const amount = n(f.amount);
+  if (!f.name.trim()) return { ok: false, error: 'err_req', field: 'name' };
+  if (!amount) return { ok: false, error: 'err_req', field: 'amount' };
+  if (!f.startDate) return { ok: false, error: 'err_req', field: 'startDate' };
+  const nums = [
+    'amount',
+    'ret',
+    'cover',
+    'maturity',
+    'currentValue',
+    'tenureY',
+    'tenureM',
+  ] as const;
+  for (const k of nums) {
+    const v = n(f[k]);
+    if (v !== null && (!Number.isFinite(v) || v < 0))
+      return { ok: false, error: 'err_neg', field: k };
+  }
+  const ret = n(f.ret) ?? 0;
+  if (ret > 40) return { ok: false, error: 'err_rate', field: 'ret' };
+  const insure = INVESTMENT_KINDS[f.kind][0] === 'insure';
+  const tm = n(f.tenureM);
+  return {
+    ok: true,
+    row: {
+      kind: f.kind,
+      name: f.name.trim(),
+      provider: f.provider.trim() || null,
+      amount,
+      freq: f.freq,
+      start_date: f.startDate,
+      tenure_years: n(f.tenureY),
+      tenure_months: tm === null ? null : Math.min(11, Math.round(tm)),
+      expected_return: investmentGrows(f.kind) ? ret : null,
+      cover_amount: insure ? n(f.cover) : null,
+      maturity_benefit: insure ? n(f.maturity) : null,
+      current_value: insure ? null : n(f.currentValue),
+      for_retirement: investmentGrows(f.kind) ? f.forRet : false,
+      notes: f.notes.trim() || null,
+    },
+  };
+}
+
+export async function insertInvestment(client: DftClient, row: InvIns): Promise<InvestmentRow> {
+  return must(await client.from('investments').insert(row).select('*').single());
+}
+export async function updateInvestment(
+  client: DftClient,
+  id: string,
+  patch: Partial<InvestmentRow>,
+): Promise<void> {
+  must(await client.from('investments').update(patch).eq('id', id));
+}
+export async function deleteInvestment(client: DftClient, id: string): Promise<void> {
+  must(await client.from('investments').delete().eq('id', id));
+}
+/** Undo a delete: re-insert the row and its payments. */
+export async function restoreInvestment(client: DftClient, x: InvestmentRecord): Promise<void> {
+  must(await client.from('investments').insert(x.row));
+  if (x.paymentRows.length) must(await client.from('investment_payments').insert(x.paymentRows));
+}
+export async function setInvestmentStopped(
+  client: DftClient,
+  id: string,
+  stopped: boolean,
+  today: string,
+): Promise<void> {
+  await updateInvestment(client, id, { stopped, stopped_on: stopped ? today : null });
+}
+
+// ---------------------------------------------------------------- goal form
+export type GoalCategory = GoalRow['category'];
+export interface GoalForm {
+  name: string;
+  cat: GoalCategory;
+  monthly: string;
+  target: string;
+  startMonth: string;
+  saved: string;
+  needBy: string;
+  bank: boolean;
+}
+export const newGoalForm = (thisMonth: string): GoalForm => ({
+  name: '',
+  cat: 'travel',
+  monthly: '',
+  target: '',
+  startMonth: thisMonth,
+  saved: '',
+  needBy: '',
+  bank: true,
+});
+export const goalToForm = (g: GoalRecord): GoalForm => ({
+  name: g.name,
+  cat: g.row.category,
+  monthly: String(g.monthly),
+  target: String(g.target),
+  startMonth: g.startMonth ?? '',
+  saved: g.saved ? String(g.saved) : '',
+  needBy: g.needBy ?? '',
+  bank: !!g.bank,
+});
+
+type GoalIns = Omit<TablesInsert<'goals'>, 'user_id'>;
+export function goalFormToRow(
+  f: GoalForm,
+): { ok: true; row: GoalIns } | { ok: false; error: 'err_req' | 'err_neg'; field: keyof GoalForm } {
+  const monthly = Number(f.monthly) || 0;
+  const target = Number(f.target) || 0;
+  const saved = Number(f.saved) || 0;
+  if (!f.name.trim()) return { ok: false, error: 'err_req', field: 'name' };
+  if (monthly < 0) return { ok: false, error: 'err_neg', field: 'monthly' };
+  if (!monthly) return { ok: false, error: 'err_req', field: 'monthly' };
+  if (target < 0) return { ok: false, error: 'err_neg', field: 'target' };
+  if (!target) return { ok: false, error: 'err_req', field: 'target' };
+  if (!f.startMonth) return { ok: false, error: 'err_req', field: 'startMonth' };
+  if (saved < 0) return { ok: false, error: 'err_neg', field: 'saved' };
+  return {
+    ok: true,
+    row: {
+      name: f.name.trim(),
+      category: f.cat,
+      monthly_amount: monthly,
+      target_amount: target,
+      already_saved: saved,
+      savings_account: f.bank,
+      ...goalMonthsToRow(f.startMonth, f.needBy || null),
+    },
+  };
+}
+export async function insertGoal(client: DftClient, row: GoalIns): Promise<GoalRow> {
+  return must(await client.from('goals').insert(row).select('*').single());
+}
+export async function updateGoal(
+  client: DftClient,
+  id: string,
+  patch: Partial<GoalRow>,
+): Promise<void> {
+  must(await client.from('goals').update(patch).eq('id', id));
+}
+export async function deleteGoal(client: DftClient, id: string): Promise<void> {
+  must(await client.from('goals').delete().eq('id', id));
+}
+export async function restoreGoal(client: DftClient, g: GoalRecord): Promise<void> {
+  must(await client.from('goals').insert(g.row));
+}
+
+// ---------------------------------------------------------------- jsonb settings
+export interface SavingsSettings {
+  budget: BudgetSettings;
+  retirement: RetirementSettings;
+  npv: NpvSettings;
+  lastTab: string | null;
+}
+export async function fetchSavingsSettings(
+  client: DftClient,
+  userId: string,
+): Promise<SavingsSettings> {
+  const r = await client
+    .from('user_settings')
+    .select('budget, retirement, npv, last_savings_tab')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (r.error) throw r.error;
+  return {
+    budget: withDefaults(BUDGET_DEFAULTS, r.data?.budget),
+    retirement: withDefaults(RETIREMENT_SETTINGS_DEFAULTS, r.data?.retirement),
+    npv: withDefaults(NPV_DEFAULTS, r.data?.npv),
+    lastTab: r.data?.last_savings_tab ?? null,
+  };
+}
+export async function saveSavingsSettings(
+  client: DftClient,
+  userId: string,
+  patch: Partial<{
+    budget: BudgetSettings;
+    retirement: RetirementSettings;
+    npv: NpvSettings;
+    last_savings_tab: string;
+  }>,
+): Promise<void> {
+  must(
+    await client
+      .from('user_settings')
+      .update(patch as never)
+      .eq('user_id', userId),
+  );
+}
+
+// ---------------------------------------------------------------- sample investments and goals (§7.15)
+export function sampleWealth(today: Date): { investments: InvIns[]; goals: GoalIns[] } {
+  const y = today.getFullYear();
+  const m = today.getMonth();
+  const d = (yy: number, mm: number, dd: number) => toLocalISODate(dueOn(yy, mm, dd));
+  const ym = (k: number) => toISOMonth(addMonthsStart(today, k));
+  const I = (
+    o: Partial<InvIns> & Pick<InvIns, 'kind' | 'name' | 'amount' | 'freq' | 'start_date'>,
+  ): InvIns => ({
+    for_retirement: false,
+    is_sample: true,
+    ...o,
+  });
+  const G = (
+    o: Omit<GoalIns, 'is_sample' | 'start_month' | 'need_by_month'> & {
+      start: string;
+      need?: string;
+    },
+  ): GoalIns => {
+    const { start, need, ...rest } = o;
+    return { ...rest, ...goalMonthsToRow(start, need ?? null), is_sample: true };
+  };
+  return {
+    investments: [
+      I({
+        kind: 'sip',
+        name: 'Nifty 50 index fund SIP',
+        provider: 'UTI Mutual Fund',
+        amount: 5000,
+        freq: 'monthly',
+        start_date: d(y, m - 38, 10),
+        expected_return: 12,
+        for_retirement: true,
+      }),
+      I({
+        kind: 'sip',
+        name: 'Flexi cap fund SIP',
+        provider: 'Parag Parikh MF',
+        amount: 3000,
+        freq: 'monthly',
+        start_date: d(y, m - 14, 15),
+        tenure_years: 10,
+        expected_return: 12,
+      }),
+      I({
+        kind: 'ppf',
+        name: 'PPF account',
+        provider: 'SBI',
+        amount: 50000,
+        freq: 'yearly',
+        start_date: d(y - 5, 3, 5),
+        tenure_years: 15,
+        expected_return: 7.1,
+        for_retirement: true,
+      }),
+      I({
+        kind: 'nps',
+        name: 'NPS Tier 1',
+        provider: 'NPS Trust',
+        amount: 4000,
+        freq: 'monthly',
+        start_date: d(y, m - 25, 7),
+        tenure_years: 28,
+        expected_return: 10,
+        for_retirement: true,
+      }),
+      I({
+        kind: 'rd',
+        name: 'Recurring deposit',
+        provider: 'Federal Bank',
+        amount: 2000,
+        freq: 'monthly',
+        start_date: d(y, m - 7, 20),
+        tenure_years: 2,
+        expected_return: 6.75,
+      }),
+      I({
+        kind: 'fd',
+        name: 'Fixed deposit',
+        provider: 'SBI',
+        amount: 100000,
+        freq: 'once',
+        start_date: d(y, m - 8, 12),
+        tenure_years: 3,
+        expected_return: 7,
+      }),
+      I({
+        kind: 'term',
+        name: 'Term plan, ₹1 Cr cover',
+        provider: 'HDFC Life',
+        amount: 14000,
+        freq: 'yearly',
+        start_date: d(y - 2, m, today.getDate() + 12),
+        tenure_years: 30,
+        cover_amount: 10000000,
+      }),
+      I({
+        kind: 'health',
+        name: 'Family floater health',
+        provider: 'Star Health',
+        amount: 22000,
+        freq: 'yearly',
+        start_date: d(y - 1, m, today.getDate() + 20),
+        cover_amount: 1000000,
+      }),
+      I({
+        kind: 'lic',
+        name: 'LIC Jeevan Anand',
+        provider: 'LIC',
+        amount: 4500,
+        freq: 'quarterly',
+        start_date: d(y - 6, m - 1, 28),
+        tenure_years: 21,
+        cover_amount: 500000,
+        maturity_benefit: 950000,
+      }),
+    ],
+    goals: [
+      G({
+        name: `Onam ${y + 1}`,
+        category: 'festival',
+        monthly_amount: 3000,
+        target_amount: 25000,
+        start: ym(-1),
+        need: `${y + 1}-08`,
+        savings_account: true,
+      }),
+      G({
+        name: 'Goa trip with family',
+        category: 'travel',
+        monthly_amount: 5000,
+        target_amount: 60000,
+        start: ym(-3),
+        savings_account: true,
+      }),
+      G({
+        name: 'Family emergency fund',
+        category: 'emergency',
+        monthly_amount: 6000,
+        target_amount: 250000,
+        start: ym(-5),
+        already_saved: 30000,
+        savings_account: true,
+      }),
+      G({
+        name: "Ammu's school fees",
+        category: 'education',
+        monthly_amount: 4000,
+        target_amount: 300000,
+        start: ym(-12),
+        need: `${y + 4}-06`,
+        savings_account: false,
+      }),
+      G({
+        name: 'New phone',
+        category: 'gadget',
+        monthly_amount: 2000,
+        target_amount: 30000,
+        start: ym(1),
+        savings_account: true,
+      }),
+    ],
+  };
+}
+
+registerSampleLoader(async (client, today) => {
+  const s = sampleWealth(today);
+  must(await client.from('investments').insert(s.investments));
+  must(await client.from('goals').insert(s.goals));
+});
