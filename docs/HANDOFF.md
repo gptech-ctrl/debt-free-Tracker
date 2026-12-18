@@ -4,7 +4,8 @@ Last updated **18 Dec 2026**, at the merge of `layout-sweep` (layout fixes on sm
 up to `ccef442` ("Merge help-tour") is live at **https://gptech-ctrl.github.io/debt-free-Tracker/**.
 The Business tracker migration (`20261218000100`) is applied in production. Three newer
 migrations (`…000200_business_product_spec`, `…000300_business_phone_invites`,
-`…000400_invite_email_any_case`) are on `main` and **not yet pushed**: run
+`…000400_invite_email_any_case`, `…000500_delete_group_with_expenses`) are on `main` and
+**not yet pushed**: run
 `npx supabase@2 db push --linked`, then publish as usual (§8).
 
 This document is for anyone continuing the work: you, a developer, or a Claude session on
@@ -338,6 +339,12 @@ the centre after 2.5 s.
 10. `20261218000400_invite_email_any_case`: Business and Split invites to an existing account
     now match its email whatever the capitals (`Priya.K@…` and `priya.k@…`). Sign-up linking
     already did; linking to an existing account compared the email exactly.
+11. `20261218000500_delete_group_with_expenses`: deleting a Split group that had expenses
+    failed in production ("The server had a problem"), and so did Clear samples and Erase my
+    data, which delete groups too. The cascade removed members before the expenses that point
+    at them (`on delete restrict`). A `before delete` trigger on `split_groups` now removes the
+    group's expenses and settlements first; `bpt_projects` gets the same (it worked only by
+    luck of order). Removing one member who is in an expense is still refused.
 
 ### Access rules
 
@@ -408,7 +415,10 @@ Everything passed:
 | `pnpm audit` | no known vulnerabilities |
 
 SQL tests (`pnpm db:test`) passed, including `97_business_phone_invite` (capitals in an invited
-email). Deno check of the Edge Functions passed.
+email), `98_split_delete` and `99_app_deletes`. **`99_app_deletes` runs every delete the app
+makes (packages/api) against the real schema, with data attached. The browser tests use a
+stand-in server that doesn't enforce the database's keys and triggers, so add a line there
+for any new delete.** Deno check of the Edge Functions passed.
 
 ### Notes
 
@@ -732,6 +742,10 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
   focus moved to the bad field one frame later, even if the person had already tapped into
   another box, so their typing landed in the wrong box. `focusField` now moves focus only if it
   hasn't moved since Save (`shouldMoveFocus`, unit-tested); 40/40 runs pass.
+- The owner then found Delete on a Split group failing on the phone ("The server had a
+  problem"). Cause and fix: migration `…000500` (§6). Every delete in the app was then tested
+  against the real schema (`99_app_deletes`); only group deletes (Delete, Clear samples, Erase my
+  data) were broken.
 - Invites: the email match for existing accounts was case-sensitive; fixed in migration
   `…000400` (§6), with SQL tests.
 
