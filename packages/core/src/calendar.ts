@@ -6,7 +6,17 @@ import { FREQ_STEP, type Investment, investmentSchedule } from './investments.ts
 export type CalendarEvent =
   | { kind: 'debt'; debt: Debt; date: Date; amount: number; paid: boolean }
   | { kind: 'renewal'; debt: Debt; date: Date; amount: number }
-  | { kind: 'investment'; investment: Investment; date: Date; amount: number; paid: boolean };
+  | { kind: 'investment'; investment: Investment; date: Date; amount: number; paid: boolean }
+  | { kind: 'delivery'; id: string; name: string; project: string; date: Date };
+
+/** A business order to deliver (Business tracker). */
+export interface DeliveryInput {
+  id: string;
+  name: string;
+  project: string;
+  date: string;
+  status: string;
+}
 
 /** Events in month m (0-based) of year y. */
 export function calendarEvents(
@@ -15,8 +25,15 @@ export function calendarEvents(
   debts: readonly Debt[],
   investments: readonly Investment[],
   today: Date,
+  deliveries: readonly DeliveryInput[] = [],
 ): CalendarEvent[] {
   const ev: CalendarEvent[] = [];
+  for (const o of deliveries) {
+    if (o.status === 'delivered' || o.status === 'cancelled') continue;
+    const dt = parseDate(o.date);
+    if (dt && dt.getFullYear() === y && dt.getMonth() === m)
+      ev.push({ kind: 'delivery', id: o.id, name: o.name, project: o.project, date: dt });
+  }
   for (const d of debts) {
     if (!isActive(d)) continue;
     if (isLump(d.type)) {

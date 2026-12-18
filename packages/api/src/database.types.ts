@@ -81,6 +81,450 @@ export type Database = {
         };
         Relationships: [];
       };
+      bpt_activity: {
+        Row: {
+          id: string;
+          project_id: string;
+          actor: string | null;
+          kind: string;
+          detail: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          actor?: string | null;
+          kind: string;
+          detail?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          actor?: string | null;
+          kind?: string;
+          detail?: Json;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_business: {
+        Row: {
+          project_id: string;
+          data: Json;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          project_id: string;
+          data?: Json;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          project_id?: string;
+          data?: Json;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_expenses: {
+        Row: {
+          id: string;
+          project_id: string;
+          title: string;
+          amount: number;
+          spent_on: string;
+          category: string;
+          paid_by: string;
+          mode: string | null;
+          is_personal: boolean;
+          receipt_path: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          title: string;
+          amount: number;
+          spent_on?: string;
+          category?: string;
+          paid_by: string;
+          mode?: string | null;
+          is_personal?: boolean;
+          receipt_path?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          title?: string;
+          amount?: number;
+          spent_on?: string;
+          category?: string;
+          paid_by?: string;
+          mode?: string | null;
+          is_personal?: boolean;
+          receipt_path?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_invoices: {
+        Row: {
+          id: string;
+          project_id: string;
+          order_id: string | null;
+          payment_id: string | null;
+          kind: string;
+          number: string | null;
+          replaced_by: string | null;
+          data: Json;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          order_id?: string | null;
+          payment_id?: string | null;
+          kind: string;
+          number?: string | null;
+          replaced_by?: string | null;
+          data: Json;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          order_id?: string | null;
+          payment_id?: string | null;
+          kind?: string;
+          number?: string | null;
+          replaced_by?: string | null;
+          data?: Json;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_order_lines: {
+        Row: {
+          id: string;
+          order_id: string;
+          product_id: string | null;
+          name: string;
+          qty: number;
+          unit_price: number;
+          unit_cost: number | null;
+          sort: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          product_id?: string | null;
+          name: string;
+          qty: number;
+          unit_price: number;
+          unit_cost?: number | null;
+          sort?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          product_id?: string | null;
+          name?: string;
+          qty?: number;
+          unit_price?: number;
+          unit_cost?: number | null;
+          sort?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_orders: {
+        Row: {
+          id: string;
+          project_id: string;
+          customer_name: string;
+          customer_phone: string | null;
+          customer_email: string | null;
+          customer_address: string | null;
+          order_date: string;
+          delivery_date: string | null;
+          status: string;
+          discount: number;
+          delivery_charge: number;
+          notes: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          customer_name: string;
+          customer_phone?: string | null;
+          customer_email?: string | null;
+          customer_address?: string | null;
+          order_date?: string;
+          delivery_date?: string | null;
+          status?: string;
+          discount?: number;
+          delivery_charge?: number;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          customer_name?: string;
+          customer_phone?: string | null;
+          customer_email?: string | null;
+          customer_address?: string | null;
+          order_date?: string;
+          delivery_date?: string | null;
+          status?: string;
+          discount?: number;
+          delivery_charge?: number;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_partners: {
+        Row: {
+          id: string;
+          project_id: string;
+          user_id: string | null;
+          display_name: string;
+          invite_email: string | null;
+          role: string;
+          share_pct: number;
+          fixed_fee: number;
+          joined_at: string | null;
+          last_seen_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          user_id?: string | null;
+          display_name: string;
+          invite_email?: string | null;
+          role?: string;
+          share_pct?: number;
+          fixed_fee?: number;
+          joined_at?: string | null;
+          last_seen_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          user_id?: string | null;
+          display_name?: string;
+          invite_email?: string | null;
+          role?: string;
+          share_pct?: number;
+          fixed_fee?: number;
+          joined_at?: string | null;
+          last_seen_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_payments: {
+        Row: {
+          id: string;
+          project_id: string;
+          order_id: string;
+          amount: number;
+          paid_on: string;
+          received_by: string;
+          mode: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          order_id: string;
+          amount: number;
+          paid_on?: string;
+          received_by: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          order_id?: string;
+          amount?: number;
+          paid_on?: string;
+          received_by?: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_payouts: {
+        Row: {
+          id: string;
+          project_id: string;
+          from_partner: string;
+          to_partner: string;
+          amount: number;
+          paid_on: string;
+          mode: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          from_partner: string;
+          to_partner: string;
+          amount: number;
+          paid_on?: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          from_partner?: string;
+          to_partner?: string;
+          amount?: number;
+          paid_on?: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_products: {
+        Row: {
+          id: string;
+          project_id: string;
+          name: string;
+          price: number;
+          unit_cost: number | null;
+          sort: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          name: string;
+          price: number;
+          unit_cost?: number | null;
+          sort?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          name?: string;
+          price?: number;
+          unit_cost?: number | null;
+          sort?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_projects: {
+        Row: {
+          id: string;
+          name: string;
+          description: string | null;
+          start_date: string;
+          end_date: string | null;
+          status: string;
+          split_mode: string;
+          rest_mode: string;
+          currency: string;
+          next_invoice: number;
+          next_receipt: number;
+          created_by: string | null;
+          is_sample: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          description?: string | null;
+          start_date?: string;
+          end_date?: string | null;
+          status?: string;
+          split_mode?: string;
+          rest_mode?: string;
+          currency?: string;
+          next_invoice?: number;
+          next_receipt?: number;
+          created_by?: string | null;
+          is_sample?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          name?: string;
+          description?: string | null;
+          start_date?: string;
+          end_date?: string | null;
+          status?: string;
+          split_mode?: string;
+          rest_mode?: string;
+          currency?: string;
+          next_invoice?: number;
+          next_receipt?: number;
+          created_by?: string | null;
+          is_sample?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       debt_payments: {
         Row: {
           id: string;
@@ -304,6 +748,39 @@ export type Database = {
           savings_account?: boolean;
           achieved?: boolean;
           is_sample?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      incomes: {
+        Row: {
+          id: string;
+          user_id: string;
+          amount: number;
+          received_on: string;
+          source: string;
+          bpt_project_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          amount: number;
+          received_on?: string;
+          source: string;
+          bpt_project_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          amount?: number;
+          received_on?: string;
+          source?: string;
+          bpt_project_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -992,6 +1469,34 @@ export type Database = {
           total_count: number;
           match_count: number;
         }[];
+      };
+      bpt_mark_seen: {
+        Args: {
+          p_project: string;
+        };
+        Returns: undefined;
+      };
+      bpt_save_invoice: {
+        Args: {
+          p_project: string;
+          p_order: string;
+          p_payment: string;
+          p_kind: string;
+          p_number: string;
+          p_auto: boolean;
+          p_data: Json;
+          p_replaces: string;
+        };
+        Returns: Json;
+      };
+      bpt_save_order: {
+        Args: {
+          p_project: string;
+          p_id: string;
+          p_order: Json;
+          p_lines: Json;
+        };
+        Returns: string;
       };
       clear_must_change: {
         Args: Record<PropertyKey, never>;

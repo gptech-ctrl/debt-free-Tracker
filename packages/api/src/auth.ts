@@ -329,6 +329,7 @@ export const SCREENS = [
   'prepay',
   'data',
   'reminders',
+  'business',
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 

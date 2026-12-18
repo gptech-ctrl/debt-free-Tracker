@@ -30,5 +30,6 @@ const SCREEN: Record<string, Key> = {
   prepay: 'prepay',
   data: 'data',
   reminders: 'dr_rem',
+  business: 'f_business',
 };
 export const screenLabel = (t: T, s: string): string => (SCREEN[s] ? t(SCREEN[s]) : s);

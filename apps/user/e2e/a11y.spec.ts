@@ -43,6 +43,7 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     ['/savings/investments', 'Investments'],
     ['/savings/budget', null],
     ['/split', null],
+    ['/business', 'Business tracker'],
     ['/calendar', null],
     ['/emi', 'EMI calculator'],
     ['/data', 'Your data'],
@@ -56,6 +57,14 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     else await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     await page.waitForTimeout(800);
     await audit(page, path);
+  }
+  // A business project (from the sample) and its tabs.
+  await page.goto('/business');
+  await page.getByRole('button', { name: /Christmas plum cake/ }).click();
+  for (const tab of ['Overview', 'Expenses', 'Orders', 'Settle up', 'Settings']) {
+    await page.getByRole('link', { name: tab, exact: true }).click();
+    await page.waitForTimeout(800);
+    await audit(page, `business ${tab}`);
   }
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await audit(page, 'drawer');

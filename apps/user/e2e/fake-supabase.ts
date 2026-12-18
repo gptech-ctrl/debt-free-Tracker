@@ -55,6 +55,7 @@ const OWNED = new Set([
   'goals',
   'user_settings',
   'expenses',
+  'incomes',
 ]);
 const b64 = (o: unknown) => toB64u(JSON.stringify(o));
 const jwt = (u: FakeUser) =>
@@ -91,6 +92,325 @@ export class FakeSupabase {
   tables: Record<string, Record<string, unknown>[]> = {};
   private seq = 0;
   private rowSeq = 0;
+
+  // ---------------------------------------------------------------- business tracker triggers
+  private bptProjectOf(table: string, r: Record<string, unknown>): unknown {
+    if (table === 'bpt_projects') return r.id;
+    if (table === 'bpt_order_lines')
+      return this.rows('bpt_orders').find((o) => o.id === r.order_id)?.project_id;
+    return r.project_id;
+  }
+  /** Like guard_bpt_child: a closed project takes no changes (the project row itself may reopen). */
+  private bptClosed(table: string, rows: Record<string, unknown>[], body: unknown): boolean {
+    if (table === 'bpt_activity') return false;
+    if (table === 'bpt_projects') {
+      const b = (body ?? {}) as Record<string, unknown>;
+      return 'status' in b ? false : rows.some((r) => r.status === 'closed');
+    }
+    return rows.some((r) => {
+      const pid = this.bptProjectOf(table, r);
+      return this.rows('bpt_projects').some((p) => p.id === pid && p.status === 'closed');
+    });
+  }
+  private bptLog(
+    pid: unknown,
+    u: FakeUser | undefined,
+    kind: string,
+    detail: Record<string, unknown>,
+  ) {
+    if (!u) return;
+    this.rows('bpt_activity').push({
+      id: `30000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+      project_id: pid,
+      actor: u.id,
+      kind,
+      detail,
+      created_at: new Date(Date.now() + this.rowSeq).toISOString(),
+    });
+  }
+  private bptDetail(
+    table: string,
+    r: Record<string, unknown>,
+  ): [string, Record<string, unknown>] | null {
+    const name = (id: unknown) => this.rows('bpt_partners').find((p) => p.id === id)?.display_name;
+    switch (table) {
+      case 'bpt_expenses':
+        return ['expense', { title: r.title, amount: r.amount }];
+      case 'bpt_orders':
+        return ['order', { name: r.customer_name }];
+      case 'bpt_payments':
+        return [
+          'payment',
+          {
+            amount: r.amount,
+            name: this.rows('bpt_orders').find((o) => o.id === r.order_id)?.customer_name,
+          },
+        ];
+      case 'bpt_payouts':
+        return ['payout', { amount: r.amount, from: name(r.from_partner), to: name(r.to_partner) }];
+      case 'bpt_partners':
+        return ['partner', { name: r.display_name }];
+      default:
+        return null;
+    }
+  }
+  private bptInserted(table: string, made: Record<string, unknown>[], u: FakeUser | undefined) {
+    const now = new Date().toISOString();
+    const defaults: Record<string, Record<string, unknown>> = {
+      bpt_projects: {
+        status: 'active',
+        split_mode: 'equal',
+        rest_mode: 'equal',
+        currency: 'INR',
+        next_invoice: 1,
+        next_receipt: 1,
+        description: null,
+        end_date: null,
+        is_sample: false,
+        start_date: now.slice(0, 10),
+      },
+      bpt_partners: {
+        user_id: null,
+        role: 'partner',
+        share_pct: 0,
+        fixed_fee: 0,
+        invite_email: null,
+        joined_at: null,
+        last_seen_at: null,
+      },
+      bpt_products: { unit_cost: null, sort: 0 },
+      bpt_expenses: { mode: null, is_personal: false, receipt_path: null, category: 'other' },
+      bpt_orders: {
+        status: 'to_make',
+        discount: 0,
+        delivery_charge: 0,
+        delivery_date: null,
+        customer_phone: null,
+        customer_email: null,
+        customer_address: null,
+        notes: null,
+      },
+      bpt_order_lines: { product_id: null, unit_cost: null, sort: 0 },
+      bpt_payments: { mode: null },
+      bpt_payouts: { mode: null },
+    };
+    for (const r of made)
+      for (const [k, v] of Object.entries(defaults[table] ?? {})) if (r[k] === undefined) r[k] = v;
+    if (table === 'bpt_projects')
+      for (const p of made) {
+        p.created_by = u?.id;
+        this.rows('bpt_partners').push({
+          id: `20000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+          project_id: p.id,
+          user_id: u?.id,
+          display_name: u?.fullName ?? 'Owner',
+          invite_email: null,
+          role: 'owner',
+          share_pct: 0,
+          fixed_fee: 0,
+          joined_at: now,
+          last_seen_at: now,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+    if (table === 'bpt_partners')
+      for (const m of made) {
+        // link_bpt_invite: an invite to an existing account links at once.
+        const hit = !m.invite_email
+          ? undefined
+          : this.users.find((x) => x.email.toLowerCase() === m.invite_email);
+        const taken =
+          hit &&
+          this.rows('bpt_partners').some(
+            (x) => x !== m && x.project_id === m.project_id && x.user_id === hit.id,
+          );
+        if (hit && !taken) {
+          m.user_id = hit.id;
+          m.joined_at = now;
+        }
+      }
+    for (const r of made) {
+      const d = this.bptDetail(table, r);
+      if (d) this.bptLog(this.bptProjectOf(table, r), u, `${d[0]}_add`, d[1]);
+    }
+  }
+  private bptUpdated(
+    table: string,
+    old: Record<string, unknown>,
+    r: Record<string, unknown>,
+    u: FakeUser | undefined,
+  ) {
+    if (table === 'bpt_projects') {
+      if (old.status !== r.status) this.bptLog(r.id, u, `project_${String(r.status)}`, {});
+      return;
+    }
+    if (table === 'bpt_partners') {
+      // Only a placeholder becoming a real partner is logged.
+      if (!old.user_id && r.user_id)
+        this.bptLog(r.project_id, u, 'partner_joined', { name: r.display_name });
+      return;
+    }
+    const d = this.bptDetail(table, r);
+    if (!d) return;
+    if (table === 'bpt_orders' && old.status !== r.status)
+      this.bptLog(r.project_id, u, 'order_status', { ...d[1], status: r.status });
+    else this.bptLog(this.bptProjectOf(table, r), u, `${d[0]}_edit`, d[1]);
+  }
+  private bptDeleted(table: string, hit: Record<string, unknown>[], u: FakeUser | undefined) {
+    const ids = new Set(hit.map((r) => r.id));
+    if (table === 'bpt_projects') {
+      const orders = new Set(
+        this.rows('bpt_orders')
+          .filter((o) => ids.has(o.project_id))
+          .map((o) => o.id),
+      );
+      this.tables.bpt_order_lines = this.rows('bpt_order_lines').filter(
+        (l) => !orders.has(l.order_id),
+      );
+      for (const t of Object.keys(this.tables))
+        if (t.startsWith('bpt_') && t !== 'bpt_order_lines')
+          this.tables[t] = this.rows(t).filter((r) => !ids.has(r.project_id));
+      for (const i of this.rows('incomes')) if (ids.has(i.bpt_project_id)) i.bpt_project_id = null;
+      return;
+    }
+    if (table === 'bpt_orders') {
+      this.tables.bpt_order_lines = this.rows('bpt_order_lines').filter(
+        (l) => !ids.has(l.order_id),
+      );
+      this.tables.bpt_payments = this.rows('bpt_payments').filter((l) => !ids.has(l.order_id));
+      for (const i of this.rows('bpt_invoices')) if (ids.has(i.order_id)) i.order_id = null;
+    }
+    for (const r of hit) {
+      const d = this.bptDetail(table, r);
+      if (d) this.bptLog(this.bptProjectOf(table, r), u, `${d[0]}_del`, d[1]);
+    }
+  }
+  /** Like bpt_save_order: the order and its items in one step. */
+  private bptSaveOrder(
+    route: Route,
+    body: unknown,
+    json: (status: number, data: unknown) => Promise<void>,
+  ) {
+    const u = this.byToken(route);
+    const b = body as Record<string, unknown>;
+    const proj = this.rows('bpt_projects').find((p) => p.id === b.p_project);
+    if (
+      !u ||
+      !proj ||
+      !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
+    )
+      return json(400, { code: '22023', message: 'Order not found' });
+    if (proj.status === 'closed')
+      return json(403, {
+        code: '42501',
+        message: 'This project is closed.',
+        hint: 'project_closed',
+      });
+    const fields = b.p_order as Record<string, unknown>;
+    const now = new Date().toISOString();
+    let order = b.p_id
+      ? this.rows('bpt_orders').find((o) => o.id === b.p_id && o.project_id === proj.id)
+      : undefined;
+    if (b.p_id && !order) return json(400, { code: '22023', message: 'Order not found' });
+    if (order) {
+      const before = { ...order };
+      Object.assign(order, fields, { updated_at: now });
+      this.bptUpdated('bpt_orders', before, order, u);
+    } else {
+      order = {
+        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        project_id: proj.id,
+        created_by: u.id,
+        created_at: now,
+        updated_at: now,
+        ...fields,
+      };
+      this.rows('bpt_orders').push(order);
+      this.bptInserted('bpt_orders', [order], u);
+    }
+    const oid = order.id;
+    this.tables.bpt_order_lines = this.rows('bpt_order_lines').filter((l) => l.order_id !== oid);
+    (b.p_lines as Record<string, unknown>[]).forEach((l, i) =>
+      this.rows('bpt_order_lines').push({
+        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        order_id: oid,
+        sort: i,
+        created_at: now,
+        updated_at: now,
+        ...l,
+      }),
+    );
+    return json(200, oid);
+  }
+  private bptSaveInvoice(
+    route: Route,
+    body: unknown,
+    json: (status: number, data: unknown) => Promise<void>,
+  ) {
+    const u = this.byToken(route);
+    const b = body as Record<string, unknown>;
+    const proj = this.rows('bpt_projects').find((p) => p.id === b.p_project);
+    if (
+      !u ||
+      !proj ||
+      !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
+    )
+      return json(403, { code: '42501', message: 'Not a partner in this project.' });
+    if (proj.status === 'closed')
+      return json(403, {
+        code: '42501',
+        message: 'This project is closed.',
+        hint: 'project_closed',
+      });
+    const invs = this.rows('bpt_invoices');
+    let number = typeof b.p_number === 'string' && b.p_number.trim() ? b.p_number.trim() : null;
+    const old = b.p_replaces
+      ? invs.find((i) => i.id === b.p_replaces && !i.replaced_by)
+      : undefined;
+    if (b.p_replaces && !old)
+      return json(400, { code: '22023', message: 'That invoice was already replaced.' });
+    if (old) number = old.number as string | null;
+    else if (b.p_auto) {
+      const key = b.p_kind === 'invoice' ? 'next_invoice' : 'next_receipt';
+      const taken = (x: string) =>
+        invs.some((i) => i.project_id === proj.id && i.number === x && !i.replaced_by);
+      const make = (k: number) =>
+        `${b.p_kind === 'invoice' ? 'INV' : 'RCPT'}-${String(proj.start_date).slice(0, 4)}-${String(k).padStart(3, '0')}`;
+      let n = Number(proj[key]);
+      while (taken(make(n))) n++;
+      proj[key] = n + 1;
+      number = make(n);
+    }
+    if (
+      number &&
+      !old &&
+      invs.some((i) => i.project_id === proj.id && i.number === number && !i.replaced_by)
+    )
+      return json(409, {
+        code: '23505',
+        message: 'That number is already used.',
+        hint: 'number_taken',
+      });
+    const now = new Date().toISOString();
+    const id = `40000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`;
+    invs.push({
+      id,
+      project_id: proj.id,
+      order_id: b.p_order ?? null,
+      payment_id: b.p_payment ?? null,
+      kind: b.p_kind,
+      number,
+      replaced_by: null,
+      data: { ...(b.p_data as object), number },
+      created_by: u.id,
+      created_at: now,
+      updated_at: now,
+    });
+    if (old) old.replaced_by = id;
+    this.bptLog(proj.id, u, `${String(b.p_kind)}_add`, { number });
+    return json(200, { id, number });
+  }
 
   rows(table: string): Record<string, unknown>[] {
     return (this.tables[table] ??= []);
@@ -340,6 +660,14 @@ export class FakeSupabase {
       return json(200, []);
     }
     // ---------------------------------------------------------------- storage
+    if (path.startsWith('/storage/v1/object/sign/bpt-receipts/')) {
+      const key = path.replace('/storage/v1/object/sign/', '');
+      return json(200, { signedURL: `/object/sign/${key}?token=fake` });
+    }
+    if (path.startsWith('/storage/v1/object/bpt-receipts')) {
+      this.storage.push(`${method} ${path}`);
+      return json(200, method === 'DELETE' ? [] : { Key: path.replace('/storage/v1/object/', '') });
+    }
     if (path.startsWith('/storage/v1/object/avatars')) {
       this.storage.push(`${method} ${path}`);
       return json(200, method === 'DELETE' ? [] : { Key: path.replace('/storage/v1/object/', '') });
@@ -365,6 +693,16 @@ export class FakeSupabase {
       return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
 
     // ---------------------------------------------------------------- admin (§8)
+    if (path === '/rest/v1/rpc/bpt_mark_seen') {
+      const u = this.byToken(route);
+      const b = body as { p_project: string };
+      for (const m of this.rows('bpt_partners'))
+        if (m.project_id === b.p_project && m.user_id === u?.id)
+          m.last_seen_at = new Date().toISOString();
+      return json(200, null);
+    }
+    if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
+    if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
     if (path === '/rest/v1/rpc/has_accounts') return json(200, this.users.length > 0);
     if (path.startsWith('/rest/v1/rpc/admin_')) {
       const u = this.byToken(route);
@@ -534,6 +872,7 @@ export class FakeSupabase {
       if (u && this.revoked.has(u.id))
         return json(401, { code: 'PGRST301', message: 'JWT expired' });
       const rows = this.rows(tm[1]!);
+      const bpt = tm[1]!.startsWith('bpt_');
       const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       const filters = [...url.searchParams].filter(
         ([k]) => !['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k),
@@ -574,6 +913,18 @@ export class FakeSupabase {
         }
         return out(list);
       }
+      if (bpt && method !== 'GET') {
+        const touched =
+          method === 'POST'
+            ? ((Array.isArray(body) ? body : [body]) as Record<string, unknown>[])
+            : rows.filter(match);
+        if (this.bptClosed(tm[1]!, touched, body))
+          return json(403, {
+            code: '42501',
+            message: 'This project is closed.',
+            hint: 'project_closed',
+          });
+      }
       if (method === 'POST') {
         const items = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
         // Like the primary key: a row with an id that exists already is refused.
@@ -611,11 +962,14 @@ export class FakeSupabase {
             m.user_id ??= null;
             m.role ??= 'member';
           }
+        if (bpt) this.bptInserted(tm[1]!, made, u);
         return out(made);
       }
       if (method === 'PATCH') {
         const hit = rows.filter(match);
+        const before = hit.map((r) => ({ ...r }));
         for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });
+        if (bpt) hit.forEach((r, i) => this.bptUpdated(tm[1]!, before[i]!, r, u));
         return out(hit);
       }
       if (method === 'DELETE') {
@@ -626,6 +980,7 @@ export class FakeSupabase {
           debts: ['debt_payments', 'debt_id'],
           investments: ['investment_payments', 'investment_id'],
         };
+        if (bpt) this.bptDeleted(tm[1]!, hit, u);
         const kid = kids[tm[1]!];
         if (kid) {
           const ids = new Set(hit.map((r) => r.id));

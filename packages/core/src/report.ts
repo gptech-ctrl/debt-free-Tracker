@@ -5,7 +5,12 @@ import type { Jar, Spend } from './spending.ts';
 
 export interface MonthlyReport {
   month: ISOMonth;
+  /** Budget income plus other income received in the month. */
   income: number;
+  /** One-off income in the month (e.g. a business profit share). */
+  otherIncome: number;
+  /** Largest first. */
+  otherSources: { source: string; amount: number }[];
   /** Needs and wants. */
   spent: number;
   byJar: Record<Jar, number>;
@@ -29,7 +34,13 @@ export function monthlyReport(input: {
   debts: readonly Debt[];
   investmentPaid: number;
   cards: readonly { id: string; name: string }[];
+  otherIncome?: readonly { amount: number; source: string; date: string }[];
 }): MonthlyReport {
+  const other = new Map<string, number>();
+  for (const x of input.otherIncome ?? [])
+    if (x.date.startsWith(input.month)) other.set(x.source, (other.get(x.source) ?? 0) + x.amount);
+  const otherIncome = [...other.values()].reduce((a, v) => a + v, 0);
+  const income = input.income + otherIncome;
   const inMonth = input.spends.filter((s) => s.spentOn.startsWith(input.month));
   const byJar: Record<Jar, number> = { needs: 0, wants: 0, savings: 0 };
   const cats = new Map<string, number>();
@@ -50,7 +61,11 @@ export function monthlyReport(input: {
     .reduce((a, p) => a + p.amount, 0);
   return {
     month: input.month,
-    income: input.income,
+    income,
+    otherIncome,
+    otherSources: [...other]
+      .map(([source, amount]) => ({ source, amount }))
+      .sort((a, b) => b.amount - a.amount),
     spent,
     byJar,
     byCategory: [...cats]
@@ -58,7 +73,7 @@ export function monthlyReport(input: {
       .sort((a, b) => b.amount - a.amount),
     saved,
     debtPaid,
-    leftOver: input.income - spent - saved - debtPaid,
+    leftOver: income - spent - saved - debtPaid,
     bySource: [...src]
       .map(([id, amount]) => ({
         id,

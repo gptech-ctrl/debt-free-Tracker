@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useIncomes } from '../business/data';
 import {
   formatMonthLong,
   grows,
@@ -58,6 +59,7 @@ export function ReportPage() {
   const debtsQ = useDebts();
   const invsQ = useInvestments();
   const spendsQ = useSpendsFrom(`${month}-01`);
+  const incQ = useIncomes();
   const catName = useCategoryName(b?.funds ?? []);
 
   if (!b || !debtsQ.data || !invsQ.data || !spendsQ.data)
@@ -81,6 +83,11 @@ export function ReportPage() {
     debts: debtsQ.data,
     investmentPaid,
     cards,
+    otherIncome: (incQ.data ?? []).map((x) => ({
+      amount: Number(x.amount),
+      source: x.source,
+      date: x.received_on,
+    })),
   });
   const source = (id: string | null, name: string) => (id ? name : t('sp_paid_savings'));
   const empty = r.spent + r.saved + r.debtPaid === 0;
@@ -156,6 +163,7 @@ export function ReportPage() {
           <Panel title={formatMonthLong(monthDate(month), lang)}>
             <div data-testid="rp-summary">
               {line(t('rp_income'), r.income)}
+              {r.otherIncome > 0 && line(`· ${t('rp_other')}`, r.otherIncome)}
               {line(t('rp_spent'), r.spent)}
               {line(t('rp_saved'), r.saved)}
               {line(t('rp_debt'), r.debtPaid)}
@@ -165,6 +173,15 @@ export function ReportPage() {
               {t('rp_saved_h')} {t('rp_inc_note')}
             </p>
           </Panel>
+          {r.otherSources.length > 0 && (
+            <Section title={t('rp_other')}>
+              <div data-testid="rp-other">
+                {r.otherSources.map((s) => (
+                  <div key={s.source}>{line(s.source, s.amount)}</div>
+                ))}
+              </div>
+            </Section>
+          )}
           {r.byCategory.length > 0 && (
             <Section title={t('rp_cats_h')}>
               <div data-testid="rp-cats">

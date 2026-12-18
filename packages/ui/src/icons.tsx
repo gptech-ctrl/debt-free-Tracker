@@ -11,6 +11,8 @@ const PATHS = {
   savings: '<path d="M4 10h16v10H4z"/><path d="M8 10V7a4 4 0 018 0v3"/><path d="M12 14v2"/>',
   split:
     '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5"/>',
+  business:
+    '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 13h18M11 13v2h2v-2"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   // debt types
   loan: '<path d="M3 9l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
@@ -82,7 +84,7 @@ export function Icon({ name, size = 20, strokeWidth = 1.8, label, ...rest }: Ico
   );
 }
 
-export type TileKind = DebtType | 'invest' | 'savings' | 'insure' | 'goal' | 'split';
+export type TileKind = DebtType | 'invest' | 'savings' | 'insure' | 'goal' | 'split' | 'business';
 
 const TILE_ICON: Record<TileKind, IconName> = {
   loan: 'loan',
@@ -97,6 +99,7 @@ const TILE_ICON: Record<TileKind, IconName> = {
   insure: 'insure',
   goal: 'goal',
   split: 'split',
+  business: 'business',
 };
 
 const tileColor = (k: TileKind): string =>

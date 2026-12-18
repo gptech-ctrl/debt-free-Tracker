@@ -5,6 +5,8 @@ import { reportCsv } from './csv';
 const r: MonthlyReport = {
   month: '2026-12',
   income: 30000,
+  otherIncome: 0,
+  otherSources: [],
   spent: 300,
   byJar: { needs: 100, wants: 200, savings: 0 },
   byCategory: [
@@ -35,5 +37,13 @@ describe('reportCsv', () => {
       source: (_i, n) => n,
     });
     expect(neg).toContain('rp_c_summary,rp_left,-300\n');
+  });
+  it('lists other income by source, with names guarded like the rest', () => {
+    const csv = reportCsv(
+      { ...r, otherIncome: 3500, otherSources: [{ source: '=Plum cake', amount: 3500 }] },
+      (k) => k,
+      { category: (c) => c, source: (_i, n) => n },
+    );
+    expect(csv).toContain("rp_other,'=Plum cake,3500\n");
   });
 });

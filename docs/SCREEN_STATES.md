@@ -46,6 +46,9 @@ Try again), **D** = form keeps a draft through session expiry, **—** = see not
 | Savings: Compare | n/a: calculator with defaults | L | L | L | L | n/a | L | n/a: saves as you type | n/a: number boxes | n/a |
 | Savings: Budget | n/a: income comes from your profile | L | L | L | L | n/a | L | n/a: saves as you type | n/a: number boxes | n/a: saves quietly |
 | Split | built: New group | L | L | L | L | n/a | L | D (group, expense, settle) | built | built: "Group added…" |
+| Business: projects | built: "No business projects yet", New business project | L | L | L, cached projects stay | L | n/a: no search | L | — business forms are not kept through session expiry (ruling, Task 5) | built: name, partners, shares must make 100% | built: "Saved" toast, opens the new project |
+| Business: project tabs | built: "No expenses yet" / "No orders yet" with Add | L | L | L | L | n/a | L (and "This project isn't here" when removed) | — as above | built: under each field | built: toast; closed project shows a read-only banner |
+| Business: invoice builder | n/a: filled from the order | built: skeleton while a saved invoice loads | built: toast says how to fix (number taken, closed project) | L; PDF needs no network | L | n/a | built: "This invoice isn't here" | — | n/a: every field optional | built: "Saved as INV-…" and the saved invoice opens |
 | Calendar | built: "No payments this month", Add a debt | L | L | L | L | n/a | L | D (debt sheet) | built | built |
 | Spending | built: "Log your spending to see it here", Log an expense | L | L | built: logs go to the queue, "Waiting to send" tag | L | n/a | L | D (page form) | built | built: "Saved. …left today" |
 | Monthly report | built: log spending / add income | L | L | L | L | n/a | L | n/a: read only | n/a | n/a |

@@ -21,13 +21,23 @@ import { useDebts } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { typeKey } from '../debts/text';
 import { useInvestments } from '../savings/data';
+import { useProjects } from '../business/data';
+import { useAuth } from '../auth/AuthProvider';
 import styles from './calendar.module.css';
 
 const GROUPS: readonly InvestmentGroup[] = ['invest', 'savings', 'insure'];
 const evKind = (e: CalendarEvent) =>
-  e.kind === 'investment' ? investmentGroup(e.investment) : e.debt.type;
+  e.kind === 'investment'
+    ? investmentGroup(e.investment)
+    : e.kind === 'delivery'
+      ? 'business'
+      : e.debt.type;
 const evColor = (e: CalendarEvent) =>
-  e.kind === 'investment' ? GROUP_COLORS[investmentGroup(e.investment)] : DEBT_COLORS[e.debt.type];
+  e.kind === 'investment'
+    ? GROUP_COLORS[investmentGroup(e.investment)]
+    : e.kind === 'delivery'
+      ? GROUP_COLORS.business
+      : DEBT_COLORS[e.debt.type];
 
 /** Month calendar of dues (§7.14). */
 export function CalendarPage() {
@@ -36,6 +46,25 @@ export function CalendarPage() {
   const invsQ = useInvestments();
   const debts = useMemo(() => debtsQ.data ?? [], [debtsQ.data]);
   const invs = useMemo(() => invsQ.data ?? [], [invsQ.data]);
+  const bizOn = useAuth().features.business;
+  const bizQ = useProjects({ live: false, enabled: bizOn });
+  const deliveries = useMemo(
+    () =>
+      bizOn
+        ? (bizQ.data ?? []).flatMap((p) =>
+            p.orders
+              .filter((o) => o.delivery_date)
+              .map((o) => ({
+                id: `${p.id}:${o.id}`,
+                name: o.customer_name,
+                project: p.row.name,
+                date: o.delivery_date!,
+                status: o.status,
+              })),
+          )
+        : [],
+    [bizOn, bizQ.data],
+  );
   const { open } = useSheets();
   const nav = useNavigate();
   const today = startOfDay();
@@ -43,7 +72,12 @@ export function CalendarPage() {
   const [sel, setSel] = useState(() => toLocalISODate(today));
   const y = month.getFullYear();
   const m = month.getMonth();
-  const ev = useMemo(() => calendarEvents(y, m, debts, invs, today), [y, m, debts, invs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ev = useMemo(
+    () => calendarEvents(y, m, debts, invs, today, deliveries),
+    // `today` is fixed for the visit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [y, m, debts, invs, deliveries],
+  );
   const first = (new Date(y, m, 1).getDay() + 6) % 7;
   const n = daysInMonth(y, m);
   const wd = [...Array(7)].map((_, i) =>
@@ -55,7 +89,7 @@ export function CalendarPage() {
       ? ev.filter((e) => e.date.getDate() === selDate.getDate())
       : [];
   const step = (k: number) => setMonth(new Date(y, m + k, 1));
-  const isPaid = (e: CalendarEvent) => e.kind !== 'renewal' && e.paid;
+  const isPaid = (e: CalendarEvent) => (e.kind === 'debt' || e.kind === 'investment') && e.paid;
   if (!debtsQ.data || !invsQ.data)
     return <Loader queries={[debtsQ, invsQ]} labels={['ld_w_debts', 'ld_w_inv']} />;
 
@@ -116,7 +150,7 @@ export function CalendarPage() {
         </div>
         <div className={styles.legend}>
           {DEBT_TYPES.filter((ty) =>
-            ev.some((e) => e.kind !== 'investment' && e.debt.type === ty),
+            ev.some((e) => (e.kind === 'debt' || e.kind === 'renewal') && e.debt.type === ty),
           ).map((ty) => (
             <span key={ty}>
               <i style={{ borderColor: DEBT_COLORS[ty] }} />
@@ -149,6 +183,17 @@ export function CalendarPage() {
           <List>
             {selEv.length ? (
               selEv.map((e, i) => {
+                if (e.kind === 'delivery')
+                  return (
+                    <Row
+                      key={i}
+                      index={i}
+                      icon={<TypeIcon kind="business" />}
+                      title={e.name}
+                      subtitle={`${t('bz_cal_deliver')} · ${e.project}`}
+                      onClick={() => nav(`/business/${e.id.split(':')[0]}/orders`)}
+                    />
+                  );
                 const name = e.kind === 'investment' ? e.investment.name : e.debt.name;
                 const g = e.kind === 'investment' ? investmentGroup(e.investment) : null;
                 const sub =

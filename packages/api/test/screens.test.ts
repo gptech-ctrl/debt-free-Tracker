@@ -11,6 +11,7 @@ describe('screenForPath', () => {
     expect(screenForPath('/savings/retirement')).toBe('retire');
     expect(screenForPath('/split/abc')).toBe('split');
     expect(screenForPath('/reminders')).toBe('reminders');
+    expect(screenForPath('/business/abc/orders')).toBe('business');
   });
   it('ignores routes that are not screens', () => {
     expect(screenForPath('/savings')).toBeNull();

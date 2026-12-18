@@ -11,7 +11,7 @@ const GROUPS: [Parameters<ReturnType<typeof useI18n>['t']>[0], FeatureKey[]][] =
   ['ad_g_signin', ['registration', 'otp']],
   ['ad_g_debts', ['payoff', 'breakdown', 'cards']],
   ['ad_g_savings', ['invest', 'goals', 'retire', 'compare', 'budget']],
-  ['ad_g_other', ['split', 'calendar', 'emi', 'prepay', 'currency']],
+  ['ad_g_other', ['split', 'business', 'calendar', 'emi', 'prepay', 'currency']],
 ];
 
 /** Feature switches and the announcement; both reach users instantly via Realtime (§8.5). */

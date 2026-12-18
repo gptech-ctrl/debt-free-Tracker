@@ -15,6 +15,7 @@ const GUIDE_INFO: Record<GuideId, { to: string; flag?: FeatureKey }> = {
   budget: { to: '/savings/budget', flag: 'budget' },
   compare: { to: '/savings/compare', flag: 'compare' },
   split: { to: '/split', flag: 'split' },
+  business: { to: '/business', flag: 'business' },
   calendar: { to: '/calendar', flag: 'calendar' },
   report: { to: '/report' },
   moneydate: { to: '/money-date' },
@@ -51,6 +52,6 @@ export const START_STEPS: { n: number; to: string; flag?: FeatureKey }[] = [
   { n: 5, to: '/reminders' },
 ];
 
-export const FAQ_COUNT = 20;
+export const FAQ_COUNT = 23;
 /** Shown when a search finds nothing (1-based): card spends, offline, statement date. */
 export const COMMON_FAQ = [3, 7, 13];

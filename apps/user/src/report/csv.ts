@@ -27,6 +27,7 @@ export function reportCsv(
     [sum, t('rp_left'), num(r.leftOver)],
     [sum, t('rp_owed'), num(r.owedNow)],
   );
+  for (const o of r.otherSources) rows.push([t('rp_other'), o.source, num(o.amount)]);
   for (const c of r.byCategory)
     rows.push([t('rp_cats_h'), names.category(c.category), num(c.amount)]);
   for (const s of r.bySource)

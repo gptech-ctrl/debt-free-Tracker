@@ -1,135 +1,1150 @@
-# Debt-Free Tracker — Handoff
+# Debt-Free Tracker: complete handoff
 
-**Status (7 Dec 2026):** all build phases 0–13 in [`BUILD_SPEC.md`](BUILD_SPEC.md) §19 are done. There is one commit per phase.
+Last updated **18 Dec 2026**, at the merge of `business-tracker` (Business tracker). Everything
+up to `ccef442` ("Merge help-tour") is live at **https://gptech-ctrl.github.io/debt-free-Tracker/**.
+The Business tracker is merged on `main` but **not deployed yet**: run
+`npx supabase@2 db push --linked` for its migration, then publish as usual (§8).
 
-**Not deployed yet.** Nothing has run against a real Supabase project, and the Edge Functions haven't run in Deno. Everything is tested locally against a real Postgres for the database, and a faked Supabase API for the apps.
+This document is for anyone continuing the work: you, a developer, or a Claude session on
+another account. It covers:
 
-Read these first:
+- what the product is and where everything lives;
+- how to set up, test and release;
+- every decision made so far, and why;
+- everything that happened, from the first message (7 Dec) to the last.
 
-1. [`README.md`](../README.md): setup, checks, deploy steps, phase checklist.
-2. [`BUILD_SPEC.md`](BUILD_SPEC.md): the spec. Where it disagrees with the prototype, the spec wins.
-3. `reference/index.html` and `reference/admin.html`: the prototype. It is the source of truth for UI and wording.
+Read the first four sections before changing anything. The full technical reference
+(versions, architecture, data model, every route, security, performance, CI) is in §16.
+
+> **No secrets are in this document or in the repo.** Where a key or password is needed, it
+> says *where it lives*, never its value. Keep it that way: never paste keys, tokens, the
+> database password, the service-role key or the Gmail app password into a chat or a commit.
 
 ---
 
-## 1. What it is
+## Contents
 
-Two installable web apps (PWAs) on Supabase:
+1. [Quick start for a new session](#1-quick-start-for-a-new-session)
+2. [Where everything lives](#2-where-everything-lives)
+3. [The product](#3-the-product)
+4. [Rules that keep the code consistent](#4-rules-that-keep-the-code-consistent)
+5. [Architecture and code map](#5-architecture-and-code-map)
+6. [Backend: database, functions, auth](#6-backend-database-functions-auth)
+7. [Testing](#7-testing)
+8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
+9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
+10. [Full history, 7–18 Dec 2026](#10-full-history-718-dec-2026)
+11. [Decisions and their reasons](#11-decisions-and-their-reasons)
+12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
+13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
+14. [Documents and demos made outside the repo](#14-documents-and-demos-made-outside-the-repo)
+15. [Appendix: how the update packages work](#15-appendix-how-the-update-packages-work)
+16. [Technical reference: stack, architecture, data model, routes, security, performance, CI](#16-technical-reference)
 
-- **User app** (`apps/user`, port 5173): debts and payoff planning, home dashboard, calendar, savings (investments, goals, retirement, compare/NPV, budget), shared expenses (split), reminders, profile and data tools. English and Malayalam, any currency.
-- **Admin app** (`apps/admin`, port 5174): dashboard, user list and detail with audit log, admin actions, feature flags, announcement, demo data (staging only).
+---
 
-## 2. Stack
+## 1. Quick start for a new session
 
-- pnpm 10 workspaces + turbo.
-- React 18 + Vite 6, TypeScript strict.
-- Routing and data: react-router v6, TanStack Query v5 (cached in IndexedDB for offline reading).
-- PWA: vite-plugin-pwa.
-  - User app: custom service worker (`src/sw/sw.ts`, injectManifest) with push support.
-  - Admin app: generated service worker (generateSW).
-- Supabase: Postgres with RLS, Auth, Realtime, Storage (avatars), Edge Functions (Deno).
-- Tests: Vitest (unit), Playwright (end-to-end, against a fake Supabase), SQL tests on a throwaway Postgres.
-- Hosting: Vercel, one project per app.
+**The owner's set-up:**
 
-## 3. Repository map
+- Mac, no Homebrew, Node 24, pnpm via `npx`/corepack issues (see §13).
+- GitHub Desktop is used for commits and pushes.
+- The Supabase CLI is run with `npx`.
+- The owner is not a developer. Give one command at a time, in its own code block, and say
+  what to look for after running it.
+
+**Recommended way to continue in a new Claude account:**
+
+1. Connect GitHub in Claude (Settings → Connectors → GitHub).
+2. Start a Claude Code session on the repo **`gptech-ctrl/debt-free-Tracker`** (public). It
+   has the full source, the same as the private repo plus the Pages workflow.
+3. Paste this as the first message:
+
+   > Read `docs/HANDOFF.md`, `README.md`, `docs/BUILD_SPEC.md` and `docs/SCREEN_STATES.md`
+   > before doing anything. Then run the checks in HANDOFF §7 to confirm the repo is green.
+   > Work on a branch, follow HANDOFF §4, and do not touch my production Supabase without
+   > asking.
+
+4. With push access, the session can push a branch and you merge it. Pushing to `main`
+   deploys the site automatically (§8).
+   - If the session can't push, use the zip "update packages" (§15), the way this project
+     has worked so far.
+
+**First commands in a fresh checkout:**
+
+```bash
+pnpm install
+cp .env.example .env      # fill in VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY for local dev
+pnpm dev                  # user app :5173, admin :5174
+```
+
+---
+
+## 2. Where everything lives
+
+| What | Where |
+|---|---|
+| Live user app | https://gptech-ctrl.github.io/debt-free-Tracker/ (links use `#/`, e.g. `…/#/debts`) |
+| Live admin app | https://gptech-ctrl.github.io/debt-free-Tracker/admin/ |
+| Public repo (hosts the site) | https://github.com/gptech-ctrl/debt-free-Tracker. On the Mac: `~/Documents/GitHub/debt-free-Tracker` |
+| Private repo (the original) | `gptech-ctrl/debt-free`. On the Mac its folder is a different one from the public folder. Note that macOS treats `debt-free-tracker` and `debt-free-Tracker` as the **same** folder, so the update script refuses to write the private copy into the public folder. |
+| Supabase project | ref `wphfrmrqoejwsitbgcfy` ("Debt-Free Tracker Project"), free tier. URL `https://wphfrmrqoejwsitbgcfy.supabase.co` |
+| Hosting | GitHub Pages, built by `.github/workflows/pages.yml` on every push to `main` (about 2 min) |
+| CI | `.github/workflows/ci.yml`: format check, lint, typecheck, tests, build, e2e, DB type check |
+| Spec | `docs/BUILD_SPEC.md` (the original build spec; where it disagrees with the prototype, the spec wins) |
+| UI and copy source of truth | `reference/index.html`, `reference/admin.html` (the original prototype) |
+| Screen states matrix | `docs/SCREEN_STATES.md` |
+| Pages hosting notes | `docs/GITHUB_PAGES.md` |
+| Reel / DM links to the free tools | `docs/REEL_LINKS.md` |
+| Design docs and plans for each feature since 16 Dec | `docs/superpowers/specs/`, `docs/superpowers/plans/` |
+| Branded email templates | `supabase/templates/confirmation.html`, `recovery.html` (the live copies are pasted in the Supabase dashboard) |
+| Branding (name, colours, admin allowlist placeholder) | `app.config.ts` |
+
+---
+
+## 3. The product
+
+Debt-Free Tracker helps households in Kerala and India get out of debt and build savings. It
+has two installable web apps (PWAs) in **English and Malayalam**, with any currency (₹ by
+default).
+
+### User app (`apps/user`)
+
+**Signed out:**
+
+- Sign in with email or mobile number plus password.
+- Sign up with a 6-digit email code.
+- Forgot password: the 6-digit code is emailed as soon as you tap Continue, and the reset
+  form opens.
+- Privacy and Terms pages.
+- The free money tools and Learn work without an account (below).
+
+**Signed in.** Bottom tabs on phones, top tabs on wide screens. The profile drawer opens from
+the avatar.
+
+| Area | What it does |
+|---|---|
+| Home | Debt-free date (hero), payoff chart against minimum-only payments, four stat tiles, "safe to spend today", progress and streak, card bill prompts, habit banners, money tools, sample data load and clear |
+| Debts | My debts: loans, gold loans, credit cards, chitty/kuri, Pay Later, money lent and borrowed. Payments with undo. Payoff plan (avalanche or snowball, plus extra each month). Breakdown. **Credit cards**: limit, issuing bank, statement day; asks for the bill the day after each statement date. **A new card asks for its details first; the current bill comes later.** |
+| Savings | Investments and insurance (SIP, RD, FD, PPF, NPS, policies; dues with Mark paid), Goals (timeline, "need it by"), Retirement planner, Compare (NPV), Budget rules (**Salary jars 50/30/20** by default) |
+| Split | Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
+| Calendar | Every EMI, bill, SIP and goal deposit by month, plus business order delivery dates |
+| **Business tracker** (`/business`, drawer item just above the EMI calculator) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), products with margin, orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
+| Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). |
+| Monthly report (`/report`) | Income, spent, saved, debts paid (card bills left out, because their spends are already in Spent), left over, by category, by what paid. CSV and print. |
+| Money Date | A monthly 15-minute checklist with a reminder |
+| Reminders | Web push before due dates, or add due dates to the phone calendar (.ics) |
+| Your data | Backup, restore, sample data, erase everything |
+| Profile, change password, language, currency, EMI calculator, prepayment calculator, install the app, delete my account | in the drawer |
+| **Help** (`/help`) | Getting started (5 steps), a guide for each of 20 features (`/help/guides/<id>`; guides for switched-off features are hidden), and an FAQ of 20 questions with typo-tolerant search. The **?** button in the header opens the guide for the current screen. |
+| **Guided tour** | Offered right after sign-up, before the "install the app" prompt. It loads sample data only if the account has none of its own. 6 stops (5 if Savings is switched off), with Back, Next and Skip, and Escape to end. At the end, "Clear samples and start mine" or "Keep exploring". It can be replayed from Help. Done or skipped is stored per device in localStorage `dft.tour.<uid>`. |
+| Free money tools (`/tools/rules`, `/loan`, `/small`, `/hike`) | No account needed. Numbers can be prefilled from the link (for reels and DMs). |
+| Learn (`/learn/basics`, `/safety`, `/quiz`) | 10 money rules, a safety-net module, a 60-second quiz with a shareable score card |
+
+### Admin app (`apps/admin`, served at `/admin/`)
+
+- The admin's access is checked on the server.
+- Dashboard.
+- Users: paged 20 at a time, with debounced search.
+- User detail with an audit log.
+- Actions: reset email, temporary password, role, disable or enable, delete, demo data
+  (staging only).
+- Feature controls: flags for each feature.
+- Announcement shown on Home.
+- The admin app has its own sign-in and is never linked from the user app.
+
+### Feature flags
+
+Stored in `app_config.features` and set in the admin app. All are on by default.
+
+| Flag | Turns on or off |
+|---|---|
+| `registration` | sign-up |
+| `otp` | email codes |
+| `payoff`, `breakdown`, `cards` | Debts sub-views |
+| `invest`, `goals`, `retire`, `compare`, `budget` | Savings tabs (the Savings tab disappears if all five are off) |
+| `split`, `calendar` | those tabs |
+| `emi`, `prepay` | the calculators |
+| `currency` | the currency picker |
+| `business` | the Business tracker (drawer item, route, calendar deliveries, help guide) |
+
+Help hides guides for switched-off features, and the tour skips the Savings stop when Savings
+is off.
+
+### The 10 screen states
+
+Every screen has defined behaviour for these ten states (see `docs/SCREEN_STATES.md`):
+
+1. Empty
+2. Loading
+3. Error
+4. Offline
+5. Slow network
+6. No results
+7. Permission denied
+8. Session expired
+9. Form validation
+10. Success
+
+In dev and test builds only, `?state=<name>` previews each state.
+
+---
+
+## 4. Rules that keep the code consistent
+
+- **Calculations belong only in `packages/core`.**
+  - It has no dependencies; ESLint blocks React, Supabase and `@dft/*` imports there.
+  - Never use `toISOString()` for calendar dates; use the helpers in `dates.ts`, which work
+    in local and IST dates.
+- **Copy (text):**
+  - Port strings from the prototype where they exist.
+  - New strings go in **both** `packages/i18n/src/en.json` and `ml.json`, and their keys in
+    `added-keys.json`.
+  - Tests fail if the two languages differ in keys or `{placeholders}`, or if a `t('key')`
+    used in the code doesn't exist.
+  - A quick way to add keys: write a JSON file `{ "key": ["English", "Malayalam"] }` and
+    merge it into the three files with a small script.
+  - Malayalam written so far was produced by Claude and still needs a native speaker's review
+    (§12).
+- **Copy style:**
+  - Plain, short, friendly.
+  - Say what happened and what to do next. Never a bare "Something went wrong".
+  - Name buttons exactly as they are labelled in the app. Help text is checked against real
+    labels.
+- **Money** always goes through `apps/*/src/lib/money.ts` (`formatMoney` / `formatCompact`).
+- **Database changes:**
+  1. Add a new migration (never edit an applied one).
+  2. Add a SQL test in `supabase/tests`.
+  3. Run `pnpm db:types` and commit the regenerated `database.types.ts` (CI checks for
+     differences).
+  4. Add any new RPC to `API_FUNCTIONS` in `scripts/gen-db-types.mjs`.
+- **Edge Functions** import shared code from `supabase/functions/_shared/`.
+  - That folder is generated by `node scripts/copy-core-to-functions.mjs` and gitignored.
+  - Run that script before deploying functions.
+- **Every API call used by the apps** needs a handler in the fake Supabase
+  (`apps/user/e2e/fake-supabase.ts`). The e2e tests and the browser demo both run on it.
+- **Lint** allows 0 warnings. Run `pnpm format` before committing and `pnpm format:check`
+  last.
+- **Work method used since 16 Dec** ("superpowers" skills):
+  1. Brainstorm and design doc in `docs/superpowers/specs`.
+  2. Plan in `docs/superpowers/plans`.
+  3. Test first: write the failing test, watch it fail, then make it pass.
+  4. Work on a branch.
+  5. A fresh reviewer reads the whole branch before merge.
+  6. Fix findings with a failing test first.
+  7. Merge to main.
+- **Commits** end with the attribution lines the session gives. No model names in code or
+  commit text.
+- **Security habits:**
+  - Only the anon/publishable key goes in the browser or in GitHub Variables.
+  - Never commit `.env`.
+  - No `dangerouslySetInnerHTML` with user input.
+  - Every new table gets row-level security (RLS) and a SQL test.
+
+---
+
+## 5. Architecture and code map
+
+### Stack
+
+| Area | Tools |
+|---|---|
+| Repo | pnpm 10 workspaces, turbo |
+| Apps | React 18, Vite 6, TypeScript (strict), react-router 7 |
+| Data | TanStack Query v5, persisted to IndexedDB (`keyval-store`) for offline reading |
+| PWA | vite-plugin-pwa. User app: a custom service worker (`src/sw/sw.ts`, push). Admin app: a generated service worker. |
+| Supabase | Postgres with RLS, Auth, Realtime, Storage (avatars), Edge Functions (Deno) |
+| Tests | Vitest, Playwright (phone 390×844 and desktop 1280×900) against a fake Supabase, and SQL tests on a throwaway Postgres |
+
+### Builds
+
+| Command | What it builds |
+|---|---|
+| `pnpm build` | The normal build (Vercel-style, with `vercel.json` headers) |
+| `pnpm pages:build` | The GitHub Pages build: HashRouter, CSP in `<meta>` tags, admin under `/admin/` |
+| `pnpm demo:build` | The no-backend browser demo (the fake Supabase in the browser) |
+
+### Code map
 
 ```
 apps/user/src
-  app/        shell, tab bar, drawer, install UI, update toast
-  auth/       sign in/up, OTP, forgot password, Turnstile
-  home/ debts/ savings/ split/ calendar/ more/   feature screens
-  lib/        i18n, money (currency), query + persistence, service worker, install, online
-  sw/         service worker (push handling)
-  gallery/    design-system gallery (dev only, VITE_GALLERY)
-apps/user/e2e   Playwright specs + fake-supabase.ts (shared with admin)
-apps/admin/src  auth/, pages/ (Dashboard, Users, UserDetail, FeatureControls), lib/
-packages/core   pure calculations: payoff, loans, cards, investments, goals,
-                retirement, NPV, budget, split, calendar, reminders, ICS, demo data
-packages/api    Supabase queries per area + database.types.ts + mappers
-packages/ui     tokens, global styles, shared components, charts
+  app/        Shell (header, tabs, drawer, install/welcome, the ? button), install UI
+  auth/       sign in/up, verify email, forgot/set password, Turnstile
+  home/ debts/ savings/ split/ calendar/ spend/ report/ habits/ more/
+  help/       HelpPage, guides.ts (feature map), search.ts (FAQ search + route→guide)
+  tour/       TourProvider (overlay, spotlight, steps), context.ts (useTour, tourDone)
+  tools/ learn/ legal/   public pages
+  lib/        i18n, money, query persistence, outbox (offline spends), drafts, sample data,
+              Loader (loading/error/slow states), service worker, online status
+  dev/        ?state= preview (dev/test builds only)
+  sw/         service worker
+apps/user/e2e   Playwright specs + fake-supabase.ts (also used by the admin tests and the demo)
+apps/admin/src  auth/, pages/ (Dashboard, Users, UserDetail, FeatureControls)
+packages/core   payoff, loans, cards (bill due, statement), investments, goals, retirement,
+                NPV, budget/jars, spending, habits, tools, split, calendar, reminders, ICS,
+                monthly report, demo data
+packages/api    Supabase queries per area, mappers, database.types.ts, timedFetch (20 s limit)
+packages/ui     tokens, styles, components (AppHeader with onAdd/onHelp, Sheet, Drawer,
+                Form/FieldGrid with subgrid alignment, Stats, Charts, Skeleton, Toast…), icons
 packages/i18n   en.json, ml.json, added-keys.json, t()
-supabase/       migrations (9), tests (SQL), functions (4), config.toml
-scripts/        db-test.sh, gen-db-types.mjs, copy-core-to-functions.mjs
+supabase/       migrations (16), tests (SQL), functions (3 + _shared), templates, config.toml
+scripts/        db-test.sh, gen-db-types.mjs, copy-core-to-functions.mjs, pages-finish.mjs,
+                serve-static.mjs
+reference/      original prototype HTML
 ```
 
-## 4. Rules that keep the code base consistent
+### Tour targets
 
-- **All calculations belong in `packages/core`.** It has no dependencies, and ESLint blocks React, Supabase and `@dft/*` imports there. Never use `toISOString()` for calendar dates; use the local-date helpers in `dates.ts`.
-- **Never invent copy.** Port strings from the prototype.
-  - Genuinely new strings go in `packages/i18n/src/added-keys.json` and also in `en.json` and `ml.json`.
-  - Tests check that the two languages have the same keys with the same placeholders, and that every `t('key')` used in the code exists.
-- **Money** goes through `apps/*/src/lib/money.ts` (`formatMoney` / `formatCompact`). They follow the user's chosen currency.
-- **Database changes:**
-  1. Add a new migration file.
-  2. Add a SQL test in `supabase/tests`.
-  3. Run `pnpm db:types`. CI checks for differences in `database.types.ts`.
-  4. If you added a new RPC, add it to `API_FUNCTIONS` in `scripts/gen-db-types.mjs`, or it is left out of the generated types.
-- **Edge Functions** import core, i18n and api code via `supabase/functions/_shared/`. That folder is generated by `pnpm functions:copy-core` and gitignored, so run that script before serving or deploying functions.
-- Lint uses `--max-warnings=0`. Run `pnpm format` before committing.
+The tour finds its targets by `data-tour` attributes:
 
-## 5. Running and testing
+| Attribute | Element |
+|---|---|
+| `debtfree` | Home hero |
+| `add` | the header + button |
+| `help` | the header ? button |
+| `debts` | the My debts list |
+| `spend` | the Spending add form |
+
+The Savings stop uses `nav a[href$="/savings"]`. If a target is missing, the card is shown in
+the centre after 2.5 s.
+
+---
+
+## 6. Backend: database, functions, auth
+
+### Migrations (`supabase/migrations`, in order)
+
+1. `…0100_schema` to `…0900_reminders` (7 Dec): schema, helpers, triggers, RLS, RPCs, seeded
+   config, auth support, admin support, reminders (pg_cron + pg_net).
+2. `20261214000100_security_hardening`, `…0200_input_limits` (14 Dec): the security audit
+   fixes and server-side size limits on text and JSON fields.
+3. `20261216000100_salary_jars`, `…0200_spending_habits` (16 Dec): jars and the expenses
+   table.
+4. `20261216000300_remove_recovery_codes` (16 Dec): the table and its flag are dropped.
+5. `20261216000400_admin_users_paged` (16 Dec): the admin users list in pages.
+6. `20261217000100_cards_paid_with` (17 Dec): card statement day and last bill, plus Paid
+   from on spends.
+7. `20261218000100_business_tracker` (18 Dec): the `bpt_*` tables (projects, partners,
+   products, expenses, orders, order lines, payments, payouts, invoices, business details,
+   activity), `incomes`, the private `bpt-receipts` storage bucket, and the RPCs
+   `bpt_mark_seen`, `bpt_save_order` (order + items in one transaction) and
+   `bpt_save_invoice` (INV-/RCPT- numbering that skips hand-typed numbers). **Not yet pushed
+   to production.**
+
+### Access rules
+
+- Users reach only their own rows.
+- Split groups are visible to their members.
+- Business projects are visible to their partners. Only the owner changes shares, invites,
+  closes, reopens, deletes the project or deletes invoices. A closed project refuses every write
+  with the hint `project_closed`. Receipts live in `bpt-receipts/<project id>/…`, readable by
+  partners only, through 5-minute signed links.
+- Admins read through `admin_*` RPCs only.
+- `notifications_log` is closed to clients, and push subscriptions are hidden from admins.
+
+### Edge Functions (`supabase/functions`)
+
+- **`delete-account`:** refuses to delete the last admin (409).
+- **`admin-user-action`:** every action is audited and the last-admin rule applies. Demo data
+  only works when `ALLOW_DEMO` is set.
+- **`send-reminders`:**
+  - Runs every 15 minutes via pg_cron.
+  - Protected by the `x-cron-secret` header.
+  - Sends web push in each user's chosen time window, each reminder once.
+  - Also sends the card statement reminders.
+- The Edge Function `verify-recovery-code` was **removed** (recovery codes are gone).
+
+### Auth
+
+- Email + password, with a 6-digit email code to confirm sign-up and to reset the password.
+- Mobile number sign-in works by looking up the email **after** checking the password.
+- Admin is granted only after email confirmation, for emails in `admin_allowlist`. The real
+  email is kept out of the repo.
+- Password reset and disabling an account sign the user out everywhere.
+- Optional Cloudflare Turnstile.
+
+---
+
+## 7. Testing
+
+Run all checks in this order (each must pass):
 
 ```bash
-pnpm install && cp .env.example .env && pnpm dev
-pnpm format && pnpm lint && pnpm typecheck && pnpm test && pnpm build
-cd apps/user  && npx playwright test --trace off   # 64 tests
-cd apps/admin && npx playwright test --trace off   # 6 tests
-pnpm db:test   # needs Postgres 15+ binaries (initdb, pg_ctl, psql)
+pnpm -s format        # then:
+pnpm -s lint && pnpm -s typecheck && pnpm -s test && pnpm -s build
+pkill -f "vite preview"; (cd apps/user && npx playwright test --trace off)    # 206 tests
+(cd apps/admin && npx playwright test --trace off)                            # 22 tests
+(cd apps/user && pkill -f serve-static.mjs; pnpm -s e2e:pages && pnpm -s e2e:crawl)  # 5 + 76
+pnpm -s db:test && pnpm -s db:types && git diff --stat   # needs Postgres 15+ binaries
+pnpm demo:build && pnpm audit
+node scripts/copy-core-to-functions.mjs    # before checking or deploying functions
+pnpm -s format:check  # last
 ```
 
-Last full run: everything green.
+### Last full run (18 Dec, Business tracker merge)
 
-- Unit tests: 201 (core 111, api 61, ui 12, user 10, i18n 7).
-- SQL assertions: 189.
-- End-to-end:
-  - The user app suite had one flaky test, which passed on retry.
-  - The split test is the most timing-sensitive.
+Everything passed:
 
-End-to-end notes:
+| Suite | Result |
+|---|---|
+| Unit: core | 180 |
+| Unit: api | 102 |
+| Unit: user | 41 |
+| Unit: ui | 16 |
+| Unit: i18n | 7 |
+| Unit: admin | 5 |
+| User app e2e | 228 (phone + desktop; one Split test flaked once under load and passed 16/16 alone) |
+| Admin e2e | 22 |
+| Pages build | 5 |
+| Click-everything crawl | 76 |
+| `pnpm audit` | no known vulnerabilities |
 
-- Apps are built with `vite build --mode e2e` using `.env.e2e`.
-- Supabase is mocked with `page.route` in `apps/user/e2e/fake-supabase.ts`. When you add an API call, add its handler there.
-- Service workers are blocked during tests. PWA behaviour is covered by `pwa.spec.ts`.
-- Run `pkill -f "vite preview"` first if a previous run left a server on the port.
-- `a11y.spec.ts` runs axe and fails on serious or critical WCAG 2.1 AA problems.
+SQL tests (`pnpm db:test`) passed, including `95_business` (70 assertions). Deno check of the
+Edge Functions passed.
 
-## 6. Backend summary
+### Notes
 
-- **Migrations:** schema, helpers, triggers, RLS, RPCs, seeded config, auth support, admin support, reminders.
-- **Access rules (RLS):** users see only their own rows. Split groups are visible to members. Admins read data through `admin_*` RPCs only and cannot read push subscriptions. `notifications_log` is closed to clients.
-- **Edge Functions:**
-  - `delete-account`: blocks deleting the last admin (returns 409).
-  - `admin-user-action`:
-    - Actions: reset email, temporary password, role, disable/enable, delete, demo data.
-    - Every action writes the audit log, and the last-admin rule is enforced.
-    - Demo data only works with `ALLOW_DEMO`.
-  - `send-reminders`:
-    - Scheduled every 15 minutes by pg_cron, using pg_net and two Vault secrets.
-    - Protected by an `x-cron-secret` header.
-    - Sends web push in each user's chosen time window, and logs each reminder so it is sent only once.
-- **Feature flags** (`app_config.features`) are all on by default. If every Savings feature is off, the Savings tab is hidden.
+- The e2e tests run on a build made with `--mode e2e` (`.env.e2e` points at a made-up host).
+  The fake Supabase intercepts that host, so "blocked host `dft-e2e.supabase.co`" lines in a
+  sandbox are expected.
+- `layout.spec.ts` checks that inputs in the same row line up. `a11y.spec.ts` runs axe
+  (WCAG 2.1 AA).
+- `states-dev.spec.ts` covers the `?state=` previews.
+- `help.spec.ts` and `tour.spec.ts` cover Help and the tour, including:
+  - a double tap on Take the tour;
+  - samples that fail to load;
+  - Savings switched off;
+  - Escape after a click outside the card.
+- To check the Edge Functions with Deno in a sandbox: install deno from npm
+  (`npm i deno`), copy the functions, then run `deno check */index.ts`.
+- To check the live site without signing in:
+  - fetch `https://gptech-ctrl.github.io/debt-free-Tracker/` and grep its `assets/App-*.js` /
+    `index-*.js` for a new string;
+  - or load the `#/` routes with Playwright.
+  - Don't create accounts on production without asking the owner.
 
-The full deploy checklist (secrets, Vault, cron, first admin, Vercel environment variables) is in the README under **Deploy**.
+---
 
-## 7. Known gaps and decisions to make
+## 8. Releasing: from code to the live site
 
-| # | Item | Notes |
-|---|------|-------|
-| 1 | `email_for_reset` (forgot password by mobile) still returns the email for a known number | Sign-in no longer does (`email_for_phone_login` checks the password first). The reset lookup is tightly rate-limited; to close it, send the reset code server-side |
-| 2 | `/privacy` and `/terms` pages don't exist | Needs real legal text from the owner |
-| 3 | Malayalam strings need native review | Especially the `rem_*`, `off_*`, `upd_*` and `ad_*` keys added during the build |
-| 4 | Edge Functions have never run in Deno | Imports from core don't have `.ts` extensions; run `supabase functions serve` and fix what it flags |
-| 5 | Blocking writes while offline only covers form submits | Other kinds of writes (for example swipe actions) rely on the request failing |
-| 6 | Forms use plain controlled React, not React Hook Form + Zod | Validation lives in core/api helpers |
-| 7 | Investment rows in the Calendar link to `/savings` | Could deep-link to the investment |
-| 8 | No push notifications for split expenses | The spec allows this; not built |
-| 9 | Lighthouse 12 has no PWA score | PWA behaviour is covered by end-to-end tests instead |
-| 10 | The content policy (CSP) allows `*.supabase.co` | If Supabase uses a custom domain, add it to both `vercel.json` files |
+1. Merge the work into `main` (all checks green).
+2. Get it into the public repo:
+   - **Direct:** push to `gptech-ctrl/debt-free-Tracker` `main`. The Pages workflow builds and
+     deploys in about 2 minutes.
+   - **Packages** (how it has been done so far): make `debt-free-public.zip` and
+     `debt-free-private.zip` (§15). The owner unzips them into Downloads and runs:
 
-## 8. Suggested next steps
+     ```bash
+     bash ~/Downloads/debt-free-public/update-public.sh
+     ```
 
-1. Create a staging Supabase project and Vercel projects; follow the README Deploy section.
-2. Serve the Edge Functions in Deno and fix import problems (#4).
-3. Run a manual smoke test on a real phone: install, push reminder, offline read, update toast.
-4. Settle items 1–3 above before a public launch.
-5. Add CI secrets and a staging deploy step to `.github/workflows/ci.yml` if wanted. CI currently runs format check, lint, typecheck, tests, build, end-to-end and the DB type check.
+     ```bash
+     bash ~/Downloads/debt-free-private/update-private.sh <private repo folder>
+     ```
+
+     Then they commit and push each repo in GitHub Desktop.
+3. **If migrations changed:** from the repo folder on the Mac:
+
+   ```bash
+   npx supabase@2 db push --linked
+   ```
+
+   - The first time: `npx supabase@2 login`, then
+     `npx supabase@2 link --project-ref wphfrmrqoejwsitbgcfy` (asks for the DB password).
+   - Use `--remote` / `--linked`. Without it the CLI targets a local Docker stack, which the
+     Mac doesn't have.
+4. **If functions changed:**
+
+   ```bash
+   node scripts/copy-core-to-functions.mjs && npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy
+   ```
+
+   Do the same for `admin-user-action` and `delete-account` when they change. Use
+   **supabase@2**: CLI v3.6.0 failed to bundle the `_shared` files.
+5. Check the live site: the new JS bundle name appears, and the new strings are in it.
+   Users may need to close and reopen the app once, because the service worker serves the old
+   version first.
+
+---
+
+## 9. Production setup (what is configured where)
+
+Values are never written here; only where they are set.
+
+| Setting | Where | Status |
+|---|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | GitHub public repo → Settings → Secrets and variables → Actions → **Variables** | set (the site talks to Supabase) |
+| `VITE_TURNSTILE_SITE_KEY`, `VITE_VAPID_PUBLIC_KEY` | same place, optional | check (push reminders need the VAPID key) |
+| Pages source | public repo → Settings → Pages → Source: GitHub Actions | set |
+| Site URL `https://gptech-ctrl.github.io/debt-free-Tracker/` + Redirect URLs (that address and `…/admin/`) | Supabase → Authentication → URL Configuration | set on 16 Dec |
+| Custom SMTP: a separate Gmail account for the app, `smtp.gmail.com:465`, a Google **app password**, sender name "Debt-Free Tracker", 60 s between emails | Supabase → Authentication → Emails → SMTP Settings | set (the free tier needs custom SMTP to edit templates and to email non-team users) |
+| Email templates "Confirm signup" and "Reset password" (branded with the logo, 6-digit `{{ .Token }}`, English + Malayalam). Subjects: "Your Debt-Free Tracker code", "Reset your Debt-Free Tracker password". | Supabase → Authentication → Emails → Templates (copies in `supabase/templates/`) | set |
+| Email OTP length **6**, expiry **600 s** | Supabase → Authentication → Sign In / Providers → Email | set (it was 8 digits, which caused the "code expired" error) |
+| Function secrets `USER_APP_URL`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and `ALLOW_DEMO` only on staging) | `npx supabase@2 secrets set NAME=value` | `USER_APP_URL` advised on 16 Dec. Confirm the others with `npx supabase@2 secrets list`. |
+| Reminder cron: extensions `pg_cron`, `pg_net`; Vault secrets `project_url` and `cron_secret` | Supabase dashboard (Database → Extensions; Vault) | check that the cron job runs (Database → Cron) |
+| First admin | SQL: `insert into public.admin_allowlist (email) values ('<owner email>') on conflict do nothing;` then sign up, or `update profiles set role='admin' where email=…` | done by the owner |
+| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** |
+| `send-reminders` function | deployed 17 Dec (with supabase@2) | done |
+| Private repo `.env` | the owner's Mac only (gitignored) | never commit or overwrite it |
+
+---
+
+## 10. Full history, 7–18 Dec 2026
+
+This is every request, in order, with what was done.
+
+### 7 Dec: the build
+
+- The owner uploaded `Debt-Free-Tracker-Build-Spec.md` and a starter kit (zip) and gave the
+  repo `gptech-ctrl/debt-free`. Phases 0–13 of the spec were built, one commit each:
+  - **Phase 0** monorepo and tooling;
+  - **1** core maths;
+  - **2** Supabase schema, RLS, RPCs;
+  - **3** design system;
+  - **4** auth;
+  - **5** Debts;
+  - **6** Home and Calendar;
+  - **7** Savings;
+  - **8** Split;
+  - **9** drawer pages;
+  - **10** Admin;
+  - **11** Reminders;
+  - **12** PWA;
+  - **13** hardening.
+- The owner asked why 82% of the context was used with 65% of the work pending; "complete all
+  the phases" was the answer. A handoff doc was written, and all phases were given as a single
+  zip for manual upload (there was no GitHub access from the session).
+- **Local setup help:**
+  - `corepack enable` failed with EACCES. pnpm was set up another way.
+  - Homebrew is missing and Docker isn't installed, so the CLI was used via `npx supabase`
+    against the hosted project instead of a local stack.
+  - The Supabase project `wphfrmrqoejwsitbgcfy` was created, linked (needs `supabase login`),
+    and the migrations were pushed.
+  - The first admin had to be added to `admin_allowlist`; the table was empty.
+  - The `.env` was filled in.
+  - "Port 5173 in use": an old dev server was still running.
+- Asked how to host for free without a domain: GitHub Pages was suggested (built on 16 Dec).
+
+### 8–10 Dec: documents, demo, UI fixes
+
+- Made a BRD and FRD, user stories with acceptance criteria, and an 11-slide pitch deck
+  (§14).
+- Made an **HTML browser demo** that needs no backend (`pnpm demo:build`, fake Supabase in the
+  browser). A full-screen sweep fixed broken UI, and the install-card icon is now loaded
+  relative to the app base (a comment on the demo artifact).
+- "Why no PWA install option?" Because `pnpm dev` has no service worker. Use the production
+  build or the hosted HTTPS site. On iPhone, use Share → Add to Home Screen.
+- Exported the whole chat as Markdown, and produced a test report (460 checks, all passing,
+  11 defects found and fixed).
+
+### 14–15 Dec: security
+
+The owner asked for a full security pass ("don't want my vibe coded website to get hacked …
+for the entire build"). What was done:
+
+- Only public keys are in the browser.
+- The admin app is separate and not indexed; admin is checked on the server.
+- Mobile sign-in checks the password first.
+- Admin only after email confirmation.
+- Password reset and disable sign the user out everywhere.
+- RLS on every table. Fixed a split-group owner takeover and invite linking by an unverified
+  phone number.
+- Input limits in the database. The avatar path must be the user's own.
+- No unsafe HTML, strict CSP, HSTS and other headers.
+- Rate limits on lookups, resets and invites.
+- The cron secret is compared in constant time.
+- No debug output or source maps in production.
+- `pnpm audit` clean, and the git history checked for secrets.
+- Migrations `security_hardening` and `input_limits`.
+
+On 15 Dec the full application was delivered as a zip, not only the demo.
+
+### 16 Dec: hosting, email, reels, recovery codes, speed, QA
+
+- **GitHub Pages hosting:**
+  - Pages workflow, HashRouter, CSP in meta tags, admin at `/admin/`.
+  - The repo was prepared to be public: the admin email was moved out of it.
+  - The owner created a **new public repo `debt-free-Tracker`** from a clean copy; dotfiles
+    were added with a helper script.
+  - Pages was turned on and the GitHub Variables added.
+  - "Can't reach the server" was fixed by setting the Variables correctly ("No API key found"
+    was the missing anon key).
+- **Password reset email incident:**
+  - The reset sent a link to `localhost` instead of a code, and the owner pasted the link,
+    which contained a live token.
+  - The leaked session was cut off by deleting that user's rows in `auth.sessions`.
+  - The Site URL and Redirect URLs were fixed.
+  - The free tier can't edit templates without custom SMTP, so a separate Gmail account with
+    an app password was set up as SMTP. Users don't need any Google settings.
+  - Branded email templates with the logo were made (`supabase/templates`).
+  - "Code expired": Supabase sent 8-digit codes. The OTP length was set to 6 and the expiry
+    to 600 s.
+- **Reel analysis:** the owner supplied transcripts of Instagram finance reels. They were
+  turned into phases:
+  - **A:** Salary jars 50/30/20, filled automatically from the monthly income entered, plus
+    the free money tools with link prefill (`docs/REEL_LINKS.md`).
+  - **B–D:** spending log, habits (Money Date, streaks, safe to spend), and Learn (two modules
+    and a quiz).
+- **Recovery codes removed everywhere**: sign-up, sign-in and reset, plus the table, function,
+  texts and flag. Designed and planned with the superpowers skills.
+- **Forgot password:** the code is emailed straight away on Continue, a toast shows, and the
+  reset page opens (there is no longer a "choose method" step).
+- **Header:** the app name links to Home (and to the dashboard in admin).
+- **Two packages** (public and private repos) became the delivery method (§15).
+- **db push failure:** `trigger "reassign_group_owner" does not exist` was caused by macOS
+  duplicate files (`… 2.sql`, `… 3.sql`) committed to the repo and applied twice. The
+  duplicates were deleted and the push retried.
+- "Updates not visible / only the original app is there": caused by the wrong folder being
+  updated and the old cached service worker. After the update scripts ran, the owner found
+  navigation broken in places. Fixed:
+  - money tools reachable from Home;
+  - signed-in navigation (tabs and profile) on every screen, including tools, Learn and the
+    legal pages;
+  - a click-everything crawl test was added.
+- **25 speed fixes** reviewed. Results on a slow phone over slow 3G:
+  - loading screen in `index.html`: 6.9 s → 0.5 s to something on screen;
+  - code split by area;
+  - Malayalam loaded only on demand;
+  - modulepreload;
+  - fonts cached on first use;
+  - parallel fetch at sign-in;
+  - a 20 s request timeout;
+  - instant Mark paid (2.8 s → 0.2 s);
+  - admin list paged at 20 with debounced search.
+  - Items that don't apply were explained: AI streaming, server rendering, virtualising lists
+    this short.
+- **Senior QA pass:**
+  - Admins saw endless loading, because admins can read all rows so "my settings" returned
+    many rows. Fixed.
+  - No screen spins forever: Loader with reason, Try again, offline and slow states.
+  - Navigation persists everywhere.
+  - Spending under the money tools was buffering; fixed.
+
+### 17 Dec: empty states, cards and report, 10 states, alignment, Help and tour
+
+- **Empty screens** show a message and one next-step button, never a loader. Savings never
+  waits forever.
+- **Cards, Paid from, quick expense, monthly report** (approved with "card spends shouldn't
+  change the balance"):
+  - card bank and statement day, and the bill prompt the day after the statement, prefilled
+    with the carried balance plus logged spends;
+  - Paid from on every spend;
+  - Expense first in the + menu;
+  - `/report` with CSV and print;
+  - migration `cards_paid_with`;
+  - statement reminders in `send-reminders`.
+  - Review fixes: the report counts card bills once, the CSV formula-injection guard, IST
+    card dates.
+- **The 10 screen states** across the app, with the `?state=` preview and
+  `docs/SCREEN_STATES.md`:
+  - error kinds and per-field messages with focus;
+  - the offline outbox for spends;
+  - session expiry keeps drafts and returns to the same screen;
+  - permission-denied and no-results paths.
+- **Deploying `send-reminders`:**
+  - `supabase` wasn't installed → use `npx`.
+  - v3.6.0 failed to bundle `_shared`, because the public repo hadn't been updated yet.
+  - After `update-public.sh`, it deployed with `npx supabase@2 …`.
+  - GitHub Desktop "index.lock exists" was fixed by quitting the app and removing
+    `.git/index.lock`.
+- **Alignment fixes:**
+  - form rows line up (CSS subgrid in `FieldGrid`, hints and errors grouped);
+  - stat tiles fixed;
+  - date inputs fixed;
+  - investment due rows fixed;
+  - `layout.spec.ts` added.
+- **New credit card:** asks only for the basic details (name, bank, limit, rate, statement
+  day, due day, notes). The current bill is added later, either through the toast action
+  "Add current bill" or when it's asked for after the statement.
+- **Repo check:** 259 committed macOS duplicate files were found in the public repo. The
+  update scripts now remove any file named "`name N.ext`" whose original sits beside it.
+- **Help section and guided tour** (§3). Design: `docs/superpowers/specs/2026-12-17-help-and-tour-design.md`.
+  - The reviewer found five issues, all fixed with tests:
+    - a double tap could double the samples;
+    - a failed sample load still started the tour;
+    - a stop pointed at a hidden Savings tab;
+    - Escape was lost after a click outside the card;
+    - the card could run off-screen on short screens.
+  - It also found two guide lines that named buttons which don't exist; both were reworded.
+- Pushed and verified live: the new bundle contains the Help and tour code, the Malayalam
+  file has the new strings, and the pages load with no errors on phone and desktop.
+- This handoff document was written.
+
+### 18 Dec: Business tracker
+
+- The owner sent a PRD and a delivery plan for a business partnership tracker, approved the
+  designs (`docs/superpowers/specs/2026-12-18-business-tracker-design.md`, mockups beside it)
+  and all 7 suggested extras: saved customers, deliveries in Calendar, WhatsApp reminders,
+  payment receipts, copy project, partner notifications (unseen dot), close project.
+- Owner's calls: invoice section with business logo/name/address/contact, bank details, UPI
+  QR, invoice number on or off, Bill to name/address/contact; partners invited like Split;
+  Share menu with system share, WhatsApp and Save PDF; invoices in English only; business
+  details saved per project and shared by all partners.
+- Plan: `docs/superpowers/plans/2026-12-18-business-tracker.md`, 8 tasks, built test-first.
+- The final reviewer found no security problems and four issues, all fixed with tests:
+  - a hand-typed invoice number could stop automatic numbering for good;
+  - editing an order wasn't atomic (items could be lost or doubled) → `bpt_save_order`;
+  - Share… and WhatsApp could silently do nothing on iPhone → the PDF is made when the menu
+    opens and the share starts inside the tap;
+  - phone photos over 2 MB were refused as receipts → shrunk before upload.
+- Smaller points left for later are listed in §12.
+
+---
+
+## 11. Decisions and their reasons
+
+| Decision | Why |
+|---|---|
+| GitHub Pages, not Vercel | Free with no domain. Vercel config is kept (`vercel.json`), so moving later needs no code change. |
+| HashRouter on Pages (`#/` URLs) | Pages can't rewrite every path to `index.html`. |
+| Public repo hosts; private repo kept | Pages is free only for public repos. There are no secrets in the code. |
+| Only the anon key in GitHub Variables | It is public by design; RLS protects the data. |
+| Custom SMTP through a dedicated Gmail account | The free tier needs it to edit templates and to reach real users, and it keeps the personal email private. |
+| 6-digit email codes, not links | They work in an installed PWA and avoid the localhost link problem. |
+| Recovery codes removed | The owner's call: email codes are enough, and they're simpler for users. |
+| A card spend doesn't change the card balance | Otherwise the monthly bill would count spends twice. The report leaves card bills out for the same reason. |
+| A new card asks only for its details first | The owner's call: collect the basic details first, the bill later. |
+| Calculations only in `packages/core` | So they can be tested in isolation and shared with the Edge Functions. |
+| Sample data only for empty accounts during the tour | Never mix samples into real data. Clearing deletes only `is_sample` rows. |
+| Tour done stored per device (localStorage) | No migration needed. The cost: a new device may offer the tour again after sign-up there. |
+| Tour offered before the install prompt | First learn the app, then install it. |
+| Business PDFs are drawn on a canvas, then wrapped as JPEG pages | ₹ and Malayalam names print correctly with no font files in the bundle. |
+| Order + items saved by one RPC (`bpt_save_order`, security invoker) | One transaction, so a failed or simultaneous save can't lose or double items; RLS and the closed lock still apply. |
+| `npx supabase@2` for deploys | v3.6.0 failed to bundle `_shared`. |
+| Two zip packages with update scripts | The session had no push access. The scripts protect `.git`, `node_modules` and `.env`, guard against the wrong folder, and remove stale and duplicate files. |
+
+---
+
+## 12. Known gaps, open items, ideas
+
+**Needs the owner:**
+
+1. **Confirm production migrations** `…000400_admin_users_paged`,
+   `…20261217000100_cards_paid_with` and the new `…20261218000100_business_tracker` are
+   applied:
+
+   ```bash
+   npx supabase@2 migration list --linked
+   ```
+
+   If not:
+
+   ```bash
+   npx supabase@2 db push --linked
+   ```
+
+2. **Push reminders end to end:**
+   - VAPID keys in the function secrets and in the GitHub Variable;
+   - the cron job active;
+   - a real phone test.
+3. **Malayalam review** by a native speaker, especially the text added after the first build:
+   Help, tour, screen states, cards, spending.
+4. **Privacy policy and Terms** need real legal text and a contact email; the in-app pages are
+   placeholders. Help's FAQ has no contact address because none exists yet.
+5. **Same-origin risk on github.io:** any other Pages site on the `gptech-ctrl` account shares
+   browser storage with this app. Don't publish untrusted Pages sites from that account, or
+   move to a custom domain.
+6. If Supabase ever moves to a custom domain, add it to the CSP (`vercel.json` files and the
+   Pages meta CSP).
+
+**Product and tech follow-ups:**
+
+- `email_for_reset` (reset by mobile number) still reveals whether a number is registered.
+  It is rate-limited; to close it fully, send the code server-side.
+- Offline writes are blocked only for form submits; spends queue properly, but other kinds of
+  writes rely on the request failing.
+- Calendar investment rows link to `/savings`; they could link to the investment itself.
+- No push notifications for split expenses.
+- Forms use plain controlled React; validation lives in core and api helpers.
+- The tour "done" flag is per device. It could move to a profile column if wanted.
+- Lighthouse 12 has no PWA score; PWA behaviour is covered by `pwa.spec.ts`.
+- Business tracker, small points from the final review:
+  - a failed expense save with a file attached shows the file message instead of the real
+    reason, and uploads the file again on retry;
+  - deleting a project removes its receipt files before the project row;
+  - the invoice total (tax, discount capped at the subtotal) can differ from the order total;
+  - a new version of an invoice saved without a number stays without one;
+  - percents under 100 are shown to partners as typed; share changes aren't in the activity;
+  - business image fields accept any URL (a non-`data:` URL would break PDF export);
+  - a sheet open when the owner closes the project vanishes without a message.
+- Possible next features from the reels: more Learn modules, a share card for progress,
+  income tracking beyond salary.
+
+---
+
+## 13. Troubleshooting (problems already met)
+
+| Symptom | Cause / fix |
+|---|---|
+| `corepack enable` → EACCES; `pnpm: command not found` | Global npm folder permissions. Use `npx pnpm@10 …` or install pnpm with `npm i -g pnpm` into a user-owned prefix. |
+| `brew: command not found` | No Homebrew. Use `npx supabase@2 …` for every Supabase CLI command. |
+| `supabase start` → Docker not found | No local stack. Work against the hosted project with `--linked` / `--remote`. |
+| `Access token not provided` | Run `npx supabase@2 login` first. |
+| `db push` targets 127.0.0.1:54322 | Add `--linked` (or `--remote`). |
+| `trigger … does not exist` during `db push` | Duplicate migration files (`… 2.sql`). Remove the duplicates (the update scripts do this), then push again. |
+| Function deploy: "failed to read `_shared/…`", "Module not found" | Run `node scripts/copy-core-to-functions.mjs` in the **updated** repo, and deploy with `npx supabase@2`. |
+| Site: "Can't reach the server" / "No API key found" | The GitHub Variables are missing or wrong. Set them, then re-run the Pages workflow. |
+| Reset email has a link to localhost | The Site URL is still local, and the templates aren't the code templates. See §9. |
+| "Code expired" with a fresh code | The OTP length was 8 while the app takes 6. Set it to 6 and the expiry to 600 s. |
+| New features don't show after a deploy | The service worker cache: close and reopen the app, or check that the right repo folder was updated and pushed. |
+| GitHub Desktop "index.lock: File exists" | Quit GitHub Desktop, run `rm -f .git/index.lock` in the repo, and reopen. |
+| Port 5173/5174 in use | An old `pnpm dev` is still running. Stop it, or close that terminal. |
+| No install option for the PWA | Not available in `pnpm dev`. Use the hosted site (HTTPS). On iPhone: Share → Add to Home Screen. |
+| Never paste URLs with `access_token` / `refresh_token` | If it happens, revoke that user's sessions: `delete from auth.sessions where user_id = (select id from auth.users where email = '…');` |
+
+---
+
+## 14. Documents and demos made outside the repo
+
+These are Claude artifacts in the original account. They are private to that account, so
+another account can't open them; export or share them from the original account if needed.
+
+- Requirements, BRD & FRD (8 Dec): 10 business requirements, about 90 functional
+  requirements, 12 non-functional requirements, a traceability table.
+- User stories & acceptance criteria (8 Dec): 44 stories in 12 epics, Given/When/Then.
+- Pitch deck (8 Dec): 11 slides with speaker notes. Placeholders in [brackets] still need
+  filling.
+- HTML browser demo (9 Dec): the same as `pnpm demo:build`.
+- Test report (10 Dec): 460 checks, all passing, 11 defects fixed. The test counts have grown
+  since (§7).
+- Whole-chat export as Markdown (9 Dec). This handoff now supersedes it.
+
+---
+
+## 15. Appendix: how the update packages work
+
+The project was delivered as two zips because the session couldn't push to GitHub.
+
+- **`debt-free-public.zip`** contains `files/` (a `git archive` of main) and
+  `update-public.sh`.
+  - The script defaults to `~/Documents/GitHub/debt-free-Tracker`.
+  - It refuses a folder whose git remote isn't `gptech-ctrl/debt-free-Tracker`.
+- **`debt-free-private.zip`** has the same files without `.github/workflows/pages.yml`, plus
+  `update-private.sh <folder>`. It refuses to run on the public repo.
+
+What each script does:
+
+1. Copies `files/` over the repo. It never touches `.git`, `node_modules` or `.env`.
+2. Deletes the files listed in it, which are files removed from the project since earlier
+   versions (for example the recovery-code files).
+3. Removes macOS duplicates: any `name N.ext` file whose `name.ext` sits beside it.
+4. Prints "Done…". The owner then commits and pushes in GitHub Desktop.
+
+Before sending a package, check it by running the script on a fresh clone of the public repo
+and confirming the new files are there.
+
+If the next session has push access, skip packages and push a branch instead.
+
+---
+
+## 16. Technical reference
+
+### 16.1 Tech stack, with versions
+
+| Layer | Technology | Version (from package.json) | Used for |
+|---|---|---|---|
+| Language | TypeScript (strict) | ~5.7 | everything except SQL |
+| Runtime and tooling | Node | ≥ 20 (the owner has 24) | builds, scripts, tests |
+| Package manager | pnpm (workspaces) | 10.28.0 | monorepo |
+| Task runner | Turborepo | ^2.3 | `dev` / `build` / `test` / `typecheck` across packages, with caching |
+| UI | React, react-dom | ^18.3 | both apps |
+| Routing | react-router-dom | ^7.18 | BrowserRouter normally; HashRouter for the Pages and demo builds |
+| Data fetching | @tanstack/react-query | ^5.108 | caching, retries, optimistic updates |
+| Offline cache | react-query-persist-client + async-storage-persister + idb-keyval | ^5.108 / ^6.3 | query cache saved in IndexedDB (7-day max age, versioned "buster") |
+| Bundler / dev server | Vite + @vitejs/plugin-react | ^6.4 / ^4.3 | dev on :5173/:5174; modes `e2e`, `pages`, `demo` |
+| PWA | vite-plugin-pwa, Workbox (precaching, routing, strategies, expiration) | ^1.3 / ^7.4 | service worker, manifest, install |
+| Backend | Supabase: Postgres 15+, Auth, Realtime, Storage, Edge Functions (Deno) | supabase-js ^2.120 | data, sign-in, split realtime, avatars, server jobs |
+| Scheduled jobs | pg_cron + pg_net (in Postgres), Vault secrets | – | calls `send-reminders` every 15 min |
+| Push | Web Push (VAPID) | – | reminders |
+| Fonts | @fontsource Inter, Spectral, Noto Sans Malayalam, Noto Serif Malayalam | ^5.1 | self-hosted, cached on first use |
+| Bot check (optional) | Cloudflare Turnstile | – | sign-up and sign-in |
+| Email | Supabase Auth via custom SMTP (Gmail) | – | 6-digit codes, branded templates |
+| Unit tests | Vitest (+ jsdom, Testing Library for `packages/ui`) | ^4.1 | core, api, i18n, user, admin, ui |
+| End-to-end tests | Playwright + @axe-core/playwright | 1.63 / ^4.14 | browser tests, accessibility audit |
+| Database tests | plain SQL on a throwaway Postgres (`scripts/db-test.sh`) | – | RLS, triggers, RPCs |
+| Lint / format | ESLint 9 (typescript-eslint, react-hooks, react-refresh) + Prettier 3 | – | 0 warnings allowed |
+| Hosting | GitHub Pages (live); Vercel config kept | – | static hosting |
+| CI/CD | GitHub Actions: `ci.yml`, `pages.yml` | – | checks and deploys |
+
+There are no other runtime dependencies on purpose. Charts, sheets, the drawer, the toasts
+and the form layout are written in-house in `packages/ui`, which keeps the bundle small.
+
+### 16.2 Architecture
+
+```
+            ┌──────────────── Browser / installed PWA ─────────────────┐
+            │  apps/user (React)           apps/admin (React)           │
+            │   ├ Routes (lazy per area)    ├ Dashboard, Users, Flags   │
+            │   ├ TanStack Query cache ──► IndexedDB (offline reading)  │
+            │   ├ outbox (offline spends) ► localStorage                │
+            │   ├ drafts (session expiry) ► localStorage                │
+            │   └ Service worker: precache shell, fonts, push           │
+            │        uses packages: core (maths) · api (queries) ·      │
+            │                       ui (components) · i18n (en/ml)      │
+            └───────────────┬───────────────────────────────────────────┘
+                            │ HTTPS (supabase-js, 20 s timeout, anon key + user JWT)
+            ┌───────────────▼──────────────── Supabase ─────────────────┐
+            │ Auth (email+password, 6-digit email codes, custom SMTP)   │
+            │ PostgREST → Postgres tables with RLS (own rows only)      │
+            │   RPCs: admin_* (admin check), sign-in lookups, export…   │
+            │   triggers: profiles on sign-up, guards, audit, limits    │
+            │ Realtime (split groups)   Storage (avatars, own folder)   │
+            │ Edge Functions (Deno, service role, own auth checks):     │
+            │   admin-user-action · delete-account · send-reminders     │
+            │ pg_cron ─every 15 min─► pg_net ─► send-reminders ─► Web Push
+            └───────────────────────────────────────────────────────────┘
+   GitHub: push to main ─► Actions pages.yml ─► pnpm pages:build ─► GitHub Pages
+```
+
+**Layering rule.** `core` depends on nothing. `api` depends on `core` and supabase-js. `ui`
+depends on `core`. The apps use all four. The Edge Functions get copies of `core`, `i18n` and
+the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
+
+**Data flow, for example "Mark paid":**
+
+1. The screen calls a mutation in `apps/user/src/<area>/data.ts`.
+2. That calls the `packages/api` query, which runs supabase-js.
+3. The update is optimistic: the row shows Paid at once and rolls back with a message if the
+   server refuses.
+4. When it settles, the related queries are invalidated and fetched again.
+
+**Shell.** `Shell.tsx` wraps every signed-in screen:
+
+- header: avatar, app name linking Home, the ? button, the + menu;
+- tabs: bottom tabs on phones, top tabs on desktop;
+- the drawer;
+- all sheets (Debt, Savings and Split sheets, loaded lazily);
+- the tour provider;
+- the offline banner;
+- the welcome and install sheets.
+
+**Sheets** are opened through one `useSheets()` context (`debts/sheets.tsx`) using
+`{ kind, id }` objects, so any screen can open any form.
+
+### 16.3 Data model (Postgres, schema `public`)
+
+| Table | Holds |
+|---|---|
+| `profiles` | one row per user: name, email, phone, DOB, income, language, currency, role (user/admin), avatar path, disabled flag, install-prompt seen. Created by trigger `handle_new_user`. |
+| `user_settings` | per user: payoff strategy, extra per month, budget (income, preset, salary day, jars), retirement and NPV inputs, habits, reminders settings, last Savings tab |
+| `debts` | every debt: type (loan, gold, card, chitty, paylater, lent, borrowed), lender, balance, original amount, rate, EMI or min due, due day, credit limit, **statement_day**, **last_bill_on**, notes, closed, `is_sample` |
+| `debt_payments` | payments against debts (owner set by trigger) |
+| `investments` / `investment_payments` | SIP, RD, FD, PPF, NPS, insurance and their paid dues; "counts toward retirement" |
+| `goals` | goals with target, monthly amount, need-by date |
+| `expenses` | logged spends: amount, category, date, note, **paid_with** (null = savings/bank, or a card's debt id), client id to prevent duplicates |
+| `split_groups`, `split_members`, `split_expenses`, `split_expense_shares`, `split_settlements` | shared expenses; members can be invited by email or phone |
+| `push_subscriptions` | Web Push endpoints per device (hidden from admins) |
+| `notifications_log` | reminders already sent (so each is sent once); closed to clients |
+| `app_config` | feature flags, announcement, other settings (admins edit) |
+| `admin_allowlist` | emails that become admin after confirming (the real email is added in the dashboard) |
+| `admin_audit` | every admin action |
+| `login_events`, `usage_daily` | sign-ins and per-screen daily counts (admin dashboard) |
+| `rate_limits` | counters for rate-limited lookups and actions |
+| `must_change_snapshots` | detects when a temporary password has really been changed |
+| `plans`, `subscriptions` | for future paid plans (Razorpay); not used yet |
+| ~~`recovery_codes`~~ | dropped on 16 Dec |
+
+**Main functions and RPCs:**
+
+| Group | Functions |
+|---|---|
+| Helpers | `is_admin`, `require_admin`, `today_ist`, `due_on`, `investment_value`, `investment_grows`, `debt_is_active`, `debt_is_overdue` |
+| Ownership checks | `owns_debt`, `owns_card`, `owns_investment` |
+| Split guards | `is_group_member`, `is_group_owner`, `guard_split_*`, `reassign_group_owner`, `link_split_invite` |
+| Sign-in support | `email_for_phone_login` (checks the password first), `email_for_reset`, `email_for_identifier`, `phone_available`, `normalize_phone`, `has_accounts`, `log_login`, `log_screen`, `clear_must_change` |
+| Rate limiting | `enforce_rate_limit`, `hit_rate_limit`, `request_ip` |
+| Admin | `admin_dashboard`, `admin_users` (paged), `admin_user_detail`, `keep_one_admin`, `promote_confirmed_admin`, `revoke_user_sessions` |
+| Data | `export_my_data` |
+| Triggers | `set_updated_at`, `protect_profile_columns`, `set_debt_closed_at`, `set_payment_owner`, `snapshot_must_change` |
+
+### 16.4 Routes
+
+**User app** (on Pages, every path is after `#`):
+
+| Signed out | Signed in (inside the Shell) |
+|---|---|
+| `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password` | `/` Home |
+| `/tools/rules`, `/tools/loan`, `/tools/small`, `/tools/hike` (also signed in) | `/debts`, `/debts/plan`, `/debts/breakdown`, `/debts/cards` |
+| `/learn/basics`, `/learn/safety`, `/learn/quiz` (also signed in) | `/savings/investments`, `/goals`, `/retirement`, `/compare`, `/budget` |
+| `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/report`, `/money-date`, `/reminders`, `/data` |
+| `/dev/gallery` (dev only) | `/profile`, `/password`, `/emi`, `/prepay`, `/help/start`, `/help/guides[/:id]`, `/help/faq` |
+
+**Admin app:** `/signin`, `/forgot`, `/` (dashboard), `/users`, `/users/:id`, `/features`.
+
+### 16.5 Offline and PWA design
+
+- **Service worker** (`apps/user/src/sw/sw.ts`, injectManifest):
+  - precaches the app shell;
+  - SPA navigation fallback;
+  - fonts cached on first use (not all 40 up front);
+  - handles `push` and `notificationclick`.
+- **Updates:** an update toast appears when a new version is ready. The first open after a
+  deploy may still show the old version.
+- **Reading offline:** the TanStack Query cache is persisted to IndexedDB for 7 days.
+  `CACHE_VERSION` busts it when data shapes change.
+- **Writing offline:**
+  - Spends go to an **outbox** (localStorage, per user, each with a client id so a resend
+    can't duplicate). The outbox sends again when the app is back online, every 30 s, and
+    when the app returns to the front. A "Waiting to send" tag shows on queued spends.
+  - Other forms are blocked offline with a message.
+- **Session expiry:** what was typed is kept as a **draft**. After signing in again, the
+  person returns to the same screen with the form reopened.
+- **Install:**
+  - the welcome sheet after sign-up (after the tour);
+  - "Install the app" in the drawer;
+  - Apple devices get instructions instead, since they show no install prompt.
+
+### 16.6 Security model (layers)
+
+1. **Browser:**
+   - only the anon key;
+   - strict CSP (meta tag on Pages; headers in `vercel.json`);
+   - the app refuses to run inside a frame;
+   - no unsafe HTML;
+   - no source maps or debug logs in production.
+2. **Auth:**
+   - Supabase JWTs;
+   - email confirmation by code;
+   - password reset and disabling an account revoke sessions;
+   - "keep me signed in" off keeps the session out of localStorage;
+   - optional Turnstile.
+3. **Database:** RLS on every table, so a user reaches only their own rows. Also:
+   - column protection on `profiles` (role and disabled can't be self-edited);
+   - size limits on text and JSON;
+   - rate limits on lookups, resets and invites;
+   - admin data only through `admin_*` RPCs that check `is_admin()`;
+   - a last-admin guard.
+4. **Edge Functions:**
+   - each checks the caller (JWT and admin role, or the cron secret compared in constant
+     time);
+   - the service-role key exists only there.
+5. **Repo:**
+   - no secrets;
+   - `.env` gitignored;
+   - the admin email kept out;
+   - `pnpm audit` clean.
+
+### 16.7 Performance design
+
+- A loading screen inside `index.html`, and skeletons shaped like the content.
+- Code split per area (`React.lazy`). Malayalam strings are loaded only when chosen.
+- `modulepreload` for the app chunk.
+- Home data fetched in parallel with the profile at sign-in.
+- Optimistic Mark paid.
+- 20 s request timeout with a slow-network message after 12 s and a lighter option.
+- Admin users list paged at 20, with search that waits for typing to pause.
+- Repeat visits load from the service worker.
+
+### 16.8 i18n, currency, dates
+
+- `t(key, vars)` from `packages/i18n`.
+  - About 1,420 keys in each of `en.json` and `ml.json`.
+  - English ships with the app; Malayalam is a separate chunk.
+- Currency is chosen in the drawer. `formatMoney` / `formatCompact` swap the symbol.
+- Dates use the local and IST helpers in `core/dates.ts`. `today_ist()` is used in SQL.
+
+### 16.9 Design system (`packages/ui`)
+
+- **Tokens** (`tokens.css`): `--bg`, `--ink`, `--mute`, `--line`, `--panel`, `--blue`,
+  `--red`, `--amber`, `--ok`, one colour per debt type, radius, content width 1180px,
+  gutter.
+  - Fonts: Spectral (display) and Inter (text), with the Noto Malayalam fonts.
+  - Light and dark come from `light-dark()`.
+- **Components:**
+  - AppHeader (props: onAdd, onHelp)
+  - TabNav
+  - Drawer
+  - Sheet
+  - Toast
+  - Button, ConfirmButton
+  - Field and FieldGrid (CSS subgrid keeps the inputs in a row aligned)
+  - Switch
+  - Stats (StatTile)
+  - Charts (payoff chart, legend)
+  - Meter
+  - Chips
+  - DataTable
+  - Skeleton
+  - Layout (Page, PageTitle, Section, Panel, Note, EmptyState, Tag, List, Row, KeyValues)
+  - Avatar
+  - Icons (`icons.tsx`)
+- **Gallery** at `/dev/gallery` in dev builds.
+
+### 16.10 CI/CD
+
+- **`ci.yml`** runs on push and PR:
+  1. install;
+  2. format check;
+  3. lint;
+  4. typecheck;
+  5. unit tests;
+  6. build;
+  7. Playwright (Chromium);
+  8. the Pages build tested under a sub-path.
+  - A second job runs migrations and the SQL tests on Postgres, then fails if
+    `database.types.ts` is out of date.
+- **`pages.yml`** runs on push to `main` or by hand:
+  1. checks the Supabase Variables exist;
+  2. runs `pnpm pages:build`;
+  3. publishes `apps/user/dist-pages` (with `admin/`) to GitHub Pages.
+
+### 16.11 Environment variables and scripts
+
+**Environment variables** (`.env.example`):
+
+| Variable | Used for |
+|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | the Supabase connection |
+| `VITE_TURNSTILE_SITE_KEY` | Turnstile (optional) |
+| `VITE_VAPID_PUBLIC_KEY` | push reminders |
+| `VITE_USER_APP_URL`, `VITE_ADMIN_APP_URL` | app addresses |
+| `VITE_ALLOW_DEMO` | admin demo data, staging only |
+
+Other `.env` files: `.env.e2e` (tests, made-up host) and `.env.demo` (browser demo).
+
+**Root scripts:**
+
+| Script | Does |
+|---|---|
+| `dev` | both apps in dev |
+| `build` | normal build |
+| `typecheck`, `test`, `e2e`, `lint` | checks |
+| `format`, `format:check` | Prettier |
+| `db:test` | SQL tests on a throwaway Postgres |
+| `db:types` | regenerate `database.types.ts` |
+| `functions:copy-core` | fill `_shared` for the Edge Functions |
+| `demo:build` | browser demo |
+| `pages:build` | GitHub Pages build |
+
+User app extras: `e2e:pages`, `e2e:crawl`.
+
+### 16.12 Test inventory
+
+- **User e2e** (`apps/user/e2e`):
+  - a11y, admin-own-data, auth, cards, debts, design-system, drawer, empty, habits, help,
+    home, layout, nav, pwa, reminders, report, savings, speed, split;
+  - states-denied, states-dev, states-forms, states-loader, states-offline, states-session;
+  - tools, tour;
+  - plus the Pages test and the click-everything crawl.
+- **Admin e2e:** admin, admin-session, admin-states.
+- **Unit tests:**
+  - `packages/core/test`: one file per area. It includes the spec's §21 reference values, so
+    the maths matches the spec.
+  - `packages/api/test`: mappers, debts form rules, sample data, client.
+  - `packages/i18n`: key parity and that every used key exists.
+  - `apps/user`: help search, outbox, drafts, and similar.
+- **SQL** (`supabase/tests`):
+  - auth and profiles;
+  - personal RLS;
+  - split;
+  - admin and calculations;
+  - auth support;
+  - admin support;
+  - security audit;
+  - spending;
+  - cards.
+
+### 16.13 Size
+
+The repo has about 425 tracked files and about 35,000 lines of TypeScript, plus 16 SQL
+migrations, 3 Edge Functions and about 1,420 text keys in each language.

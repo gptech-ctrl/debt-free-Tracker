@@ -28,6 +28,9 @@ const LegalPage = lazy(() => import('./legal/LegalPage').then((m) => ({ default:
 const SavingsPage = lazy(() =>
   import('./savings/SavingsPage').then((m) => ({ default: m.SavingsPage })),
 );
+const BusinessPage = lazy(() =>
+  import('./business/BusinessPage').then((m) => ({ default: m.BusinessPage })),
+);
 const SplitPage = lazy(() => import('./split/SplitPage').then((m) => ({ default: m.SplitPage })));
 const CalendarPage = lazy(() =>
   import('./calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })),
@@ -138,6 +141,7 @@ export function AppRoutes() {
             {features.calendar && <Route path="/calendar" element={<CalendarPage />} />}
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/password" element={<PasswordPage />} />
+            {features.business && <Route path="/business/*" element={<BusinessPage />} />}
             {features.emi && <Route path="/emi" element={<EmiPage />} />}
             {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
             <Route path="/data" element={<DataPage />} />

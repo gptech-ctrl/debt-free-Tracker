@@ -1,0 +1,257 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Spectral;font-weight:600;src:url(file:///home/user/debt-free-tracker/node_modules/.pnpm/@fontsource+spectral@5.3.1/node_modules/@fontsource/spectral/files/spectral-latin-600-normal.woff2)}
+@font-face{font-family:Inter;font-weight:400;src:url(file:///home/user/debt-free-tracker/node_modules/.pnpm/@fontsource+inter@5.3.1/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(file:///home/user/debt-free-tracker/node_modules/.pnpm/@fontsource+inter@5.3.1/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2)}
+@font-face{font-family:Inter;font-weight:500;src:url(file:///home/user/debt-free-tracker/node_modules/.pnpm/@fontsource+inter@5.3.1/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2)}
+:root{--bg:#fff;--ink:#14110f;--mute:#5d5a66;--line:#e4e4ea;--panel:#f4f5f9;--blue:#1d2bd8;--bs:#e3e6fd;--red:#c4261c;--rs:#fde8e6;--ok:#1b7447;--amber:#a86400}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#d9dbe3;font:15px/1.45 Inter,system-ui,sans-serif;color:var(--ink);display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+.phone{width:390px;background:var(--bg);border-radius:28px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.18);position:relative}
+.cap{width:390px;font:600 13px Inter;color:#3b3f55;margin:0 0 6px 4px;text-transform:uppercase;letter-spacing:.04em}
+.wrapf{display:flex;flex-direction:column}
+.hdr{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.av{width:34px;height:34px;border-radius:50%;background:var(--bs);color:var(--blue);display:grid;place-items:center;font:600 13px Inter}
+.brand{font:600 19px Spectral;margin-right:auto}.brand i{color:var(--blue);font-style:normal}
+.q{width:30px;height:30px;border:1.6px solid var(--mute);border-radius:50%;display:grid;place-items:center;font:600 14px Inter;color:var(--mute)}
+.plus{background:var(--blue);color:#fff;border-radius:10px;width:44px;height:36px;display:grid;place-items:center;font-size:22px}
+main{padding:16px}
+h1{font:600 30px/1.1 Spectral;margin:4px 0 4px}h2{font:600 20px Spectral;margin:0 0 10px}
+.muted{color:var(--mute)}.small{font-size:13px}
+.tabs{display:flex;gap:8px;flex-wrap:nowrap;overflow:hidden;margin:14px 0 16px}
+.tabs span{border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:14px;white-space:nowrap}
+.tabs span.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.panel{background:var(--panel);border-radius:14px;padding:14px;margin-bottom:12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font:600 20px Spectral}
+.ok{color:var(--ok)}.red{color:var(--red)}.amb{color:var(--amber)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.row b{font-weight:600}.num{font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font:500 14px Inter;color:var(--ink)}
+.btn.p{background:var(--blue);border-color:var(--blue);color:#fff}.btn.full{width:100%}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:var(--bs);color:var(--blue);font-weight:600}
+.tag.g{background:#e3f3ea;color:var(--ok)}.tag.a{background:#fdf0dc;color:var(--amber)}.tag.r{background:var(--rs);color:var(--red)}.tag.n{background:var(--panel);color:var(--mute)}
+.bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden;display:flex;margin:6px 0}
+.bar i{display:block;height:100%}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}.seg span{padding:6px 10px}.seg .on{background:var(--ink);color:#fff}
+label.f{display:block;font-size:13px;font-weight:500;margin:10px 0 4px}
+.in{border:1px solid #c9c9d3;border-radius:10px;min-height:42px;padding:10px 12px;font-size:15px;background:#fff}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3{display:grid;grid-template-columns:1.6fr 1fr auto;gap:8px;align-items:end}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:20px 20px 0 0;padding:16px;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+.dim{position:absolute;inset:0;background:rgba(10,12,24,.45)}
+.grab{width:40px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 12px}
+.tabbar{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:8px 0 14px;font-size:12px;color:var(--mute)}
+.tabbar b{color:var(--blue)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px}.chip.on{background:var(--bs);border-color:var(--blue);color:var(--blue)}
+.msg{font-size:13px;margin-top:6px}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:310px;background:#fff;padding:18px 12px;box-shadow:10px 0 40px rgba(0,0,0,.2)}
+.di{display:flex;gap:12px;align-items:center;padding:11px 8px;border-radius:10px;font-size:15px}.di .ic{width:22px;height:22px;border:1.6px solid var(--mute);border-radius:6px}
+.di.new{background:var(--bs);color:var(--blue);font-weight:600}.di.new .ic{border-color:var(--blue)}
+.sep{height:1px;background:var(--line);margin:6px 0}
+.math{font-size:14px}.math .row{padding:6px 0;border:0}.math .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.tog{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.sw{width:38px;height:22px;border-radius:999px;background:var(--line);position:relative}.sw:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.on{background:var(--blue)}.sw.on:after{left:19px}
+.acc{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}.acc h4{margin:0;font-size:15px;display:flex;justify-content:space-between}
+/* A4 */
+.desk{width:1280px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.18)}
+.split{display:grid;grid-template-columns:420px 1fr;min-height:860px}.split>div{padding:20px}
+.pv{background:#e9eaf0;display:grid;place-items:start center;padding:26px!important}
+.a4{width:595px;min-height:842px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.15);padding:40px 44px;font-size:12.5px;position:relative}
+.a4 table{width:100%;border-collapse:collapse;margin:18px 0}.a4 th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--mute);border-bottom:1.5px solid var(--ink);padding:6px 4px}.a4 td{padding:8px 4px;border-bottom:1px solid var(--line)}
+.a4 .r{text-align:right}.stamp{position:absolute;top:165px;right:44px;border:2.5px solid var(--amber);color:var(--amber);font:700 14px Inter;padding:4px 10px;border-radius:6px;transform:rotate(-8deg);letter-spacing:.06em}
+.logo{width:46px;height:46px;border-radius:12px;background:#7a2e1f;color:#fff;display:grid;place-items:center;font:600 20px Spectral}
+.qr{width:74px;height:74px;background:repeating-conic-gradient(#14110f 0 25%,#fff 0 50%) 0 0/12px 12px;border:4px solid #fff;outline:1px solid var(--line)}
+</style></head><body>
+<!-- 1 drawer -->
+<div class="wrapf" id="s1"><div class="cap">1 · Side menu</div><div class="phone" style="height:760px">
+<div class="hdr"><div class="av">AN</div><div class="brand">Debt<i>-free</i></div><div class="q">?</div><div class="plus">+</div></div>
+<main style="opacity:.4"><h1>Home</h1></main><div class="dim"></div>
+<div class="drawer"><div style="display:flex;gap:10px;align-items:center;margin:0 8px 14px"><div class="av">AN</div><div><b>Anu</b><div class="small muted">Free plan</div></div></div>
+<div class="di"><span class="ic"></span>Home</div><div class="di"><span class="ic"></span>My debts</div><div class="di"><span class="ic"></span>Spending</div><div class="di"><span class="ic"></span>Savings</div><div class="di"><span class="ic"></span>Split with friends</div><div class="di"><span class="ic"></span>Calendar</div>
+<div class="sep"></div>
+<div class="di new"><span class="ic"></span>Business tracker <span class="tag" style="margin-left:auto">New</span></div>
+<div class="di"><span class="ic"></span>EMI calculator</div><div class="di"><span class="ic"></span>Prepayment</div><div class="di"><span class="ic"></span>Currency</div>
+<div class="sep"></div><div class="di"><span class="ic"></span>Help</div><div class="di"><span class="ic"></span>Settings</div></div></div></div>
+
+<!-- 2 home -->
+<div class="wrapf" id="s2"><div class="cap">2 · Business tracker home</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><div class="av">AN</div><div class="brand">Debt<i>-free</i></div><div class="q">?</div><div class="plus">+</div></div>
+<main><h1>Business tracker</h1><div class="muted small">Track money you spend and earn with partners.</div>
+<div class="kpis"><div class="kpi"><span>Active projects</span><b>2</b></div><div class="kpi"><span>Your profit so far</span><b class="ok">₹5,900</b></div><div class="kpi"><span>Others owe you</span><b class="ok">₹10,900</b></div><div class="kpi"><span>Pending from customers</span><b class="amb">₹4,500</b></div></div>
+<div class="card"><div style="display:flex;justify-content:space-between"><b style="font:600 18px Spectral">Christmas plum cake 2026</b><span class="tag g">Active</span></div>
+<div class="small muted">With Riya · 50 / 50 · 3 orders</div>
+<div class="bar"><i style="width:57%;background:var(--red)"></i><i style="width:43%;background:var(--ok)"></i></div>
+<div class="small" style="display:flex;justify-content:space-between"><span>Spent ₹23,500</span><span>Received ₹30,500</span></div>
+<div class="row" style="margin-top:6px;border-top:1px solid var(--line)"><span class="small">Profit (received)</span><b class="ok num">₹7,000</b></div>
+<div class="small ok" style="font-weight:600">Riya owes you ₹10,900</div></div>
+<div class="card"><div style="display:flex;justify-content:space-between"><b style="font:600 18px Spectral">Onam pickles</b><span class="tag n">Closed</span></div>
+<div class="small muted">With Riya, Sam · 40 / 30 / 30 · Settled</div>
+<div class="row"><span class="small">Final profit</span><b class="ok num">₹6,200</b></div></div>
+<button class="btn p full">+ New business project</button></main></div></div>
+
+<!-- 3 new project -->
+<div class="wrapf" id="s3"><div class="cap">3 · New project · invite partners</div><div class="phone" style="height:800px">
+<main style="opacity:.3"><h1>Business tracker</h1></main><div class="dim"></div>
+<div class="sheet"><div class="grab"></div><h2>New business project</h2>
+<label class="f">Project name</label><div class="in">Christmas plum cake 2026</div>
+<label class="f">How is profit shared?</label><div class="seg"><span>Equal</span><span class="on">By %</span><span>Fixed fee + rest</span></div>
+<label class="f">Partners</label>
+<div class="card" style="padding:10px;margin-bottom:8px"><div style="display:flex;justify-content:space-between"><b>Anu (you)</b><span class="tag">Owner</span></div><div class="g2" style="margin-top:6px;align-items:center"><div class="small muted">Signed in as you</div><div class="in">50 %</div></div></div>
+<div class="card" style="padding:10px;margin-bottom:8px"><div class="g2"><div class="in">Riya</div><div class="in">50 %</div></div><div class="in" style="margin-top:8px;color:var(--mute)">Email or mobile to invite (optional)</div><div class="small muted" style="margin-top:4px">They'll see this project when they sign in with it.</div></div>
+<div style="margin:6px 0;color:var(--blue);font-size:14px;font-weight:600">+ Add partner</div>
+<div class="msg ok">Shares add up to 100% ✓</div>
+<div style="display:flex;gap:10px;margin-top:12px"><button class="btn" style="flex:1">Cancel</button><button class="btn p" style="flex:2">Create project</button></div></div></div></div>
+
+<!-- 3b partners settings -->
+<div class="wrapf" id="s10"><div class="cap">3b · Project settings · partners</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Christmas plum cake 2026</div></div>
+<main style="padding-top:0"><div class="tabs"><span>Overview</span><span>Expenses</span><span>Orders</span><span>Settle up</span><span class="on">⚙</span></div>
+<b>Partners</b>
+<div class="row"><div>Anu (you)<div class="small muted">Owner · 50%</div></div><span class="tag">Owner</span></div>
+<div class="row"><div>Riya<div class="small muted">riya@… · 50%</div></div><span class="tag g">Joined</span></div>
+<div class="row"><div>Sam<div class="small muted">98xxx xxx40 · 0% (helper)</div></div><span class="tag a">Invite pending</span></div>
+<div class="panel small" style="margin-top:12px"><b>What partners can do</b><div class="muted" style="margin-top:4px">Add and edit expenses, orders and payments, make invoices, record payouts. Only the owner can change shares, remove partners, or delete the project.</div></div>
+<b>Recent activity</b>
+<div class="row small"><span>Riya added <b>Cake boxes ₹2,400</b></span><span class="muted">5 Dec</span></div>
+<div class="row small"><span>Anu recorded <b>₹3,500</b> from Meera Nair</span><span class="muted">18 Dec</span></div>
+<div class="row small"><span>Sam was invited</span><span class="muted">18 Dec</span></div>
+<button class="btn full" style="margin-top:10px">Close project</button>
+</main></div></div>
+
+<!-- 4 overview -->
+<div class="wrapf" id="s4"><div class="cap">4 · Project · Overview</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Christmas plum cake 2026</div><div class="q">?</div></div>
+<main style="padding-top:0"><div class="tabs"><span class="on">Overview</span><span>Expenses</span><span>Orders</span><span>Settle up</span><span>⚙</span></div>
+<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center"><b>Profit & loss</b><div class="seg"><span class="on">Received</span><span>Billed</span></div></div>
+<div class="row"><span>Money in (received)</span><b class="num ok">₹30,500</b></div>
+<div class="row"><span>Money out (expenses)</span><b class="num red">− ₹23,500</b></div>
+<div class="row"><span><b>Profit</b></span><b class="num ok" style="font:600 22px Spectral">₹7,000</b></div>
+<div class="small muted">If the ₹4,500 still pending comes in: ₹11,500</div></div>
+<div class="panel"><b>Partners</b>
+<div class="row"><div>Anu (you) · 50%<div class="small muted">Paid ₹19,900 · Collected ₹12,500</div></div><div style="text-align:right"><b class="ok num">+ ₹10,900</b><div class="small muted">gets back</div></div></div>
+<div class="row"><div>Riya · 50%<div class="small muted">Paid ₹3,600 · Collected ₹18,000</div></div><div style="text-align:right"><b class="red num">− ₹10,900</b><div class="small muted">owes</div></div></div>
+<button class="btn p full" style="margin-top:6px">See how to settle</button></div>
+<div class="panel"><b>Waiting for payment</b><div class="row"><span>Meera Nair · INV-2026-002</span><b class="amb num">₹4,500</b></div></div>
+<div class="small muted" style="text-align:center">Top expense: Cake procurement ₹18,000 (77%)</div>
+</main></div></div>
+
+<!-- 5 expenses + sheet -->
+<div class="wrapf" id="s5"><div class="cap">5 · Expenses + add expense</div><div class="phone" style="height:900px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Christmas plum cake 2026</div></div>
+<main style="padding-top:0"><div class="tabs"><span>Overview</span><span class="on">Expenses</span><span>Orders</span><span>Settle up</span></div>
+<div class="row"><div>Cake procurement<div class="small muted">Ingredients · Paid by Anu · 3 Dec</div></div><b class="num">₹18,000</b></div>
+<div class="row"><div>Cake boxes<div class="small muted">Packing · Paid by Riya · 5 Dec 📎</div></div><b class="num">₹2,400</b></div>
+<div class="row"><div>Courier<div class="small muted">Delivery · Paid by Anu · 20 Dec</div></div><b class="num">₹1,900</b></div>
+<div class="row"><div>Greeting cards<div class="small muted">Packing · Paid by Riya · 6 Dec</div></div><b class="num">₹1,200</b></div></main>
+<div class="dim"></div>
+<div class="sheet"><div class="grab"></div><h2>Add expense</h2>
+<label class="f">What was it for?</label><div class="in">Cake boxes</div>
+<div class="g2"><div><label class="f">Amount</label><div class="in">₹ 2,400</div></div><div><label class="f">Date</label><div class="in">5 Dec 2026</div></div></div>
+<label class="f">Category</label><div class="chips"><span class="chip">Ingredients</span><span class="chip on">Packing</span><span class="chip">Delivery</span><span class="chip">Marketing</span><span class="chip">Other</span></div>
+<label class="f">Paid by</label><div class="chips"><span class="chip">Anu</span><span class="chip on">Riya</span></div>
+<div class="small muted" style="margin-top:4px">Paid from sales money? Pick the partner who was holding it.</div>
+<div class="tog"><span>Personal (not a business cost)</span><span class="sw"></span></div>
+<div class="tog" style="border:0"><span>📎 Attach receipt</span><span class="muted small">Photo or PDF</span></div>
+<button class="btn p full">Save expense</button></div></div></div>
+
+<!-- 6 orders -->
+<div class="wrapf" id="s6"><div class="cap">6 · Orders & income</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Christmas plum cake 2026</div><div class="plus">+</div></div>
+<main style="padding-top:0"><div class="tabs"><span>Overview</span><span>Expenses</span><span class="on">Orders</span><span>Settle up</span></div>
+<div class="kpis" style="margin-top:0"><div class="kpi"><span>Billed</span><b>₹35,000</b></div><div class="kpi"><span>Received</span><b class="ok">₹30,500</b></div></div>
+<div class="panel"><div style="display:flex;justify-content:space-between"><b>Products</b><span style="color:var(--blue);font-size:14px;font-weight:600">Edit</span></div>
+<div class="row"><div>Plum cake 1 kg<div class="small muted">Sell ₹900 · Cost ₹520 · Sold 28</div></div><span class="tag g">42% margin</span></div>
+<div class="row"><div>Plum cake 250 g<div class="small muted">Sell ₹350 · Cost ₹140 · Sold 28</div></div><span class="tag g">60% margin</span></div></div>
+<div class="card"><div style="display:flex;justify-content:space-between"><b>Meera Nair</b><span class="tag a">Part paid</span></div>
+<div class="small muted">5 × 1 kg · 10 × 250 g · 18 Dec</div>
+<div class="bar"><i style="width:44%;background:var(--ok)"></i></div>
+<div class="small" style="display:flex;justify-content:space-between"><span>₹3,500 of ₹8,000 received</span><b class="amb">₹4,500 due</b></div>
+<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1">Record payment</button><button class="btn" style="flex:1">Invoice</button></div></div>
+<div class="card"><div style="display:flex;justify-content:space-between"><b>St. Mary's Parish</b><span class="tag g">Paid</span></div><div class="small muted">20 × 1 kg · 10 × 250 g · ₹21,500 · INV-2026-001</div></div>
+<div class="card"><div style="display:flex;justify-content:space-between"><b>Walk-in sales</b><span class="tag g">Paid</span></div><div class="small muted">3 × 1 kg · 8 × 250 g · ₹5,500</div></div>
+</main></div></div>
+
+<!-- 7 settle -->
+<div class="wrapf" id="s7"><div class="cap">7 · Settle up</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Christmas plum cake 2026</div></div>
+<main style="padding-top:0"><div class="tabs"><span>Overview</span><span>Expenses</span><span>Orders</span><span class="on">Settle up</span></div>
+<div class="panel" style="background:var(--bs);text-align:center"><div class="small muted">To square up today</div><div style="font:600 24px Spectral;margin:4px 0">Riya pays Anu ₹10,900</div><button class="btn p">Record this payout</button></div>
+<b>How we got this</b>
+<div class="card math"><b>Anu</b>
+<div class="row"><span>Paid for expenses</span><span class="num">+ ₹19,900</span></div>
+<div class="row"><span>Profit share (50% of ₹7,000)</span><span class="num">+ ₹3,500</span></div>
+<div class="row"><span>Customer money collected</span><span class="num">− ₹12,500</span></div>
+<div class="row tot"><b>Should get back</b><b class="ok num">₹10,900</b></div></div>
+<div class="card math"><b>Riya</b>
+<div class="row"><span>Paid for expenses</span><span class="num">+ ₹3,600</span></div>
+<div class="row"><span>Profit share (50% of ₹7,000)</span><span class="num">+ ₹3,500</span></div>
+<div class="row"><span>Customer money collected</span><span class="num">− ₹18,000</span></div>
+<div class="row tot"><b>Should pay in</b><b class="red num">₹10,900</b></div></div>
+<div class="small muted">Based on money actually received. ₹4,500 from Meera Nair is still pending — when it's paid, this updates.</div>
+<div class="tog" style="margin-top:10px"><span>Post my ₹3,500 profit as income in my monthly report</span><span class="sw on"></span></div>
+</main></div></div>
+
+<!-- 8 invoice phone -->
+<div class="wrapf" id="s8"><div class="cap">8 · Invoice builder (phone) · part 1</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Invoice</div></div>
+<main style="padding-top:0"><div class="tabs"><span class="on">Edit</span><span>Preview</span></div>
+<div class="acc"><h4>Your business <span class="muted">▴</span></h4>
+<label class="f">Logo</label><div style="display:flex;gap:10px;align-items:center"><div class="logo">A</div><button class="btn">Change</button><button class="btn">Remove</button></div>
+<label class="f">Business name</label><div class="in">Anu's Kitchen</div>
+<label class="f">Address</label><div class="in">12 Rose Lane, Kochi, Kerala 682020</div>
+<label class="f">Contact</label><div class="g2"><div class="in">98xxx xxx21</div><div class="in small">hello@anuskitchen…</div></div>
+<div class="small muted" style="margin-top:6px">Saved for your next invoice.</div></div>
+<div class="acc"><h4>Bank account details <span class="sw on"></span></h4>
+<label class="f">Account name</label><div class="in">Anu Thomas</div>
+<div class="g2"><div><label class="f">Account number</label><div class="in">xxxx xxxx 4521</div></div><div><label class="f">IFSC</label><div class="in">SBIN0001234</div></div></div>
+<label class="f">Bank & branch</label><div class="in">SBI, Kakkanad</div></div>
+<div class="acc"><h4>UPI QR code <span class="sw on"></span></h4>
+<div style="display:flex;gap:12px;align-items:center;margin-top:8px"><div class="qr"></div><div><div class="small">qr-anu.png</div><div style="display:flex;gap:6px;margin-top:6px"><button class="btn">Replace</button><button class="btn">Remove</button></div></div></div>
+<label class="f">UPI ID (optional, shown under the QR)</label><div class="in">anukitchen@upi</div></div>
+</main></div></div>
+
+<div class="wrapf" id="s11"><div class="cap">8b · Invoice builder (phone) · part 2</div><div class="phone" style="padding-bottom:12px">
+<div class="hdr"><span style="font-size:20px">‹</span><div class="brand" style="font-size:17px">Invoice</div></div>
+<main style="padding-top:0"><div class="tabs"><span class="on">Edit</span><span>Preview</span></div>
+<div class="acc"><h4>Invoice details <span class="muted">▴</span></h4>
+<div class="tog"><span>Show invoice number</span><span class="sw on"></span></div>
+<label class="f">Invoice number</label><div class="in">INV-2026-002</div><div class="small muted" style="margin-top:4px">Next number is filled in for you. You can edit it.</div>
+<div class="g2"><div><label class="f">Invoice date</label><div class="in">18 Dec 2026</div></div><div><label class="f">Due date</label><div class="in">24 Dec 2026</div></div></div></div>
+<div class="acc"><h4>Bill to <span class="muted">▴</span></h4>
+<label class="f">Name</label><div class="in">Meera Nair</div>
+<label class="f">Address</label><div class="in">Flat 4B, Palm Court, Edappally</div>
+<label class="f">Contact</label><div class="in">97xxx xxx08</div>
+<div class="small muted" style="margin-top:6px">Filled from the order. Saved customers fill in by name.</div></div>
+<div class="acc"><h4>Items <span class="muted">▾</span></h4><div class="small muted">2 items · Balance due ₹4,500</div></div>
+<div class="acc"><h4>Show on invoice <span class="muted">▴</span></h4>
+<div class="tog"><span>Tax (GST)</span><span class="sw"></span></div><div class="tog"><span>Discount</span><span class="sw"></span></div><div class="tog"><span>Signature</span><span class="sw on"></span></div><div class="tog"><span>"Partially paid" stamp</span><span class="sw on"></span></div><div class="tog" style="border:0"><span>Notes / terms</span><span class="sw on"></span></div></div>
+<div style="display:flex;gap:8px"><button class="btn" style="flex:1">Save draft</button><button class="btn p" style="flex:1.4">Download PDF</button></div>
+</main></div></div>
+
+<!-- 9 desktop -->
+<div class="wrapf" id="s9"><div class="cap" style="width:auto">9 · Invoice builder (desktop) — edit on the left, live A4 on the right</div><div class="desk"><div class="split">
+<div style="border-right:1px solid var(--line)"><h2>Invoice</h2>
+<div class="acc"><h4>Your business <span class="muted">▾</span></h4><div class="small muted">Logo · Anu's Kitchen · address · contact</div></div>
+<div class="acc"><h4>Bank account details <span class="sw on"></span></h4><div class="small muted">SBI · xxxx 4521 · SBIN0001234</div></div>
+<div class="acc"><h4>UPI QR code <span class="sw on"></span></h4><div class="small muted">qr-anu.png · anukitchen@upi</div></div>
+<div class="acc"><h4>Invoice details <span class="muted">▴</span></h4><div class="tog"><span>Show invoice number</span><span class="sw on"></span></div><div class="g3" style="grid-template-columns:1.5fr 1fr 1fr;align-items:end"><div><label class="f">Number</label><div class="in">INV-2026-002</div></div><div><label class="f">Date</label><div class="in">18 Dec</div></div><div><label class="f">Due</label><div class="in">24 Dec</div></div></div></div>
+<div class="acc"><h4>Bill to <span class="muted">▴</span></h4><div class="in">Meera Nair</div><div class="in" style="margin-top:6px">Flat 4B, Palm Court, Edappally</div><div class="in" style="margin-top:6px">97xxx xxx08</div></div>
+<div class="acc"><h4>Show on invoice <span class="muted">▾</span></h4><div class="small muted">Signature · Paid stamp · Notes</div></div>
+<div style="display:flex;gap:8px"><button class="btn" style="flex:1">Save draft</button><button class="btn p" style="flex:1.4">Download PDF</button></div></div>
+<div class="pv"><div class="a4">
+<div style="display:flex;justify-content:space-between;align-items:flex-start"><div style="display:flex;gap:12px;align-items:flex-start"><div class="logo">A</div><div><div style="font:600 20px Spectral">Anu's Kitchen</div><div class="muted">12 Rose Lane, Kochi, Kerala 682020<br>98xxx xxx21 · hello@anuskitchen.in</div></div></div>
+<div style="text-align:right"><div style="font:600 26px Spectral">INVOICE</div><div class="muted">No. INV-2026-002</div><div class="muted">Date 18 Dec 2026<br>Due 24 Dec 2026</div></div></div>
+<div class="stamp" style="top:200px">PARTIALLY PAID</div>
+<div style="margin-top:30px"><div class="muted" style="font-size:11px;text-transform:uppercase">Bill to</div><b style="font-size:14px">Meera Nair</b><div class="muted">Flat 4B, Palm Court, Edappally<br>97xxx xxx08</div></div>
+<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
+<tr><td>Plum cake 1 kg</td><td class="r">5</td><td class="r">₹900</td><td class="r">₹4,500</td></tr>
+<tr><td>Plum cake 250 g</td><td class="r">10</td><td class="r">₹350</td><td class="r">₹3,500</td></tr></table>
+<div style="margin-left:auto;width:240px"><div class="row" style="padding:5px 0"><span>Subtotal</span><span>₹8,000</span></div><div class="row" style="padding:5px 0"><span>Advance received</span><span>− ₹3,500</span></div><div class="row" style="padding:8px 0;border-top:1.5px solid var(--ink)"><b>Balance due</b><b style="font:600 18px Spectral">₹4,500</b></div></div>
+<div style="display:grid;grid-template-columns:1fr auto;gap:20px;margin-top:34px;align-items:start">
+<div><div class="muted" style="font-size:11px;text-transform:uppercase;margin-bottom:4px">Bank transfer</div>Anu Thomas<br>A/c xxxx xxxx 4521 · IFSC SBIN0001234<br>SBI, Kakkanad</div>
+<div style="text-align:center"><div class="qr" style="margin:0 auto"></div><div class="muted" style="font-size:11px;margin-top:4px">Scan to pay by UPI<br>anukitchen@upi</div></div></div>
+<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:40px"><div class="muted" style="font-size:11px;max-width:260px">Notes: Please pay the balance before delivery on 24 Dec.</div>
+<div style="text-align:center"><div style="font:italic 22px Spectral;color:#33348a">Anu</div><div style="border-top:1px solid var(--ink);width:150px;padding-top:4px" class="muted">Authorised signature</div></div></div>
+<div class="muted" style="position:absolute;bottom:26px;left:44px;right:44px;text-align:center;font-size:11px">Thank you for your order!</div>
+</div></div></div></div></div>
+</body></html>

@@ -43,6 +43,7 @@ import { TourProvider } from '../tour/TourProvider';
 import { tourDone } from '../tour/context';
 import { guideForPath } from '../help/search';
 import styles from './install.module.css';
+import { BusinessDrawerItem } from '../business/DrawerItem';
 
 // Their forms download right after the app shows, not before.
 const SavingsSheets = lazy(() =>
@@ -289,6 +290,7 @@ function ShellFrame() {
           />
         )}
         <DrawerSeparator />
+        {features.business && <BusinessDrawerItem onClick={() => go('/business')} />}
         {features.emi && <DrawerItem icon="emi" label={t('emi_calc')} onClick={() => go('/emi')} />}
         {features.prepay && (
           <DrawerItem icon="prepay" label={t('prepay')} onClick={() => go('/prepay')} />

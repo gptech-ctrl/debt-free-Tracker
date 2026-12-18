@@ -126,6 +126,7 @@ export const FEATURE_KEYS = [
   'compare',
   'budget',
   'split',
+  'business',
   'calendar',
   'emi',
   'prepay',

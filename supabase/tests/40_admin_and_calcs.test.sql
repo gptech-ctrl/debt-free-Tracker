@@ -130,6 +130,6 @@ select tests.logout();
 
 -- seed
 select tests.ok((select count(*) from admin_allowlist) = 1, 'migrations seed no personal email into the admin allowlist');
-select tests.ok((select count(*) from jsonb_object_keys((select value from app_config where key = 'features'))) = 15, 'all 15 feature flags seeded (recovery removed)');
-select tests.ok((select count(*) from pg_publication_tables where pubname = 'supabase_realtime') = 6, 'realtime on app_config and split tables');
+select tests.ok((select count(*) from jsonb_object_keys((select value from app_config where key = 'features'))) = 16, 'all 16 feature flags seeded (recovery removed, business added)');
+select tests.ok((select count(*) from pg_publication_tables where pubname = 'supabase_realtime') = 17, 'realtime on app_config, split and business tables');
 select tests.ok(exists (select 1 from storage.buckets where id = 'avatars' and public and file_size_limit = 307200), 'avatars bucket created');

@@ -1,0 +1,1000 @@
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { formatDate, startOfDay } from '@dft/core';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  copyProject,
+  deleteProject,
+  markSeen,
+  removeIncome,
+  saveProfitIncome,
+  setProjectStatus,
+  usesPercent,
+  type OrderRecord,
+  type ProjectRecord,
+} from '@dft/api';
+import type { Key } from '@dft/i18n';
+import {
+  Button,
+  ButtonRow,
+  ChipGroup,
+  Columns,
+  ConfirmButton,
+  EmptyState,
+  List,
+  Panel,
+  Row,
+  StatTile,
+  StatTiles,
+  Tag,
+  TypeIcon,
+  useToast,
+} from '@dft/ui';
+import { useI18n } from '../lib/i18n';
+import { Loader } from '../lib/Loader';
+import { formatMoney } from '../lib/money';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../auth/AuthProvider';
+import { incomesKey, partnerName, useIncomes, useProjects, useRefreshBiz } from './data';
+import { BizSheetsProvider } from './sheets';
+import { InvoiceBuilder, InvoiceView } from './InvoiceBuilder';
+import { whatsappUrl } from './share';
+import { copyOrShow } from '../lib/copy';
+import { useActivityText, useBizRun, useBizSheets, useYou } from './hooks';
+import dstyles from '../debts/debts.module.css';
+import styles from './business.module.css';
+
+const db = () => supabase!;
+
+export function BusinessPage() {
+  return (
+    <BizSheetsProvider>
+      <Routes>
+        <Route index element={<Home />} />
+        <Route path=":id/*" element={<Project />} />
+      </Routes>
+    </BizSheetsProvider>
+  );
+}
+
+const myLine = (p: ProjectRecord) => (p.me ? p.summary.partners[p.me] : undefined);
+
+// ---------------------------------------------------------------- home
+function Home() {
+  const { t } = useI18n();
+  const q = useProjects();
+  const { open } = useBizSheets();
+  const nav = useNavigate();
+  if (!q.data) return <Loader queries={[q]} variant="list" />;
+  const list = q.data;
+  const active = list.filter((p) => !p.closed);
+  const closed = list.filter((p) => p.closed);
+  let profit = 0;
+  let owed = 0;
+  let owe = 0;
+  let pending = 0;
+  for (const p of list) {
+    const l = myLine(p);
+    if (l) {
+      profit += l.share;
+      if (l.balance > 0) owed += l.balance;
+      else owe -= l.balance;
+    }
+    pending += p.summary.pending;
+  }
+  const newBtn = (
+    <Button variant="primary" onClick={() => open({ k: 'project' })}>
+      {t('bz_new')}
+    </Button>
+  );
+  const card = (p: ProjectRecord) => {
+    const l = myLine(p);
+    const others = p.partners.filter((m) => m.id !== p.me).map((m) => m.display_name);
+    const s = p.summary;
+    const pct =
+      s.expenses > 0 ? Math.min(100, (s.received / s.expenses) * 100) : s.received > 0 ? 100 : 0;
+    return (
+      <button
+        key={p.id}
+        type="button"
+        className={styles.card}
+        onClick={() => nav(`/business/${p.id}`)}
+      >
+        <div className={styles.ctop}>
+          <TypeIcon kind="business" />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <b style={{ fontSize: 18 }}>{p.row.name}</b>
+            <div className="small muted">
+              {others.length ? t('bz_with', { names: others.join(', ') }) : t('bz_solo')}
+            </div>
+          </div>
+          {p.unseen > 0 && <span className={styles.dot}>{t('bz_new_n', { n: p.unseen })}</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {p.row.is_sample && <Tag tone="mute">{t('bz_sample')}</Tag>}
+          {p.closed && <Tag tone="mute">{t('bz_closed')}</Tag>}
+        </div>
+        <div className="small muted">
+          {t('bz_spent', { amt: formatMoney(s.expenses) })} ·{' '}
+          {t('bz_recv', { amt: formatMoney(s.received) })}
+        </div>
+        <div className={styles.bar} aria-hidden="true">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <div>
+          {t('bz_profit_recv')}{' '}
+          <b className="num" style={{ color: s.profit < 0 ? 'var(--red)' : 'var(--ok)' }}>
+            {formatMoney(s.profit)}
+          </b>
+        </div>
+        {l && Math.abs(l.balance) >= 0.5 && (
+          <div className="small" style={{ color: l.balance > 0 ? 'var(--ok)' : 'var(--red)' }}>
+            {l.balance > 0
+              ? t('bz_line_get', { amt: formatMoney(l.balance) })
+              : t('bz_line_owe', { amt: formatMoney(-l.balance) })}
+          </div>
+        )}
+      </button>
+    );
+  };
+  return (
+    <>
+      <div className={dstyles.bar}>
+        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('bz_title')}</h1>
+        {list.length > 0 && newBtn}
+      </div>
+      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
+        {t('bz_lead')}
+      </p>
+      {list.length ? (
+        <>
+          <StatTiles>
+            <StatTile label={t('bz_k_active')} index={0}>
+              <b style={{ fontSize: 26 }} className="num">
+                {active.length}
+              </b>
+            </StatTile>
+            <StatTile
+              label={t('bz_k_profit')}
+              value={profit}
+              format={(n) => formatMoney(n)}
+              tone={profit < 0 ? 'red' : 'ok'}
+              index={1}
+            />
+            <StatTile
+              label={owe > owed ? t('bz_k_owe') : t('bz_k_owed')}
+              value={owe > owed ? owe : owed}
+              format={(n) => formatMoney(n)}
+              tone={owe > owed ? 'red' : undefined}
+              index={2}
+            />
+            <StatTile
+              label={t('bz_k_pending')}
+              value={pending}
+              format={(n) => formatMoney(n)}
+              index={3}
+            />
+          </StatTiles>
+          <div className={styles.grid}>{active.map(card)}</div>
+          {closed.length > 0 && (
+            <>
+              <h2 style={{ fontSize: 22 }}>{t('bz_closed_h')}</h2>
+              <div className={styles.grid}>{closed.map(card)}</div>
+            </>
+          )}
+        </>
+      ) : (
+        <EmptyState title={t('bz_empty_h')} actions={newBtn}>
+          {t('bz_empty_p')}
+        </EmptyState>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- project frame
+function Project() {
+  const { id } = useParams();
+  const { t } = useI18n();
+  const q = useProjects();
+  const refresh = useRefreshBiz();
+  const p = q.data?.find((x) => x.id === id);
+  const seen = p?.me && p.unseen > 0;
+  useEffect(() => {
+    if (!id || !seen || !supabase) return;
+    void markSeen(supabase, id)
+      .then(refresh)
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit with news
+  }, [id, seen]);
+  if (!q.data) return <Loader queries={[q]} variant="list" />;
+  if (!p)
+    return (
+      <EmptyState
+        level={1}
+        title={t('bz_not_found')}
+        actions={<Link to="/business">‹ {t('bz_all')}</Link>}
+      >
+        {t('bz_not_found_p')}
+      </EmptyState>
+    );
+  const base = `/business/${p.id}`;
+  const tabs: [string, Key][] = [
+    [base, 'bz_t_overview'],
+    [`${base}/expenses`, 'bz_t_expenses'],
+    [`${base}/orders`, 'bz_t_orders'],
+    [`${base}/settle`, 'bz_t_settle'],
+    [`${base}/settings`, 'bz_t_settings'],
+  ];
+  return (
+    <>
+      <Link to="/business" className={styles.back}>
+        ‹ {t('bz_all')}
+      </Link>
+      <div className={dstyles.bar}>
+        <h1 style={{ fontSize: 'clamp(28px,4vw,38px)', margin: 0 }}>{p.row.name}</h1>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {p.row.is_sample && <Tag tone="mute">{t('bz_sample')}</Tag>}
+          {p.closed && <Tag tone="mute">{t('bz_closed')}</Tag>}
+        </div>
+      </div>
+      <nav className={dstyles.subnav} aria-label={p.row.name} style={{ marginTop: 10 }}>
+        {tabs.map(([to, k]) => (
+          <NavLink key={to} to={to} end>
+            {t(k)}
+          </NavLink>
+        ))}
+      </nav>
+      {p.closed && <p className={styles.banner}>{t('bz_closed_banner')}</p>}
+      <Routes>
+        <Route index element={<Overview p={p} />} />
+        <Route path="expenses" element={<Expenses p={p} />} />
+        <Route path="orders" element={<Orders p={p} />} />
+        <Route path="settle" element={<Settle p={p} />} />
+        <Route path="settings" element={<Settings p={p} />} />
+        <Route path="invoice/:orderId" element={<InvoiceBuilder p={p} />} />
+        <Route path="doc/:docId" element={<InvoiceView p={p} />} />
+      </Routes>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- overview
+function Overview({ p }: { p: ProjectRecord }) {
+  const { t } = useI18n();
+  const you = useYou();
+  const nav = useNavigate();
+  const [view, setView] = useState<'received' | 'billed'>('received');
+  const s = p.summary;
+  const inAmt = view === 'received' ? s.received : s.billed;
+  const profit = view === 'received' ? s.profit : s.projected;
+  const pctMode = usesPercent({
+    mode: p.row.split_mode as 'equal',
+    restMode: p.row.rest_mode as 'equal',
+  });
+  const total = Math.round(p.partners.reduce((a, m) => a + Number(m.share_pct), 0) * 100) / 100;
+  const waiting = p.orders.filter((o) => o.status !== 'cancelled' && o.due > 0);
+  const top = [...p.expenses]
+    .filter((e) => !e.is_personal)
+    .sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+  return (
+    <>
+      {p.isOwner && pctMode && Math.abs(total - 100) > 0.001 && (
+        <p className={styles.banner} role="status">
+          {t('bz_share_warn', { n: total })}
+        </p>
+      )}
+      <Columns>
+        <Panel>
+          <div className={styles.otop}>
+            <h2 style={{ margin: 0 }}>{t('bz_pl')}</h2>
+            <ChipGroup
+              label={t('bz_pl')}
+              value={view}
+              onChange={setView}
+              options={[
+                { value: 'received', label: t('bz_v_received') },
+                { value: 'billed', label: t('bz_v_billed') },
+              ]}
+            />
+          </div>
+          <div className={styles.kv}>
+            <span>{t(view === 'received' ? 'bz_money_in_r' : 'bz_money_in_b')}</span>
+            <b className="num" style={{ color: 'var(--ok)' }}>
+              {formatMoney(inAmt)}
+            </b>
+          </div>
+          <div className={styles.kv}>
+            <span>{t('bz_money_out')}</span>
+            <b className="num" style={{ color: 'var(--red)' }}>
+              − {formatMoney(s.expenses)}
+            </b>
+          </div>
+          <div className={styles.kv}>
+            <b>{t(profit < 0 ? 'bz_loss' : 'bz_profit')}</b>
+            <b
+              className={`num ${styles.big}`}
+              data-testid="bz-profit"
+              style={{ color: profit < 0 ? 'var(--red)' : 'var(--ok)' }}
+            >
+              {formatMoney(Math.abs(profit))}
+            </b>
+          </div>
+          {view === 'received' && s.pending > 0 && (
+            <p className="small muted" style={{ margin: '8px 0 0' }}>
+              {t('bz_if_pending', { amt: formatMoney(s.pending), total: formatMoney(s.projected) })}
+            </p>
+          )}
+        </Panel>
+        <Panel title={t('bz_partners')}>
+          {p.partners.map((m) => {
+            const l = s.partners[m.id];
+            if (!l) return null;
+            const v = l.balance;
+            return (
+              <div key={m.id} className={styles.kv}>
+                <div>
+                  <div>
+                    {partnerName(p, m.id, you)}
+                    {pctMode && ` · ${Number(m.share_pct)}%`}
+                  </div>
+                  <div className="small muted">
+                    {t('bz_paid_coll', {
+                      paid: formatMoney(l.paid),
+                      coll: formatMoney(l.collected),
+                    })}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <b
+                    className="num"
+                    style={{
+                      color: Math.abs(v) < 0.5 ? 'var(--mute)' : v > 0 ? 'var(--ok)' : 'var(--red)',
+                    }}
+                  >
+                    {v > 0.5 ? '+ ' : v < -0.5 ? '− ' : ''}
+                    {formatMoney(Math.abs(v))}
+                  </b>
+                  <div className="small muted">
+                    {Math.abs(v) < 0.5 ? t('settled') : t(v > 0 ? 'bz_gets' : 'bz_owes')}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {s.transfers.length > 0 && (
+            <ButtonRow>
+              <Button variant="primary" onClick={() => nav(`/business/${p.id}/settle`)}>
+                {t('bz_see_settle')}
+              </Button>
+            </ButtonRow>
+          )}
+        </Panel>
+      </Columns>
+      {waiting.length > 0 && (
+        <Panel title={t('bz_waiting')} style={{ marginTop: 16 }}>
+          {waiting.map((o) => {
+            const inv = o.invoices.find((i) => i.kind === 'invoice' && !i.replaced_by && i.number);
+            return (
+              <div key={o.id} className={styles.kv}>
+                <span>
+                  {o.customer_name}
+                  {inv ? ` · ${inv.number}` : ''}
+                </span>
+                <b className={`num ${styles.due}`}>{formatMoney(o.due)}</b>
+              </div>
+            );
+          })}
+        </Panel>
+      )}
+      {top && s.expenses > 0 && (
+        <p className="small muted" style={{ textAlign: 'center', marginTop: 16 }}>
+          {t('bz_top_exp', {
+            name: top.title,
+            amt: formatMoney(Number(top.amount)),
+            pct: Math.round((Number(top.amount) / s.expenses) * 100),
+          })}
+        </p>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- expenses
+function Expenses({ p }: { p: ProjectRecord }) {
+  const { t, lang } = useI18n();
+  const you = useYou();
+  const { open } = useBizSheets();
+  const add = !p.closed && (
+    <Button variant="primary" onClick={() => open({ k: 'expense', p: p.id })}>
+      {t('bz_add_exp')}
+    </Button>
+  );
+  if (!p.expenses.length)
+    return (
+      <EmptyState title={t('bz_no_exp')} actions={add || undefined}>
+        {t('bz_no_exp_p')}
+      </EmptyState>
+    );
+  return (
+    <>
+      <div className={dstyles.bar} style={{ marginBottom: 12 }}>
+        <span className="muted">{t('bz_spent', { amt: formatMoney(p.summary.expenses) })}</span>
+        {add}
+      </div>
+      <Columns>
+        <List>
+          {p.expenses.map((e, i) => (
+            <Row
+              key={e.id}
+              index={i}
+              icon={<TypeIcon kind="business" />}
+              title={
+                <>
+                  {e.title}
+                  {e.is_personal && (
+                    <>
+                      {' '}
+                      <Tag tone="mute">{t('bz_personal_tag')}</Tag>
+                    </>
+                  )}
+                  {e.receipt_path && <span aria-label={t('bz_view_receipt')}> 📎</span>}
+                </>
+              }
+              subtitle={`${t(`bz_c_${e.category}` as Key)} · ${partnerName(p, e.paid_by, you)} · ${formatDate(new Date(e.spent_on + 'T00:00'), lang)}`}
+              right={<span className="num">{formatMoney(Number(e.amount))}</span>}
+              onClick={p.closed ? undefined : () => open({ k: 'expense', p: p.id, id: e.id })}
+            />
+          ))}
+        </List>
+        <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+          <Panel title={t('bz_by_cat')}>
+            {p.summary.byCategory.map((c) => (
+              <div key={c.category} className={styles.kv}>
+                <span>{t(`bz_c_${c.category}` as Key)}</span>
+                <span className="num">{formatMoney(c.amount)}</span>
+              </div>
+            ))}
+          </Panel>
+          <Panel title={t('bz_by_partner')}>
+            {p.partners.map((m) => (
+              <div key={m.id} className={styles.kv}>
+                <span>{partnerName(p, m.id, you)}</span>
+                <span className="num">{formatMoney(p.summary.partners[m.id]?.paid ?? 0)}</span>
+              </div>
+            ))}
+          </Panel>
+        </div>
+      </Columns>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- orders
+function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
+  const { t, lang } = useI18n();
+  const you = useYou();
+  const { open } = useBizSheets();
+  const cancelled = o.status === 'cancelled';
+  const tone = o.status === 'delivered' ? 'ok' : cancelled ? 'mute' : 'blue';
+  const headId = `bz-o-${o.id}`;
+  const nav = useNavigate();
+  const toast = useToast();
+  const docs = o.invoices.filter((d) => !d.replaced_by);
+  const b = p.business;
+  const remindText = t('bz_wa_remind', {
+    name: o.customer_name,
+    amt: formatMoney(o.due),
+    biz: b.name || p.row.name,
+    upi: b.upi.on && b.upi.id ? t('bz_wa_upi', { id: b.upi.id }) : '',
+  });
+  const wa = whatsappUrl(o.customer_phone, remindText);
+  return (
+    <article className={styles.order} aria-labelledby={headId}>
+      <div className={styles.otop}>
+        <div>
+          <b id={headId} style={{ fontSize: 17 }}>
+            {o.customer_name}
+          </b>
+          <div className="small muted">
+            {o.lines.map((l) => t('bz_lines', { qty: Number(l.qty), name: l.name })).join(', ')}
+          </div>
+        </div>
+        <Tag tone={tone}>{t(`bz_s_${o.status}` as Key)}</Tag>
+      </div>
+      {o.delivery_date && !cancelled && o.status !== 'delivered' && (
+        <div className="small">
+          {t('bz_deliver_by', { date: formatDate(new Date(o.delivery_date + 'T00:00'), lang) })}
+        </div>
+      )}
+      {!cancelled && (
+        <>
+          <div className={styles.bar} aria-hidden="true">
+            <i style={{ width: `${o.total > 0 ? Math.min(100, (o.paid / o.total) * 100) : 0}%` }} />
+          </div>
+          <div
+            className="small"
+            style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}
+          >
+            <span className="muted">
+              {t('bz_recv_of', { paid: formatMoney(o.paid), total: formatMoney(o.total) })}
+            </span>
+            {o.due > 0 ? (
+              <b className={styles.due}>{t('bz_due', { amt: formatMoney(o.due) })}</b>
+            ) : (
+              <Tag tone="ok">{t('bz_paid')}</Tag>
+            )}
+          </div>
+        </>
+      )}
+      {cancelled && o.paid > 0 && (
+        <div className="small" style={{ color: 'var(--red)' }}>
+          {t('bz_cancel_recv', { amt: formatMoney(o.paid) })}
+        </div>
+      )}
+      {o.payments.length > 0 && (
+        <div>
+          {o.payments.map((x) => (
+            <div key={x.id} className={styles.payRow}>
+              <button
+                type="button"
+                className={styles.pay}
+                disabled={p.closed}
+                onClick={() => open({ k: 'payment', p: p.id, order: o.id, id: x.id })}
+              >
+                <span className="small">
+                  {formatDate(new Date(x.paid_on + 'T00:00'), lang)} ·{' '}
+                  {partnerName(p, x.received_by, you)}
+                </span>
+                <span className="num small">{formatMoney(Number(x.amount))}</span>
+              </button>
+              {!p.closed && (
+                <Button
+                  size="sm"
+                  aria-label={t('bz_rcpt_for_btn', { amt: formatMoney(Number(x.amount)) })}
+                  onClick={() =>
+                    nav(`/business/${p.id}/invoice/${o.id}?kind=receipt&payment=${x.id}`)
+                  }
+                >
+                  {t('bz_receipt_btn')}
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {docs.length > 0 && (
+        <div className={styles.docs} aria-label={t('bz_saved_list')}>
+          {docs.map((d) => (
+            <Link key={d.id} to={`/business/${p.id}/doc/${d.id}`}>
+              {d.kind === 'receipt' ? '🧾' : '📄'} {d.number ?? t('bz_no_number')}
+            </Link>
+          ))}
+        </div>
+      )}
+      {!p.closed && (
+        <div className={styles.actions}>
+          {!cancelled && o.due > 0 && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => open({ k: 'payment', p: p.id, order: o.id })}
+            >
+              {t('bz_record_pay')}
+            </Button>
+          )}
+          {!cancelled && (
+            <Button size="sm" onClick={() => nav(`/business/${p.id}/invoice/${o.id}`)}>
+              {t('bz_invoice')}
+            </Button>
+          )}
+          {!cancelled && o.due === 0 && o.paid > 0 && (
+            <Button size="sm" onClick={() => nav(`/business/${p.id}/invoice/${o.id}?kind=receipt`)}>
+              {t('bz_receipt_btn')}
+            </Button>
+          )}
+          <Button size="sm" onClick={() => open({ k: 'order', p: p.id, id: o.id })}>
+            {t('edit')}
+          </Button>
+        </div>
+      )}
+      {!cancelled && o.due > 0 && (
+        <div className={styles.actions}>
+          {wa ? (
+            <a className={styles.waLink} href={wa} target="_blank" rel="noopener noreferrer">
+              {t('bz_remind')}
+            </a>
+          ) : (
+            <Button
+              size="sm"
+              onClick={() =>
+                void copyOrShow(remindText).then((ok) => ok && toast.show(t('bz_no_phone')))
+              }
+            >
+              {t('bz_remind')}
+            </Button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function Orders({ p }: { p: ProjectRecord }) {
+  const { t } = useI18n();
+  const { open } = useBizSheets();
+  const s = p.summary;
+  const openO = p.orders
+    .filter((o) => o.status === 'to_make' || o.status === 'ready')
+    .sort((a, b) => (a.delivery_date ?? '9999').localeCompare(b.delivery_date ?? '9999'));
+  const rest = p.orders.filter((o) => !openO.includes(o));
+  const addOrder = !p.closed && (
+    <Button variant="primary" onClick={() => open({ k: 'order', p: p.id })}>
+      {t('bz_add_order')}
+    </Button>
+  );
+  return (
+    <>
+      <StatTiles compact>
+        <StatTile
+          label={t('bz_billed')}
+          value={s.billed}
+          format={(n) => formatMoney(n)}
+          index={0}
+        />
+        <StatTile
+          label={t('bz_received')}
+          value={s.received}
+          format={(n) => formatMoney(n)}
+          tone="ok"
+          index={1}
+        />
+      </StatTiles>
+      <Columns>
+        <div>
+          <div className={dstyles.bar} style={{ margin: '16px 0 10px' }}>
+            <h2 style={{ fontSize: 22, margin: 0 }}>{t('bz_t_orders')}</h2>
+            {addOrder}
+          </div>
+          {p.orders.length ? (
+            <div className={styles.orders}>
+              {[...openO, ...rest].map((o) => (
+                <OrderCard key={o.id} p={p} o={o} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState title={t('bz_no_orders')}>{t('bz_no_orders_p')}</EmptyState>
+          )}
+        </div>
+        <Panel title={t('bz_products')}>
+          {p.products.map((x) => {
+            const st = p.stats[x.id];
+            const sold = st?.sold ?? 0;
+            return (
+              <button
+                key={x.id}
+                type="button"
+                className={styles.pay}
+                disabled={p.closed}
+                onClick={() => open({ k: 'product', p: p.id, id: x.id })}
+              >
+                <span>
+                  {x.name}
+                  <span className="small muted" style={{ display: 'block' }}>
+                    {x.unit_cost != null
+                      ? t('bz_sell_cost', {
+                          price: formatMoney(Number(x.price)),
+                          cost: formatMoney(Number(x.unit_cost)),
+                          n: sold,
+                        })
+                      : t('bz_sell', { price: formatMoney(Number(x.price)), n: sold })}
+                  </span>
+                </span>
+                {st?.margin != null && (
+                  <span className="small">
+                    {t('bz_margin', { n: Math.round(st.margin * 100) })}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {!p.products.length && <p className="small muted">{t('bz_no_products')}</p>}
+          {!p.closed && (
+            <ButtonRow>
+              <Button size="sm" onClick={() => open({ k: 'product', p: p.id })}>
+                {t('bz_add_product')}
+              </Button>
+            </ButtonRow>
+          )}
+        </Panel>
+      </Columns>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- my profit as income (§6.6)
+function IncomePanel({ p }: { p: ProjectRecord }) {
+  const { t, lang } = useI18n();
+  const run = useBizRun();
+  const qc = useQueryClient();
+  const uid = useAuth().session?.user.id;
+  const incQ = useIncomes();
+  const share = Math.round((myLine(p)?.share ?? 0) * 100) / 100;
+  const cur = incQ.data?.find((x) => x.bpt_project_id === p.id);
+  const done = () => qc.invalidateQueries({ queryKey: incomesKey(uid) });
+  const add = () =>
+    void run(async () => {
+      await saveProfitIncome(db(), p.id, share, p.row.name, startOfDay(), cur);
+      await done();
+    });
+  if (!incQ.data) return null;
+  return (
+    <Panel title={share > 0 ? t('bz_inc_h', { amt: formatMoney(share) }) : undefined}>
+      {share <= 0 && !cur ? (
+        <p className="small muted" style={{ margin: 0 }}>
+          {t('bz_inc_none')}
+        </p>
+      ) : cur ? (
+        <>
+          <p style={{ marginTop: 0 }}>
+            {t('bz_inc_added', {
+              amt: formatMoney(Number(cur.amount)),
+              date: formatDate(new Date(cur.received_on + 'T00:00'), lang),
+            })}
+          </p>
+          <div className={styles.actions}>
+            {share > 0 && Math.abs(share - Number(cur.amount)) >= 0.01 && (
+              <Button size="sm" variant="primary" onClick={add}>
+                {t('bz_inc_update', { amt: formatMoney(share) })}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              onClick={() =>
+                void run(async () => {
+                  await removeIncome(db(), cur.id);
+                  await done();
+                }, 'toast_deleted')
+              }
+            >
+              {t('bz_inc_remove')}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <Button variant="primary" onClick={add}>
+            {t('bz_inc_add')}
+          </Button>
+          <p className="small muted">{t('bz_inc_hint')}</p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------- settle up
+function Settle({ p }: { p: ProjectRecord }) {
+  const { t, lang } = useI18n();
+  const you = useYou();
+  const { open } = useBizSheets();
+  const s = p.summary;
+  const nm = (id: string) => p.partners.find((m) => m.id === id)?.display_name ?? '?';
+  const line = (x: { from: string; to: string; amount: number }) =>
+    x.from === p.me
+      ? t('bz_you_pay', { to: nm(x.to), amt: formatMoney(x.amount) })
+      : x.to === p.me
+        ? t('bz_pays_you', { from: nm(x.from), amt: formatMoney(x.amount) })
+        : t('bz_pays', { from: nm(x.from), to: nm(x.to), amt: formatMoney(x.amount) });
+  return (
+    <Columns>
+      <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+        <Panel title={t('bz_square')}>
+          {s.transfers.length ? (
+            s.transfers.map((x) => (
+              <div key={`${x.from}-${x.to}`} className={styles.kv} style={{ alignItems: 'center' }}>
+                <b>{line(x)}</b>
+                {!p.closed && (
+                  <Button size="sm" onClick={() => open({ k: 'payout', p: p.id, pre: x })}>
+                    {t('bz_record_payout')}
+                  </Button>
+                )}
+              </div>
+            ))
+          ) : (
+            <p className="muted">{t('bz_all_settled')}</p>
+          )}
+          {s.pending > 0 && (
+            <p className="small muted">{t('bz_settle_note', { amt: formatMoney(s.pending) })}</p>
+          )}
+        </Panel>
+        <IncomePanel p={p} />
+        <Panel title={t('bz_payouts')}>
+          {p.payouts.length ? (
+            p.payouts.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                className={styles.pay}
+                disabled={p.closed}
+                onClick={() => open({ k: 'payout', p: p.id, id: x.id })}
+              >
+                <span className="small">
+                  {partnerName(p, x.from_partner, you)} → {partnerName(p, x.to_partner, you)} ·{' '}
+                  {formatDate(new Date(x.paid_on + 'T00:00'), lang)}
+                </span>
+                <span className="num small">{formatMoney(Number(x.amount))}</span>
+              </button>
+            ))
+          ) : (
+            <p className="small muted">—</p>
+          )}
+        </Panel>
+      </div>
+      <Panel title={t('bz_how')}>
+        {p.partners.map((m) => {
+          const l = s.partners[m.id];
+          if (!l) return null;
+          const rows: [Key, number][] = [
+            ['bz_l_paid', l.paid],
+            ['bz_l_share', l.share],
+            ['bz_l_coll', -l.collected],
+            ['bz_l_sent', l.sent],
+            ['bz_l_recv', -l.received],
+          ];
+          return (
+            <div key={m.id} style={{ marginBottom: 14 }}>
+              <b>{partnerName(p, m.id, you)}</b>
+              {rows
+                .filter(([, v]) => Math.abs(v) >= 0.005)
+                .map(([k, v]) => (
+                  <div key={k} className={styles.kv} style={{ padding: '6px 0' }}>
+                    <span className="small">{t(k)}</span>
+                    <span className="num small">
+                      {v < 0 ? '− ' : '+ '}
+                      {formatMoney(Math.abs(v))}
+                    </span>
+                  </div>
+                ))}
+              <div className={styles.kv} style={{ padding: '6px 0' }}>
+                <b className="small">
+                  {Math.abs(l.balance) < 0.5
+                    ? t('bz_l_even')
+                    : t(l.balance > 0 ? 'bz_l_get' : 'bz_l_pay')}
+                </b>
+                <b className="num small">{formatMoney(Math.abs(l.balance))}</b>
+              </div>
+            </div>
+          );
+        })}
+      </Panel>
+    </Columns>
+  );
+}
+
+// ---------------------------------------------------------------- settings
+function Settings({ p }: { p: ProjectRecord }) {
+  const { t, lang } = useI18n();
+  const you = useYou();
+  const { open } = useBizSheets();
+  const run = useBizRun();
+  const nav = useNavigate();
+  const uid = useAuth().session?.user.id ?? '';
+  const text = useActivityText();
+  const rule =
+    p.row.split_mode === 'fixed'
+      ? `${t('bz_r_fixed')} (${t(p.row.rest_mode === 'percent' ? 'bz_r_percent' : 'bz_r_equal')})`
+      : t(p.row.split_mode === 'percent' ? 'bz_r_percent' : 'bz_r_equal');
+  return (
+    <Columns>
+      <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+        <Panel title={t('bz_details')}>
+          <div className={styles.kv}>
+            <span>{t('bz_start')}</span>
+            <span>{formatDate(new Date(p.row.start_date + 'T00:00'), lang)}</span>
+          </div>
+          {p.row.end_date && (
+            <div className={styles.kv}>
+              <span>{t('bz_end')}</span>
+              <span>{formatDate(new Date(p.row.end_date + 'T00:00'), lang)}</span>
+            </div>
+          )}
+          <div className={styles.kv}>
+            <span>{t('bz_rule')}</span>
+            <span>{rule}</span>
+          </div>
+          {p.isOwner && !p.closed && (
+            <ButtonRow>
+              <Button onClick={() => open({ k: 'project', id: p.id })}>{t('bz_proj_edit')}</Button>
+            </ButtonRow>
+          )}
+        </Panel>
+        <Panel title={t('bz_partners')}>
+          {p.partners.map((m) => (
+            <div key={m.id} className={styles.kv}>
+              <span>
+                {partnerName(p, m.id, you)}
+                {usesPercent({
+                  mode: p.row.split_mode as 'equal',
+                  restMode: p.row.rest_mode as 'equal',
+                }) && ` · ${Number(m.share_pct)}%`}
+              </span>
+              <Tag tone={m.role === 'owner' ? 'blue' : m.user_id ? 'ok' : 'mute'}>
+                {t(
+                  m.role === 'owner'
+                    ? 'bz_owner'
+                    : m.user_id
+                      ? 'bz_joined'
+                      : m.invite_email
+                        ? 'bz_pending_inv'
+                        : 'bz_not_invited',
+                )}
+              </Tag>
+            </div>
+          ))}
+          <p className="small muted">
+            <b>{t('bz_can_do')}</b> {t('bz_can_do_p')}
+          </p>
+        </Panel>
+        <Panel>
+          <ButtonRow>
+            <Button
+              onClick={() =>
+                void (async () => {
+                  let id = '';
+                  const ok = await run(async () => {
+                    id = await copyProject(
+                      db(),
+                      p,
+                      t('bz_copy_name', { name: p.row.name }).slice(0, 80),
+                      uid,
+                    );
+                  }, 'bz_copy_done');
+                  if (ok && id) nav(`/business/${id}/settings`);
+                })()
+              }
+            >
+              {t('bz_copy')}
+            </Button>
+            {p.isOwner &&
+              (p.closed ? (
+                <Button onClick={() => void run(() => setProjectStatus(db(), p.id, 'active'))}>
+                  {t('bz_reopen')}
+                </Button>
+              ) : (
+                <Button onClick={() => open({ k: 'close', p: p.id })}>{t('bz_close')}</Button>
+              ))}
+            {p.isOwner && (
+              <ConfirmButton
+                confirmLabel={t('bz_delete_h')}
+                onConfirm={() =>
+                  void run(() => deleteProject(db(), p), 'bz_deleted').then(
+                    (ok) => ok && nav('/business'),
+                  )
+                }
+              >
+                {t('bz_delete')}
+              </ConfirmButton>
+            )}
+          </ButtonRow>
+          <p className="small muted">{t('bz_copy_p')}</p>
+          {p.isOwner && <p className="small muted">{t('bz_delete_p')}</p>}
+        </Panel>
+      </div>
+      <Panel title={t('bz_activity')}>
+        {p.activity.length ? (
+          p.activity.slice(0, 20).map((a) => (
+            <div key={a.id} className={styles.kv}>
+              <span className="small">{text(p, a)}</span>
+              <span className="small muted" style={{ whiteSpace: 'nowrap' }}>
+                {formatDate(new Date(a.created_at), lang)}
+              </span>
+            </div>
+          ))
+        ) : (
+          <p className="small muted">{t('bz_no_activity')}</p>
+        )}
+      </Panel>
+    </Columns>
+  );
+}

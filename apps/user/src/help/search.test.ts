@@ -9,6 +9,7 @@ describe('guideForPath', () => {
     expect(guideForPath('/debts/plan')).toBe('plan');
     expect(guideForPath('/savings/goals')).toBe('goals');
     expect(guideForPath('/split/g1')).toBe('split');
+    expect(guideForPath('/business/p1/orders')).toBe('business');
     expect(guideForPath('/prepay')).toBe('emi');
     expect(guideForPath('/password')).toBe('profile');
     expect(guideForPath('/tools/loan')).toBe('tools');

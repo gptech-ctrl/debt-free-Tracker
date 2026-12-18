@@ -11,12 +11,13 @@ export const DEBT_COLORS: Record<DebtType, string> = {
   borrowed: '#6b6f80',
 };
 
-export const GROUP_COLORS: Record<InvestmentGroup | 'goal' | 'split', string> = {
+export const GROUP_COLORS: Record<InvestmentGroup | 'goal' | 'split' | 'business', string> = {
   invest: '#1b7447',
   savings: '#0b8b88',
   insure: '#7a3fb8',
   goal: '#b07a00',
   split: '#0b6e99',
+  business: '#7a2e1f',
 };
 
 export const BUCKET_COLORS: Record<Bucket, string> = {
