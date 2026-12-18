@@ -329,6 +329,7 @@ export type Database = {
           last_seen_at: string | null;
           created_at: string;
           updated_at: string;
+          invite_phone: string | null;
         };
         Insert: {
           id?: string;
@@ -343,6 +344,7 @@ export type Database = {
           last_seen_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          invite_phone?: string | null;
         };
         Update: {
           id?: string;
@@ -357,6 +359,7 @@ export type Database = {
           last_seen_at?: string | null;
           created_at?: string;
           updated_at?: string;
+          invite_phone?: string | null;
         };
         Relationships: [];
       };
@@ -448,6 +451,7 @@ export type Database = {
           sort: number;
           created_at: string;
           updated_at: string;
+          spec: string | null;
         };
         Insert: {
           id?: string;
@@ -458,6 +462,7 @@ export type Database = {
           sort?: number;
           created_at?: string;
           updated_at?: string;
+          spec?: string | null;
         };
         Update: {
           id?: string;
@@ -468,6 +473,7 @@ export type Database = {
           sort?: number;
           created_at?: string;
           updated_at?: string;
+          spec?: string | null;
         };
         Relationships: [];
       };

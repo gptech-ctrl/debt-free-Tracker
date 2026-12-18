@@ -398,6 +398,7 @@ function Editor({
             <FieldGrid>
               <Field label={t('bz_biz_name')}>
                 <input
+                  placeholder={t('bz_ph_biz')}
                   type="text"
                   maxLength={80}
                   value={d.business.name}
@@ -406,6 +407,7 @@ function Editor({
               </Field>
               <Field label={t('bz_phone')}>
                 <input
+                  placeholder={t('bz_ph_phone')}
                   type="tel"
                   maxLength={20}
                   aria-label={t('bz_biz_phone')}
@@ -415,6 +417,7 @@ function Editor({
               </Field>
               <Field label={t('bz_email')}>
                 <input
+                  placeholder={t('bz_ph_biz_email')}
                   type="email"
                   maxLength={120}
                   aria-label={t('bz_biz_email')}
@@ -425,6 +428,7 @@ function Editor({
             </FieldGrid>
             <Field label={t('bz_address')}>
               <textarea
+                placeholder={t('bz_ph_address')}
                 rows={2}
                 maxLength={300}
                 aria-label={t('bz_biz_address')}
@@ -446,15 +450,16 @@ function Editor({
               <FieldGrid>
                 {(
                   [
-                    ['name', 'bz_acc_name'],
-                    ['account', 'bz_acc_no'],
-                    ['ifsc', 'bz_ifsc'],
-                    ['branch', 'bz_branch'],
+                    ['name', 'bz_acc_name', 'bz_ph_acc_name'],
+                    ['account', 'bz_acc_no', 'bz_ph_acc_no'],
+                    ['ifsc', 'bz_ifsc', 'bz_ph_ifsc'],
+                    ['branch', 'bz_branch', 'bz_ph_branch'],
                   ] as const
-                ).map(([k, l]) => (
+                ).map(([k, l, ph]) => (
                   <Field key={k} label={t(l)}>
                     <input
                       type="text"
+                      placeholder={t(ph)}
                       maxLength={80}
                       value={d.business.bank[k]}
                       onChange={(e) => setB({ bank: { ...d.business.bank, [k]: e.target.value } })}
@@ -482,6 +487,7 @@ function Editor({
                 />
                 <Field label={t('bz_upi_id')}>
                   <input
+                    placeholder={t('bz_ph_upi')}
                     type="text"
                     maxLength={80}
                     value={d.business.upi.id}
@@ -542,6 +548,7 @@ function Editor({
             <FieldGrid>
               <Field label={t('bz_f_name')}>
                 <input
+                  placeholder={t('bz_ph_bill_name')}
                   type="text"
                   maxLength={80}
                   aria-label={t('bz_bt_name')}
@@ -551,6 +558,7 @@ function Editor({
               </Field>
               <Field label={t('bz_phone')}>
                 <input
+                  placeholder={t('bz_ph_phone')}
                   type="tel"
                   maxLength={20}
                   aria-label={t('bz_bt_phone')}
@@ -560,6 +568,7 @@ function Editor({
               </Field>
               <Field label={t('bz_email')}>
                 <input
+                  placeholder={t('bz_ph_cust_email')}
                   type="email"
                   maxLength={120}
                   aria-label={t('bz_bt_email')}
@@ -570,6 +579,7 @@ function Editor({
             </FieldGrid>
             <Field label={t('bz_address')}>
               <textarea
+                placeholder={t('bz_ph_address')}
                 rows={2}
                 maxLength={300}
                 aria-label={t('bz_bt_address')}
@@ -641,6 +651,7 @@ function Editor({
             {d.show.tax && (
               <Field label={t('bz_tax_pct')}>
                 <input
+                  placeholder={t('bz_ph_tax')}
                   type="number"
                   min={0}
                   max={100}
@@ -664,6 +675,7 @@ function Editor({
             {d.show.discount && (
               <Field label={t('bz_discount')}>
                 <input
+                  placeholder={t('bz_ph_discount')}
                   type="number"
                   min={0}
                   step="any"
@@ -684,6 +696,7 @@ function Editor({
             {d.show.delivery && (
               <Field label={t('bz_delivery_ch')}>
                 <input
+                  placeholder={t('bz_ph_delivery')}
                   type="number"
                   min={0}
                   step="any"
@@ -713,6 +726,7 @@ function Editor({
               <>
                 <Field label={t('bz_sig_text')}>
                   <input
+                    placeholder={t('bz_ph_sig')}
                     type="text"
                     maxLength={60}
                     value={d.business.signature.text}

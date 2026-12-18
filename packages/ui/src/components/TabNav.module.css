@@ -85,3 +85,17 @@
     bottom: auto;
   }
 }
+
+/* Small phones: five tabs share the width equally, even with longer Malayalam labels. */
+@media (max-width: 380px) {
+  .tab {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 11px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .tab svg {
+    padding: 3px 10px;
+  }
+}

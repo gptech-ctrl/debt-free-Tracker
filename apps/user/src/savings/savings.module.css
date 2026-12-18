@@ -123,10 +123,11 @@
   align-items: center;
 }
 .npv {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  /* "NPV  +₹4,640  Accept": the word goes under the amount when a phone has no room. */
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 12px 14px;
   border-radius: var(--radius);
   margin: 10px 0;
@@ -135,6 +136,7 @@
 .npv b {
   font-family: var(--disp);
   font-size: 24px;
+  flex: 1 0 auto;
 }
 .npv em {
   font-style: normal;

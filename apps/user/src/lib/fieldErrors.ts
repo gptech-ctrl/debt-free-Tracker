@@ -34,9 +34,19 @@ export function fixMessage(
   }
 }
 
+/**
+ * Whether to move focus to the field with the problem: only if focus is still where it was when
+ * Save was pressed. Someone who has already tapped into another box keeps typing there.
+ */
+export function shouldMoveFocus(before: unknown, now: unknown): boolean {
+  return before === now;
+}
+
 /** Move focus to a form's field by name once the message is on screen. */
 export function focusField(form: HTMLFormElement | null, name: string): void {
+  const before = document.activeElement;
   requestAnimationFrame(() => {
+    if (!shouldMoveFocus(before, document.activeElement)) return;
     const el = form?.querySelector<HTMLElement>(`[name="${CSS.escape(name)}"]`);
     el?.focus();
   });

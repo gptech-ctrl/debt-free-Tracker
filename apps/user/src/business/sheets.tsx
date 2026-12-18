@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { orderTotal, startOfDay, toLocalISODate, type OrderStatus } from '@dft/core';
+import {
+  orderTotal,
+  parseIdentifier,
+  startOfDay,
+  toLocalISODate,
+  type OrderStatus,
+} from '@dft/core';
 import {
   BIZ_CATS,
   ORDER_STATUSES,
@@ -8,6 +14,7 @@ import {
   RECEIPT_MAX,
   RECEIPT_TYPES,
   checkProject,
+  inviteText,
   createProject,
   customerSuggestions,
   deleteBizExpense,
@@ -135,7 +142,7 @@ function ProjectForm({ p, onClose }: { p?: ProjectRecord; onClose: () => void })
       ? p.partners.map((m) => ({
           id: m.id,
           name: m.display_name,
-          invite: m.invite_email ?? '',
+          invite: inviteText(m),
           sharePct: Number(m.share_pct),
           fixedFee: Number(m.fixed_fee),
           me: m.id === p.me,
@@ -200,7 +207,7 @@ function ProjectForm({ p, onClose }: { p?: ProjectRecord; onClose: () => void })
       const i = draft.partners.findIndex((x) =>
         problem === 'bz_err_partner'
           ? !x.me && !x.name.trim()
-          : x.invite.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x.invite.trim()),
+          : x.invite.trim() && !parseIdentifier(x.invite),
       );
       const b =
         problem === 'bz_err_name'
@@ -256,6 +263,7 @@ function ProjectForm({ p, onClose }: { p?: ProjectRecord; onClose: () => void })
           </Field>
           <Field label={t('bz_desc')} className={dstyles.wide}>
             <input
+              placeholder={t('bz_ph_desc')}
               type="text"
               maxLength={500}
               value={desc}
@@ -306,91 +314,109 @@ function ProjectForm({ p, onClose }: { p?: ProjectRecord; onClose: () => void })
             const nb = bad?.field === `pn${i}`;
             const ib = bad?.field === `pi${i}`;
             return (
-              <div key={x.id ?? `n${i}`} className={styles.prow}>
-                {x.me ? (
-                  <input
-                    type="text"
-                    disabled
-                    value={you(x.name)}
-                    aria-label={`${t('bz_p_name')} ${n}`}
-                  />
-                ) : (
-                  <input
-                    name={`pn${i}`}
-                    type="text"
-                    maxLength={80}
-                    aria-label={`${t('bz_p_name')} ${n}`}
-                    aria-invalid={nb || undefined}
-                    aria-describedby={nb || ib ? `bp-err-${i}` : undefined}
-                    value={x.name}
-                    disabled={x.joined}
-                    onChange={(ev) => {
-                      const v = ev.target.value;
-                      setPartners((xs) => xs.map((y, j) => (j === i ? { ...y, name: v } : y)));
-                      setBad(null);
-                    }}
-                  />
-                )}
-                {!x.me && (
-                  <input
-                    name={`pi${i}`}
-                    type="email"
-                    inputMode="email"
-                    maxLength={120}
-                    placeholder={t('bz_invite_ph')}
-                    aria-label={`${t('bz_invite_ph')} ${n}`}
-                    aria-invalid={ib || undefined}
-                    aria-describedby={nb || ib ? `bp-err-${i}` : undefined}
-                    value={x.invite}
-                    disabled={x.joined}
-                    onChange={(ev) => {
-                      const v = ev.target.value;
-                      setPartners((xs) => xs.map((y, j) => (j === i ? { ...y, invite: v } : y)));
-                      setBad(null);
-                    }}
-                  />
-                )}
-                <div className={styles.nums}>
-                  {pct && (
-                    <input
-                      name={i === 0 ? 'share0' : undefined}
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder="%"
-                      aria-label={`${t('bz_share')} ${n}`}
-                      value={shares[i] ?? ''}
-                      onChange={(ev) => {
-                        const v = ev.target.value;
-                        setShares((xs) => xs.map((y, j) => (j === i ? v : y)));
-                        setBad(null);
-                      }}
-                    />
-                  )}
-                  {mode === 'fixed' && (
-                    <input
-                      type="number"
-                      min={0}
-                      step="any"
-                      inputMode="decimal"
-                      placeholder={t('bz_fee')}
-                      aria-label={`${t('bz_fee')} ${n}`}
-                      value={fees[i] ?? ''}
-                      onChange={(ev) => {
-                        const v = ev.target.value;
-                        setFees((xs) => xs.map((y, j) => (j === i ? v : y)));
-                      }}
-                    />
-                  )}
-                  {!isOwnerRow && !used ? (
+              <div key={x.id ?? `n${i}`} className={styles.pcard}>
+                <div className={styles.phead}>
+                  <b>{x.me ? you(x.name) : t('bz_partner_n', { n })}</b>
+                  {isOwnerRow ? (
+                    <span className="small muted">{t('bz_owner')}</span>
+                  ) : !used ? (
                     <Button type="button" size="sm" onClick={() => remove(i)}>
                       {t('bz_remove')}
                       <span className="sr-only"> {n}</span>
                     </Button>
                   ) : null}
                 </div>
+                {!x.me && (
+                  <div className={styles.pfields}>
+                    <label className={styles.mini}>
+                      <span>{t('bz_p_name')} *</span>
+                      <input
+                        name={`pn${i}`}
+                        type="text"
+                        maxLength={80}
+                        placeholder={t('bz_ph_partner')}
+                        aria-label={`${t('bz_p_name')} ${n}`}
+                        aria-invalid={nb || undefined}
+                        aria-describedby={nb || ib ? `bp-err-${i}` : undefined}
+                        value={x.name}
+                        disabled={x.joined}
+                        onChange={(ev) => {
+                          const v = ev.target.value;
+                          setPartners((xs) => xs.map((y, j) => (j === i ? { ...y, name: v } : y)));
+                          setBad(null);
+                        }}
+                      />
+                    </label>
+                    <label className={styles.mini}>
+                      <span>{t('bz_invite_ph')}</span>
+                      <input
+                        name={`pi${i}`}
+                        type="text"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        autoComplete="off"
+                        maxLength={120}
+                        placeholder={t('bz_ph_invite')}
+                        aria-label={`${t('bz_invite_ph')} ${n}`}
+                        aria-invalid={ib || undefined}
+                        aria-describedby={nb || ib ? `bp-err-${i}` : undefined}
+                        value={x.invite}
+                        disabled={x.joined}
+                        onChange={(ev) => {
+                          const v = ev.target.value;
+                          setPartners((xs) =>
+                            xs.map((y, j) => (j === i ? { ...y, invite: v } : y)),
+                          );
+                          setBad(null);
+                        }}
+                      />
+                    </label>
+                  </div>
+                )}
+                {(pct || mode === 'fixed') && (
+                  <div className={styles.pfields}>
+                    {pct && (
+                      <label className={styles.mini}>
+                        <span>{t('bz_share')}</span>
+                        <input
+                          name={i === 0 ? 'share0' : undefined}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          inputMode="decimal"
+                          placeholder={t('bz_ph_share')}
+                          aria-label={`${t('bz_share')} ${n}`}
+                          value={shares[i] ?? ''}
+                          onChange={(ev) => {
+                            const v = ev.target.value;
+                            setShares((xs) => xs.map((y, j) => (j === i ? v : y)));
+                            setBad(null);
+                          }}
+                        />
+                      </label>
+                    )}
+                    {mode === 'fixed' && (
+                      <label className={styles.mini}>
+                        <span>{t('bz_fee')}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          inputMode="decimal"
+                          placeholder={t('bz_ph_fee')}
+                          aria-label={`${t('bz_fee')} ${n}`}
+                          value={fees[i] ?? ''}
+                          onChange={(ev) => {
+                            const v = ev.target.value;
+                            setFees((xs) => xs.map((y, j) => (j === i ? v : y)));
+                          }}
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
                 {(nb || ib) && <FieldNote id={`bp-err-${i}`}>{bad!.msg}</FieldNote>}
                 {used && !isOwnerRow && (
                   <p className="small muted" style={{ margin: 0 }}>
@@ -401,7 +427,7 @@ function ProjectForm({ p, onClose }: { p?: ProjectRecord; onClose: () => void })
             );
           })}
         </div>
-        <p className="small muted">{t('bz_invite_hint')}</p>
+        {partners.length > 1 && <p className="small muted">{t('bz_invite_hint')}</p>}
         <Button type="button" size="sm" onClick={add}>
           {t('bz_add_partner')}
         </Button>
@@ -549,6 +575,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             error={bad?.field === 'title' ? bad.msg : undefined}
           >
             <input
+              placeholder={t('bz_ph_exp')}
               name="title"
               type="text"
               maxLength={80}
@@ -561,6 +588,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             error={bad?.field === 'amount' ? bad.msg : undefined}
           >
             <input
+              placeholder={t('bz_ph_amount')}
               name="amount"
               type="number"
               min={0}
@@ -661,6 +689,7 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
   const [name, setName] = useState(x?.name ?? '');
   const [price, setPrice] = useState(x ? String(x.price) : '');
   const [cost, setCost] = useState(x?.unit_cost != null ? String(x.unit_cost) : '');
+  const [spec, setSpec] = useState(x?.spec ?? '');
   const [bad, setBad] = useState<{ field: string; msg: string } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   async function submit(ev: FormEvent) {
@@ -675,7 +704,13 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
     if (b) return focusField(formRef.current, b.field);
     const c = num(cost);
     const ok = await run(() =>
-      saveProduct(db(), p.id, { name, price: P, cost: c >= 0 ? c : null }, id, p.products.length),
+      saveProduct(
+        db(),
+        p.id,
+        { name, price: P, cost: c >= 0 ? c : null, spec },
+        id,
+        p.products.length,
+      ),
     );
     if (ok) onClose();
   }
@@ -694,6 +729,7 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             error={bad?.field === 'name' ? bad.msg : undefined}
           >
             <input
+              placeholder={t('bz_ph_product')}
               name="name"
               type="text"
               maxLength={80}
@@ -701,8 +737,22 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
               onChange={(e) => setName(e.target.value)}
             />
           </Field>
-          <Field label={`${t('bz_price')} *`} error={bad?.field === 'price' ? bad.msg : undefined}>
+          <Field label={t('bz_spec')} hint={t('bz_spec_hint')} className={dstyles.wide}>
+            <textarea
+              placeholder={t('bz_ph_spec')}
+              rows={2}
+              maxLength={300}
+              value={spec}
+              onChange={(e) => setSpec(e.target.value)}
+            />
+          </Field>
+          <Field
+            label={`${t('bz_price')} *`}
+            hint={t('bz_price_hint')}
+            error={bad?.field === 'price' ? bad.msg : undefined}
+          >
             <input
+              placeholder={t('bz_ph_rate')}
               name="price"
               type="number"
               min={0}
@@ -714,6 +764,7 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
           </Field>
           <Field label={t('bz_cost')} hint={t('bz_cost_hint')}>
             <input
+              placeholder={t('bz_ph_cost')}
               type="number"
               min={0}
               step="any"
@@ -897,6 +948,7 @@ function OrderForm({
             error={bad?.field === 'cname' ? bad.msg : undefined}
           >
             <input
+              placeholder={t('bz_ph_cust')}
               name="cname"
               type="text"
               maxLength={80}
@@ -913,6 +965,7 @@ function OrderForm({
           </datalist>
           <Field label={t('bz_phone')}>
             <input
+              placeholder={t('bz_ph_phone')}
               type="tel"
               inputMode="tel"
               maxLength={20}
@@ -922,6 +975,7 @@ function OrderForm({
           </Field>
           <Field label={t('bz_email')}>
             <input
+              placeholder={t('bz_ph_cust_email')}
               type="email"
               inputMode="email"
               maxLength={120}
@@ -931,6 +985,7 @@ function OrderForm({
           </Field>
           <Field label={t('bz_address')} className={dstyles.wide}>
             <input
+              placeholder={t('bz_ph_address')}
               type="text"
               maxLength={300}
               value={address}
@@ -940,6 +995,12 @@ function OrderForm({
         </FieldGrid>
         <div className={styles.label}>{t('bz_items')}</div>
         <div style={{ display: 'grid', gap: 8 }}>
+          <div className={`${styles.lrow} ${styles.lhead}`} aria-hidden="true">
+            <span>{t('bz_col_item')}</span>
+            <span>{t('bz_qty')}</span>
+            <span>{t('bz_rate')}</span>
+            <span />
+          </div>
           {lines.map((l, i) => {
             const n = i + 1;
             const qb = i === 0 && bad?.field === 'qty0';
@@ -977,7 +1038,7 @@ function OrderForm({
                     min={0}
                     step="any"
                     inputMode="decimal"
-                    placeholder={t('bz_qty')}
+                    placeholder={t('bz_ph_qty')}
                     aria-label={`${t('bz_qty')} ${n}`}
                     aria-invalid={qb || undefined}
                     aria-describedby={qb ? 'bz-items-err' : undefined}
@@ -989,7 +1050,7 @@ function OrderForm({
                     min={0}
                     step="any"
                     inputMode="decimal"
-                    placeholder={t('bz_rate')}
+                    placeholder={t('bz_ph_rate')}
                     aria-label={`${t('bz_rate')} ${n}`}
                     value={l.price}
                     onChange={(x) => setL(i, { price: x.target.value })}
@@ -1012,7 +1073,7 @@ function OrderForm({
                     type="text"
                     maxLength={80}
                     style={{ marginTop: 6 }}
-                    placeholder={t('bz_other_item')}
+                    placeholder={t('bz_ph_other')}
                     aria-label={`${t('bz_other_item')} ${n}`}
                     value={l.name}
                     onChange={(x) => setL(i, { name: x.target.value })}
@@ -1034,6 +1095,7 @@ function OrderForm({
         <FieldGrid>
           <Field label={t('bz_discount')}>
             <input
+              placeholder={t('bz_ph_discount')}
               type="number"
               min={0}
               step="any"
@@ -1044,6 +1106,7 @@ function OrderForm({
           </Field>
           <Field label={t('bz_delivery_ch')}>
             <input
+              placeholder={t('bz_ph_delivery')}
               type="number"
               min={0}
               step="any"
@@ -1068,6 +1131,7 @@ function OrderForm({
         />
         <Field label={t('bz_notes')}>
           <input
+            placeholder={t('bz_ph_notes')}
             type="text"
             maxLength={500}
             value={notes}
@@ -1147,6 +1211,7 @@ function PaymentForm({
         <FieldGrid>
           <Field label={`${t('bz_pay_amt')} *`} error={bad ?? undefined}>
             <input
+              placeholder={t('bz_ph_paid')}
               name="amount"
               type="number"
               min={0}
@@ -1236,6 +1301,7 @@ function PayoutForm({
           <PartnerPick p={p} label={t('bz_to')} value={to} onChange={setTo} />
           <Field label={`${t('bz_amount')} *`}>
             <input
+              placeholder={t('bz_ph_amount')}
               type="number"
               min={0}
               step="any"

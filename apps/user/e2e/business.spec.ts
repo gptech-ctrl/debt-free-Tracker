@@ -66,7 +66,7 @@ test('plum cake: project, expenses, products, orders, payments, settle up', asyn
   await ps.getByRole('button', { name: 'By %' }).click();
   await ps.getByRole('button', { name: '+ Add partner' }).click();
   await ps.getByLabel('Partner name 2').fill('Riya');
-  await ps.getByLabel('Email to invite (optional) 2').fill('riya@example.com');
+  await ps.getByLabel('Email or mobile to invite (optional) 2').fill('riya@example.com');
   await ps.getByLabel('Share % 1').fill('50');
   await ps.getByLabel('Share % 2').fill('40');
   await expect(ps.getByText('Shares add up to 90%. They need to make 100%.')).toBeVisible();
@@ -92,19 +92,28 @@ test('plum cake: project, expenses, products, orders, payments, settle up', asyn
   await fillExpense(page, 'Courier', '1900', 'Delivery', 'Anu Thomas (you)');
   await expect(page.getByText('Cake boxes')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Orders' }).click();
-  for (const [name, price, cost] of [
-    ['Plum cake 1 kg', '900', '520'],
-    ['Plum cake 250 g', '350', '140'],
+  // Products have their own tab: name, specification, rate and cost.
+  await page.getByRole('link', { name: 'Products', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'No products yet' })).toBeVisible();
+  for (const [name, spec, price, cost] of [
+    ['Plum cake 1 kg', 'Rich fruit, rum-soaked, 1 kg tin', '900', '520'],
+    ['Plum cake 250 g', '', '350', '140'],
   ]) {
-    await page.getByRole('button', { name: 'Add product' }).click();
+    await page.getByRole('button', { name: 'Add product' }).first().click();
     const s = page.getByRole('dialog');
     await s.getByLabel('Product name *').fill(name!);
-    await s.getByLabel('Selling price *').fill(price!);
+    await s.getByLabel('Specification (optional)').fill(spec!);
+    await s.getByLabel('Rate *').fill(price!);
     await s.getByLabel('Cost to make (optional)').fill(cost!);
     await s.getByRole('button', { name: 'Save' }).click();
     await expect(s).toBeHidden();
   }
+  const kg = page.getByRole('button', { name: /^Plum cake 1 kg/ });
+  await expect(kg).toContainText('Rich fruit, rum-soaked, 1 kg tin');
+  await expect(kg).toContainText('Rate ₹900');
+  expect(sb.rows('bpt_products')[0]).toMatchObject({ spec: 'Rich fruit, rum-soaked, 1 kg tin' });
+  expect(sb.rows('bpt_products')[1]!.spec).toBeNull();
+  await page.getByRole('link', { name: 'Orders', exact: true }).click();
   const orders: [string, [string, string][], [string, string][]][] = [
     [
       "St. Mary's Parish",
@@ -156,8 +165,10 @@ test('plum cake: project, expenses, products, orders, payments, settle up', asyn
   await expect(
     page.getByRole('article', { name: 'Meera Nair' }).getByText('₹4,500 due'),
   ).toBeVisible();
+  await page.getByRole('link', { name: 'Products', exact: true }).click();
   await expect(page.getByText('42% margin')).toBeVisible();
   await expect(page.getByText('60% margin')).toBeVisible();
+  await expect(page.getByText('Rate ₹900 · Cost ₹520 · Sold 28')).toBeVisible();
 
   await page.getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByTestId('bz-profit')).toHaveText('₹7,000');
@@ -205,4 +216,49 @@ test('flag off hides the menu item and the route', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.goto('/business');
   await expect(page.getByRole('heading', { name: 'No business projects yet' })).toHaveCount(0);
+});
+
+test('a partner invited by mobile number who already has an account gets the project', async ({
+  page,
+}) => {
+  sb.addUser({
+    email: 'meena@example.com',
+    phone: '9876543210',
+    password: PW,
+    fullName: 'Meena Raj',
+  });
+  await signIn(page);
+  await page.goto('/business');
+  await page.getByRole('button', { name: 'New business project' }).first().click();
+  const ps = page.getByRole('dialog');
+  await ps.getByLabel('Project name *').fill('Plum store');
+  await ps.getByRole('button', { name: '+ Add partner' }).click();
+  await ps.getByLabel('Partner name 2').fill('Meena');
+  await ps.getByLabel('Email or mobile to invite (optional) 2').fill('+91 98765 43210');
+  await ps.getByRole('button', { name: '+ Add partner' }).click();
+  await ps.getByLabel('Partner name 3').fill('Joy');
+  await ps.getByLabel('Email or mobile to invite (optional) 3').fill('joy@example.com');
+  await ps.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Plum store' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.getByText('Meena Raj')).toBeVisible();
+  await expect(page.getByText('Joined')).toBeVisible();
+  await expect(
+    page.getByText('Waiting for joy@example.com: no account with this yet'),
+  ).toBeVisible();
+
+  // Meena signs in and finds the project.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page
+    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('button', { name: 'Sign out' })
+    .click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.getByLabel('Email or mobile number').fill('9876543210');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).not.toHaveURL(/\/signin$/);
+  await page.goto('/business');
+  await expect(page.getByRole('button', { name: /Plum store/ })).toBeVisible();
 });

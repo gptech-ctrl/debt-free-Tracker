@@ -120,6 +120,28 @@ input[type='month'] {
   padding-right: 6px;
   min-width: 0;
 }
+/* iPhone Safari gives date and time boxes a fixed built-in width and ignores the column, so
+   two dates side by side ran into each other and off the screen. Without its own appearance
+   the box takes the column width; the picker still opens on tap. */
+@supports (-webkit-touch-callout: none) {
+  input[type='date'],
+  input[type='month'],
+  input[type='time'],
+  input[type='datetime-local'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  input[type='date']::-webkit-date-and-time-value,
+  input[type='month']::-webkit-date-and-time-value,
+  input[type='time']::-webkit-date-and-time-value,
+  input[type='datetime-local']::-webkit-date-and-time-value {
+    text-align: left;
+    margin: 0;
+  }
+}
 input[type='date']::-webkit-calendar-picker-indicator,
 input[type='month']::-webkit-calendar-picker-indicator {
   margin-left: 2px;

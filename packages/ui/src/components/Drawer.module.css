@@ -62,6 +62,10 @@
 }
 .static {
   cursor: default;
+  /* When the control on the right has no room (a narrow phone), it goes under the label
+     instead of over it. */
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 .static:hover {
   background: none;

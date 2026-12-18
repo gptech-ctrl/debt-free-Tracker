@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DftClient } from '../src/client';
 import {
   checkProject,
+  inviteFields,
   customerSuggestions,
   plumCakeSample,
   projectFromRows,
   saveOrder,
+  saveProduct,
   type ProjectRows,
 } from '../src/business';
 
@@ -229,6 +231,13 @@ describe('checkProject', () => {
         partners: [me, { name: 'R', invite: 'nope', sharePct: 50, fixedFee: 0 }],
       }),
     ).toBe('bz_err_invite'));
+  it('accepts a mobile number as the invite', () =>
+    expect(
+      checkProject({
+        ...ok,
+        partners: [me, { name: 'R', invite: '+91 98765 43210', sharePct: 50, fixedFee: 0 }],
+      }),
+    ).toBeNull());
   it('percent shares must make 100', () =>
     expect(
       checkProject({ ...ok, partners: [me, { name: 'R', invite: '', sharePct: 40, fixedFee: 0 }] }),
@@ -292,4 +301,61 @@ describe('saveOrder', () => {
       p_lines: [{ product_id: 'kg', name: 'Plum cake', qty: 2, unit_price: 900, unit_cost: 520 }],
     });
   });
+});
+
+describe('saveProduct', () => {
+  function fake() {
+    const calls: unknown[] = [];
+    const chain = {
+      insert: (row: unknown) => (
+        calls.push(['insert', row]),
+        Promise.resolve({ data: null, error: null })
+      ),
+      update: (row: unknown) => (
+        calls.push(['update', row]),
+        { eq: () => Promise.resolve({ data: null, error: null }) }
+      ),
+    };
+    return { client: { from: () => chain } as unknown as DftClient, calls };
+  }
+  it('saves the rate and a trimmed specification', async () => {
+    const f = fake();
+    await saveProduct(f.client, 'p1', {
+      name: ' Plum cake ',
+      price: 900,
+      cost: 520,
+      spec: ' 1 kg, eggless ',
+    });
+    expect(f.calls[0]).toEqual([
+      'insert',
+      {
+        name: 'Plum cake',
+        price: 900,
+        unit_cost: 520,
+        spec: '1 kg, eggless',
+        project_id: 'p1',
+        sort: 0,
+      },
+    ]);
+  });
+  it('stores an empty specification as none', async () => {
+    const f = fake();
+    await saveProduct(f.client, 'p1', { name: 'Box', price: 50, cost: null, spec: '  ' }, 'x1');
+    expect(f.calls[0]).toEqual(['update', { name: 'Box', price: 50, unit_cost: null, spec: null }]);
+  });
+});
+
+describe('inviteFields', () => {
+  it('an email goes in invite_email', () =>
+    expect(inviteFields(' Riya@Example.com ')).toEqual({
+      invite_email: 'riya@example.com',
+      invite_phone: null,
+    }));
+  it('a mobile number goes in invite_phone as 10 digits', () =>
+    expect(inviteFields('+91 98765-43210')).toEqual({
+      invite_email: null,
+      invite_phone: '9876543210',
+    }));
+  it('empty means no invite', () =>
+    expect(inviteFields('  ')).toEqual({ invite_email: null, invite_phone: null }));
 });

@@ -44,6 +44,14 @@
   align-items: center;
   gap: 10px;
 }
+/* On a phone the amount sits over the button, so the name keeps its room. */
+@media (max-width: 480px) {
+  .right {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+}
 .habits {
   margin: 18px 0;
   display: grid;

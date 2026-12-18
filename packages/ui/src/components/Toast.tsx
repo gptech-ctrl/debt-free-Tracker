@@ -32,31 +32,38 @@ export function ToastProvider({ children, undoLabel }: { children: ReactNode; un
       {createPortal(
         <div className={styles.region} role="status" aria-live="polite">
           {toast && (
-            <div key={toast.id} className={styles.toast}>
-              <span>{toast.message}</span>
-              {toast.onUndo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const undo = toast.onUndo;
-                    dismiss();
-                    undo?.();
-                  }}
-                >
-                  {undoLabel}
-                </button>
-              )}
-              {toast.action && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const a = toast.action;
-                    dismiss();
-                    a?.onClick();
-                  }}
-                >
-                  {toast.action.label}
-                </button>
+            <div
+              key={toast.id}
+              className={`${styles.toast} ${toast.onUndo && toast.action ? styles.stacked : ''}`}
+            >
+              <span className={styles.msg}>{toast.message}</span>
+              {(toast.onUndo || toast.action) && (
+                <span className={styles.actions}>
+                  {toast.onUndo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const undo = toast.onUndo;
+                        dismiss();
+                        undo?.();
+                      }}
+                    >
+                      {undoLabel}
+                    </button>
+                  )}
+                  {toast.action && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const a = toast.action;
+                        dismiss();
+                        a?.onClick();
+                      }}
+                    >
+                      {toast.action.label}
+                    </button>
+                  )}
+                </span>
               )}
             </div>
           )}

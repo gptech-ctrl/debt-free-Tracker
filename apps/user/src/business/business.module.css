@@ -116,6 +116,14 @@
 .kv:last-child {
   border-bottom: 0;
 }
+/* The label gives way; the amount on the right keeps its width. */
+.kv > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kv > :last-child {
+  flex: none;
+}
 .big {
   font-size: 28px;
   font-family: var(--serif, inherit);
@@ -135,9 +143,15 @@
 }
 .otop {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px;
   align-items: flex-start;
+}
+/* The title takes the room; what sits beside it moves under it when there is none. */
+.otop > :first-child {
+  min-width: 0;
+  flex: 1 1 150px;
 }
 .actions {
   display: flex;
@@ -244,6 +258,31 @@
   align-items: center;
   gap: 8px;
 }
+.payRow .pay {
+  flex: 1;
+  min-width: 0;
+}
+.pay > :first-child {
+  min-width: 0;
+}
+.pay > .num,
+.pay > :last-child {
+  flex: none;
+}
+/* Received of total, and what is still due. */
+.ogot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ogot > :first-child {
+  min-width: 0;
+}
+.ogot > :last-child {
+  flex: none;
+  text-align: right;
+}
 .docs {
   display: flex;
   flex-wrap: wrap;
@@ -264,4 +303,68 @@
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
+}
+
+/* Products tab: one card per product. */
+.product {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.product:disabled {
+  cursor: default;
+}
+.productTop {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.spec {
+  font-size: 14px;
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Project form: one card per partner, every box with its own label. */
+.pcard {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.phead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+.pfields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.mini {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lhead {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mute);
 }

@@ -24,7 +24,7 @@
 }
 .chipRow {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   padding: 6px 0;

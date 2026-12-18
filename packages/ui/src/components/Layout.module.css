@@ -6,6 +6,12 @@
 }
 .title {
   font-size: clamp(30px, 4vw, 40px);
+  /* A word longer than the screen breaks rather than widening the page. */
+  overflow-wrap: break-word;
+}
+/* Malayalam titles are often one long word ("ഓർമ്മപ്പെടുത്തലുകൾ"): smaller on a phone. */
+:global(html[lang='ml']) .title {
+  font-size: clamp(24px, 7.5vw, 40px);
 }
 .lead {
   color: var(--mute);
@@ -118,6 +124,8 @@
   border-radius: 999px;
   font-weight: 600;
   white-space: nowrap;
+  /* Never squeezed by the text beside it. */
+  flex: none;
 }
 .tag_blue {
   background: var(--blue-soft);
@@ -204,6 +212,7 @@
   display: block;
   font-size: 13px;
   color: var(--mute);
+  overflow-wrap: anywhere;
 }
 .rright {
   text-align: right;
@@ -213,6 +222,30 @@
 }
 .rright :global(.num) {
   font-weight: 600;
+}
+/* On a phone the right side may wrap, so the name and its line keep their room. */
+@media (max-width: 480px) {
+  .row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  /* The row's icon tile sets its size inline; a phone row draws it a little smaller. */
+  .row > :first-child:not(:empty) {
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 10px;
+  }
+  .rright {
+    max-width: 36vw;
+  }
+  .rname {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
 }
 .kv {
   display: grid;

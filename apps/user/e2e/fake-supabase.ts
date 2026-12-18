@@ -217,9 +217,13 @@ export class FakeSupabase {
     if (table === 'bpt_partners')
       for (const m of made) {
         // link_bpt_invite: an invite to an existing account links at once.
-        const hit = !m.invite_email
-          ? undefined
-          : this.users.find((x) => x.email.toLowerCase() === m.invite_email);
+        // Email, or a number an existing account already has.
+        m.invite_phone ??= null;
+        const hit = m.invite_email
+          ? this.users.find((x) => x.email.toLowerCase() === m.invite_email)
+          : m.invite_phone
+            ? this.users.find((x) => x.phone === m.invite_phone)
+            : undefined;
         const taken =
           hit &&
           this.rows('bpt_partners').some(
@@ -227,6 +231,7 @@ export class FakeSupabase {
           );
         if (hit && !taken) {
           m.user_id = hit.id;
+          m.display_name = hit.fullName;
           m.joined_at = now;
         }
       }

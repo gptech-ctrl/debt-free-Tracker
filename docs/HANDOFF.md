@@ -1,9 +1,11 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **18 Dec 2026**, at the merge of `business-tracker` (Business tracker). Everything
+Last updated **18 Dec 2026**, at the merge of `layout-sweep` (layout fixes on small phones). Everything
 up to `ccef442` ("Merge help-tour") is live at **https://gptech-ctrl.github.io/debt-free-Tracker/**.
-The Business tracker is merged on `main` but **not deployed yet**: run
-`npx supabase@2 db push --linked` for its migration, then publish as usual (§8).
+The Business tracker migration (`20261218000100`) is applied in production. Three newer
+migrations (`…000200_business_product_spec`, `…000300_business_phone_invites`,
+`…000400_invite_email_any_case`) are on `main` and **not yet pushed**: run
+`npx supabase@2 db push --linked`, then publish as usual (§8).
 
 This document is for anyone continuing the work: you, a developer, or a Claude session on
 another account. It covers:
@@ -129,7 +131,7 @@ the avatar.
 | Savings | Investments and insurance (SIP, RD, FD, PPF, NPS, policies; dues with Mark paid), Goals (timeline, "need it by"), Retirement planner, Compare (NPV), Budget rules (**Salary jars 50/30/20** by default) |
 | Split | Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
 | Calendar | Every EMI, bill, SIP and goal deposit by month, plus business order delivery dates |
-| **Business tracker** (`/business`, drawer item just above the EMI calculator) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), products with margin, orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
+| **Business tracker** (`/business`, drawer item just above the EMI calculator) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Partners are invited by email or mobile number (a number links an account that already has it; email also links at sign-up). Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), a **Products** tab (name, specification, rate, cost, margin), orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
 | Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). |
 | Monthly report (`/report`) | Income, spent, saved, debts paid (card bills left out, because their spends are already in Spent), left over, by category, by what paid. CSV and print. |
 | Money Date | A monthly 15-minute checklist with a reminder |
@@ -328,8 +330,14 @@ the centre after 2.5 s.
    products, expenses, orders, order lines, payments, payouts, invoices, business details,
    activity), `incomes`, the private `bpt-receipts` storage bucket, and the RPCs
    `bpt_mark_seen`, `bpt_save_order` (order + items in one transaction) and
-   `bpt_save_invoice` (INV-/RCPT- numbering that skips hand-typed numbers). **Not yet pushed
-   to production.**
+   `bpt_save_invoice` (INV-/RCPT- numbering that skips hand-typed numbers). Applied 18 Dec.
+8. `20261218000200_business_product_spec`: `bpt_products.spec` (optional, up to 300 characters).
+9. `20261218000300_business_phone_invites`: `bpt_partners.invite_phone`; the invite trigger
+   links by email or by a number an existing account already has. A waiting number invite is
+   never given to a later sign-up, because phone numbers aren't verified.
+10. `20261218000400_invite_email_any_case`: Business and Split invites to an existing account
+    now match its email whatever the capitals (`Priya.K@…` and `priya.k@…`). Sign-up linking
+    already did; linking to an existing account compared the email exactly.
 
 ### Access rules
 
@@ -381,32 +389,40 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (18 Dec, Business tracker merge)
+### Last full run (18 Dec, layout sweep)
 
 Everything passed:
 
 | Suite | Result |
 |---|---|
 | Unit: core | 180 |
-| Unit: api | 102 |
-| Unit: user | 41 |
+| Unit: api | 108 |
+| Unit: user | 44 |
 | Unit: ui | 16 |
 | Unit: i18n | 7 |
 | Unit: admin | 5 |
-| User app e2e | 228 (phone + desktop; one Split test flaked once under load and passed 16/16 alone) |
+| User app e2e | 236 (phone + desktop, incl. the 6-run layout sweep) |
 | Admin e2e | 22 |
 | Pages build | 5 |
 | Click-everything crawl | 76 |
 | `pnpm audit` | no known vulnerabilities |
 
-SQL tests (`pnpm db:test`) passed, including `95_business` (70 assertions). Deno check of the
-Edge Functions passed.
+SQL tests (`pnpm db:test`) passed, including `97_business_phone_invite` (capitals in an invited
+email). Deno check of the Edge Functions passed.
 
 ### Notes
 
 - The e2e tests run on a build made with `--mode e2e` (`.env.e2e` points at a made-up host).
   The fake Supabase intercepts that host, so "blocked host `dft-e2e.supabase.co`" lines in a
   sandbox are expected.
+- `fit-sweep.spec.ts` (with `e2e/fits.ts`) signs in with samples and visits every screen,
+  every Business tab, the `?state=` previews, every form behind **+**, the Business forms and
+  the menu, in English and Malayalam (the test account's saved language), at 320, 360 and
+  1280px. It fails on: anything past the screen or cut by its box; a short button label (one
+  that fits a phone line) broken onto two lines; a short line under a name taking three; a short
+  name cut to "…"; text drawn over other text (checked a screen at a time down the page).
+  Long sentences may wrap; text clamped on purpose may take its clamp. Run it after any layout
+  change. `cards.spec.ts` also checks the "Card added" toast with `expectFits`.
 - `layout.spec.ts` checks that inputs in the same row line up. `a11y.spec.ts` runs axe
   (WCAG 2.1 AA).
 - `states-dev.spec.ts` covers the `?state=` previews.
@@ -688,6 +704,36 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
     opens and the share starts inside the tap;
   - phone photos over 2 MB were refused as receipts → shrunk before upload.
 - Smaller points left for later are listed in §12.
+- Production: `cards_paid_with` and `business_tracker` were pushed (the cards migration had been
+  missing, so card statement day and Paid from couldn't save until then).
+- Follow-ups from the owner's phone: a Products tab with specification and rate; date boxes
+  overlapped on iPhone (Safari ignores the column width; fixed in `packages/ui/src/styles.css`
+  for every screen); partners can be invited by mobile number; every business form box got a
+  visible label and a real example placeholder.
+- The owner found the "Card added" toast broken on the phone (buttons squeezed off the edge) and
+  asked for every such fault to be found and fixed. Toast now wraps: message on its own line,
+  buttons under it. A layout sweep (`fit-sweep.spec.ts`, §7) was built and run in both
+  languages; what it found and the fixes:
+  - Home due rows cut names to "Phone…": the amount now sits over Mark paid on phones.
+  - List rows (all lists): on phones the right side is at most 36vw and wraps, the icon is 32px,
+    names may take two lines, sub-lines never spill over.
+  - Header name cut to "Debt-Free T…" at 320px: two short lines under 380px.
+  - Menu: the English/മലയാളം switch sat on the word Language: drawer rows wrap.
+  - Bottom tabs and Malayalam titles widened the whole page at 320px: tabs share the width;
+    Malayalam page titles are smaller on phones and break rather than overflow.
+  - Buttons no longer shrink in a row and wrap only when wider than their space; tags never
+    shrink (the Reminders export button and Settle's Add to my income ran off the screen).
+  - Business: order cards (receipt button over the amount, cut status tag), the overview
+    (Received/Billed switch over the heading, partner amounts past the card); Compare's NPV
+    box; Breakdown bars (name over bar on phones); Spend's Needs/Wants column in Malayalam.
+  - The sweep had been running "Malayalam" in English (sign-in loads the saved language); the
+    test account now saves `ml`, and the test checks `<html lang>`.
+- The Split e2e test failed about 1 run in 16. Cause, a real bug: after a Save with an error,
+  focus moved to the bad field one frame later, even if the person had already tapped into
+  another box, so their typing landed in the wrong box. `focusField` now moves focus only if it
+  hasn't moved since Save (`shouldMoveFocus`, unit-tested); 40/40 runs pass.
+- Invites: the email match for existing accounts was case-sensitive; fixed in migration
+  `…000400` (§6), with SQL tests.
 
 ---
 
@@ -709,6 +755,7 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 | Tour done stored per device (localStorage) | No migration needed. The cost: a new device may offer the tour again after sign-up there. |
 | Tour offered before the install prompt | First learn the app, then install it. |
 | Business PDFs are drawn on a canvas, then wrapped as JPEG pages | ₹ and Malayalam names print correctly with no font files in the bundle. |
+| A mobile-number invite links only an account that already exists | Phones aren't verified: linking at sign-up would let whoever typed a number receive that person's project. |
 | Order + items saved by one RPC (`bpt_save_order`, security invoker) | One transaction, so a failed or simultaneous save can't lose or double items; RLS and the closed lock still apply. |
 | `npx supabase@2` for deploys | v3.6.0 failed to bundle `_shared`. |
 | Two zip packages with update scripts | The session had no push access. The scripts protect `.git`, `node_modules` and `.env`, guard against the wrong folder, and remove stale and duplicate files. |

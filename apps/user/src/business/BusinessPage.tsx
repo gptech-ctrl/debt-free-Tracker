@@ -222,6 +222,7 @@ function Project() {
   const tabs: [string, Key][] = [
     [base, 'bz_t_overview'],
     [`${base}/expenses`, 'bz_t_expenses'],
+    [`${base}/products`, 'bz_products'],
     [`${base}/orders`, 'bz_t_orders'],
     [`${base}/settle`, 'bz_t_settle'],
     [`${base}/settings`, 'bz_t_settings'],
@@ -249,6 +250,7 @@ function Project() {
       <Routes>
         <Route index element={<Overview p={p} />} />
         <Route path="expenses" element={<Expenses p={p} />} />
+        <Route path="products" element={<Products p={p} />} />
         <Route path="orders" element={<Orders p={p} />} />
         <Route path="settle" element={<Settle p={p} />} />
         <Route path="settings" element={<Settings p={p} />} />
@@ -512,10 +514,7 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
           <div className={styles.bar} aria-hidden="true">
             <i style={{ width: `${o.total > 0 ? Math.min(100, (o.paid / o.total) * 100) : 0}%` }} />
           </div>
-          <div
-            className="small"
-            style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}
-          >
+          <div className={`small ${styles.ogot}`}>
             <span className="muted">
               {t('bz_recv_of', { paid: formatMoney(o.paid), total: formatMoney(o.total) })}
             </span>
@@ -650,64 +649,82 @@ function Orders({ p }: { p: ProjectRecord }) {
           index={1}
         />
       </StatTiles>
-      <Columns>
-        <div>
-          <div className={dstyles.bar} style={{ margin: '16px 0 10px' }}>
-            <h2 style={{ fontSize: 22, margin: 0 }}>{t('bz_t_orders')}</h2>
-            {addOrder}
-          </div>
-          {p.orders.length ? (
-            <div className={styles.orders}>
-              {[...openO, ...rest].map((o) => (
-                <OrderCard key={o.id} p={p} o={o} />
-              ))}
-            </div>
-          ) : (
-            <EmptyState title={t('bz_no_orders')}>{t('bz_no_orders_p')}</EmptyState>
-          )}
+      <div className={dstyles.bar} style={{ margin: '16px 0 10px' }}>
+        <h2 style={{ fontSize: 22, margin: 0 }}>{t('bz_t_orders')}</h2>
+        {addOrder}
+      </div>
+      {!p.products.length && !p.closed && (
+        <p className="small muted">
+          {t('bz_products_first')}{' '}
+          <Link to={`/business/${p.id}/products`}>{t('bz_go_products')}</Link>
+        </p>
+      )}
+      {p.orders.length ? (
+        <div className={styles.orders}>
+          {[...openO, ...rest].map((o) => (
+            <OrderCard key={o.id} p={p} o={o} />
+          ))}
         </div>
-        <Panel title={t('bz_products')}>
+      ) : (
+        <EmptyState title={t('bz_no_orders')}>{t('bz_no_orders_p')}</EmptyState>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- products
+function Products({ p }: { p: ProjectRecord }) {
+  const { t } = useI18n();
+  const { open } = useBizSheets();
+  const add = !p.closed && (
+    <Button variant="primary" onClick={() => open({ k: 'product', p: p.id })}>
+      {t('bz_add_product')}
+    </Button>
+  );
+  return (
+    <>
+      <div className={dstyles.bar} style={{ margin: '6px 0 10px' }}>
+        <h2 style={{ fontSize: 22, margin: 0 }}>{t('bz_products')}</h2>
+        {p.products.length > 0 && add}
+      </div>
+      {p.products.length ? (
+        <div className={styles.orders}>
           {p.products.map((x) => {
             const st = p.stats[x.id];
-            const sold = st?.sold ?? 0;
+            const price = formatMoney(Number(x.price));
             return (
               <button
                 key={x.id}
                 type="button"
-                className={styles.pay}
+                className={styles.product}
                 disabled={p.closed}
                 onClick={() => open({ k: 'product', p: p.id, id: x.id })}
               >
-                <span>
-                  {x.name}
-                  <span className="small muted" style={{ display: 'block' }}>
-                    {x.unit_cost != null
-                      ? t('bz_sell_cost', {
-                          price: formatMoney(Number(x.price)),
-                          cost: formatMoney(Number(x.unit_cost)),
-                          n: sold,
-                        })
-                      : t('bz_sell', { price: formatMoney(Number(x.price)), n: sold })}
-                  </span>
+                <span className={styles.productTop}>
+                  <b>{x.name}</b>
+                  {st?.margin != null && (
+                    <Tag tone="ok">{t('bz_margin', { n: Math.round(st.margin * 100) })}</Tag>
+                  )}
                 </span>
-                {st?.margin != null && (
-                  <span className="small">
-                    {t('bz_margin', { n: Math.round(st.margin * 100) })}
-                  </span>
-                )}
+                {x.spec && <span className={styles.spec}>{x.spec}</span>}
+                <span className="small muted">
+                  {x.unit_cost != null
+                    ? t('bz_sell_cost', {
+                        price,
+                        cost: formatMoney(Number(x.unit_cost)),
+                        n: st?.sold ?? 0,
+                      })
+                    : t('bz_sell', { price, n: st?.sold ?? 0 })}
+                </span>
               </button>
             );
           })}
-          {!p.products.length && <p className="small muted">{t('bz_no_products')}</p>}
-          {!p.closed && (
-            <ButtonRow>
-              <Button size="sm" onClick={() => open({ k: 'product', p: p.id })}>
-                {t('bz_add_product')}
-              </Button>
-            </ButtonRow>
-          )}
-        </Panel>
-      </Columns>
+        </div>
+      ) : (
+        <EmptyState title={t('bz_no_products_t')} actions={add || undefined}>
+          {t('bz_no_products')}
+        </EmptyState>
+      )}
     </>
   );
 }
@@ -918,6 +935,11 @@ function Settings({ p }: { p: ProjectRecord }) {
                   mode: p.row.split_mode as 'equal',
                   restMode: p.row.rest_mode as 'equal',
                 }) && ` · ${Number(m.share_pct)}%`}
+                {!m.user_id && (m.invite_email || m.invite_phone) && (
+                  <span className="small muted" style={{ display: 'block' }}>
+                    {t('bz_waiting_for', { who: m.invite_email ?? m.invite_phone ?? '' })}
+                  </span>
+                )}
               </span>
               <Tag tone={m.role === 'owner' ? 'blue' : m.user_id ? 'ok' : 'mute'}>
                 {t(
@@ -925,7 +947,7 @@ function Settings({ p }: { p: ProjectRecord }) {
                     ? 'bz_owner'
                     : m.user_id
                       ? 'bz_joined'
-                      : m.invite_email
+                      : m.invite_email || m.invite_phone
                         ? 'bz_pending_inv'
                         : 'bz_not_invited',
                 )}

@@ -124,3 +124,22 @@
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
+
+/* Small phones: the name goes on two short lines instead of being cut to "Debt-Free T…". */
+@media (max-width: 380px) {
+  .bar {
+    gap: 6px;
+  }
+  .brand {
+    font-size: 15px;
+    gap: 6px;
+    line-height: 1.05;
+  }
+  .brand span {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
+import { expectFits } from './fits';
 
 /** Credit cards: "Paid from" on spends, Add expense from the + menu, and the monthly bill. */
 const PW = 'Str0ng!Passw0rd';
@@ -177,6 +178,8 @@ test('a new card asks only for its details; the current bill comes after', async
   expect(row.lender).toBe('HDFC Bank');
   expect(row.balance).toBe(0);
   // Next step: the current bill, now or later from the card.
+  // The message and both its buttons fit on a phone; no button label wraps.
+  await expectFits(page.getByRole('status').filter({ hasText: 'Card added' }));
   await page.getByRole('button', { name: 'Add current bill' }).first().click();
   const bill = page.getByRole('dialog');
   await bill.getByLabel('Total bill (₹)').fill('5000');

@@ -5,7 +5,7 @@
   bottom: 24px;
   z-index: 60;
   width: max-content;
-  max-width: calc(100% - 32px);
+  max-width: min(560px, calc(100% - 32px));
 }
 .toast {
   background: var(--ink);
@@ -14,12 +14,31 @@
   padding: 8px 8px 8px 16px;
   min-height: 48px;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   align-items: center;
+  justify-content: flex-end;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
   animation: ui-slide-up 0.28s var(--ease-out);
 }
+/* The message takes the room it needs; the buttons go to their own row below when they
+   don't fit beside it, and two buttons always do. */
+.msg {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.stacked .msg {
+  flex-basis: 100%;
+}
 .toast button {
+  white-space: nowrap;
   background: none;
   border: 0;
   color: inherit;

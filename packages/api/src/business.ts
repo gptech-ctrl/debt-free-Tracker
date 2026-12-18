@@ -2,7 +2,7 @@
 import {
   bizSummary,
   dueOn,
-  isValidEmail,
+  parseIdentifier,
   orderPaid,
   orderTotal,
   productStats,
@@ -345,8 +345,7 @@ export const usesPercent = (d: Pick<ProjectDraft, 'mode' | 'restMode'>) =>
 export function checkProject(d: ProjectDraft): ProjectError | null {
   if (!d.name.trim()) return 'bz_err_name';
   if (d.partners.some((p) => !p.me && !p.name.trim())) return 'bz_err_partner';
-  if (d.partners.some((p) => p.invite.trim() && !isValidEmail(p.invite.trim().toLowerCase())))
-    return 'bz_err_invite';
+  if (d.partners.some((p) => p.invite.trim() && !parseIdentifier(p.invite))) return 'bz_err_invite';
   if (usesPercent(d) && Math.abs(shareTotal(d) - 100) > 0.001) return 'sum';
   return null;
 }
@@ -355,7 +354,21 @@ const partnerFields = (p: PartnerDraft) => ({
   share_pct: Number(p.sharePct) || 0,
   fixed_fee: Number(p.fixedFee) || 0,
 });
-const inviteOf = (p: PartnerDraft) => p.invite.trim().toLowerCase() || null;
+/** One invite box takes an email or an Indian mobile number. */
+export function inviteFields(invite: string): {
+  invite_email: string | null;
+  invite_phone: string | null;
+} {
+  const id = parseIdentifier(invite);
+  return {
+    invite_email: id?.kind === 'email' ? id.value : null,
+    invite_phone: id?.kind === 'phone' ? id.value : null,
+  };
+}
+const inviteOf = (p: PartnerDraft) => inviteFields(p.invite);
+/** What the invite box shows for a saved partner. */
+export const inviteText = (m: { invite_email: string | null; invite_phone: string | null }) =>
+  m.invite_email ?? m.invite_phone ?? '';
 
 export async function createProject(
   client: DftClient,
@@ -394,7 +407,7 @@ export async function createProject(
         others.map((p) => ({
           project_id: proj.id,
           display_name: p.name.trim(),
-          invite_email: inviteOf(p),
+          ...inviteOf(p),
           ...partnerFields(p),
         })),
       ),
@@ -438,7 +451,7 @@ export async function updateProject(
         await client.from('bpt_partners').insert({
           project_id: p.id,
           display_name: x.name.trim(),
-          invite_email: inviteOf(x),
+          ...inviteOf(x),
           ...partnerFields(x),
         }),
       );
@@ -450,7 +463,9 @@ export async function updateProject(
     if (Number(cur.fixed_fee) !== f.fixed_fee) upd.fixed_fee = f.fixed_fee;
     if (!cur.user_id) {
       if (x.name.trim() && x.name.trim() !== cur.display_name) upd.display_name = x.name.trim();
-      if ((cur.invite_email ?? null) !== inviteOf(x)) upd.invite_email = inviteOf(x);
+      const inv = inviteOf(x);
+      if ((cur.invite_email ?? null) !== inv.invite_email) upd.invite_email = inv.invite_email;
+      if ((cur.invite_phone ?? null) !== inv.invite_phone) upd.invite_phone = inv.invite_phone;
     }
     if (Object.keys(upd).length)
       must(await client.from('bpt_partners').update(upd).eq('id', cur.id));
@@ -493,7 +508,7 @@ export async function copyProject(
             }
           : {
               name: x.display_name,
-              invite: x.invite_email ?? '',
+              invite: inviteText(x),
               sharePct: Number(x.share_pct),
               fixedFee: Number(x.fixed_fee),
             },
@@ -509,6 +524,7 @@ export async function copyProject(
           name: x.name,
           price: x.price,
           unit_cost: x.unit_cost,
+          spec: x.spec,
           sort: x.sort,
         })),
       ),
@@ -535,6 +551,8 @@ export interface ProductDraft {
   name: string;
   price: number;
   cost: number | null;
+  /** Size, flavour, what's in it: "1 kg, rich fruit, eggless". */
+  spec?: string;
 }
 export async function saveProduct(
   client: DftClient,
@@ -543,7 +561,12 @@ export async function saveProduct(
   id?: string,
   sort = 0,
 ) {
-  const row = { name: d.name.trim(), price: d.price, unit_cost: d.cost };
+  const row = {
+    name: d.name.trim(),
+    price: d.price,
+    unit_cost: d.cost,
+    spec: d.spec?.trim() || null,
+  };
   if (id) must(await client.from('bpt_products').update(row).eq('id', id));
   else must(await client.from('bpt_products').insert({ ...row, project_id: projectId, sort }));
 }
@@ -833,7 +856,7 @@ export async function removeIncome(client: DftClient, id: string) {
 // ---------------------------------------------------------------- sample (§7.15)
 export interface PlumCake {
   name: string;
-  products: { name: string; price: number; cost: number }[];
+  products: { name: string; price: number; cost: number; spec: string }[];
   /** by: 0 = you, 1 = Riya. */
   expenses: { title: string; amount: number; date: string; category: BizCategory; by: number }[];
   orders: {
@@ -858,8 +881,8 @@ export function plumCakeSample(today: Date): PlumCake {
   return {
     name: `Christmas plum cake ${y}`,
     products: [
-      { name: 'Plum cake 1 kg', price: 900, cost: 520 },
-      { name: 'Plum cake 250 g', price: 350, cost: 140 },
+      { name: 'Plum cake 1 kg', price: 900, cost: 520, spec: 'Rich fruit, rum-soaked, 1 kg tin' },
+      { name: 'Plum cake 250 g', price: 350, cost: 140, spec: 'Eggless, gift box' },
     ],
     expenses: [
       { title: 'Cake procurement', amount: 18000, date: d(3), category: 'materials', by: 0 },
@@ -935,7 +958,13 @@ async function loadSampleBusiness(client: DftClient, today: Date): Promise<void>
     partners.find((x) => x.display_name === 'Riya')?.id ?? '',
   ];
   for (const [i, p] of s.products.entries())
-    await saveProduct(client, pid, { name: p.name, price: p.price, cost: p.cost }, undefined, i);
+    await saveProduct(
+      client,
+      pid,
+      { name: p.name, price: p.price, cost: p.cost, spec: p.spec },
+      undefined,
+      i,
+    );
   const prods = must(
     await client.from('bpt_products').select('*').eq('project_id', pid).order('sort'),
   );

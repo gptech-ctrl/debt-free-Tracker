@@ -265,7 +265,7 @@ function ShellFrame() {
             <Avatar name={name} src={photo} size={56} />
             <div style={{ minWidth: 0 }}>
               <b>{name}</b>
-              <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div className="small muted" style={{ overflowWrap: 'anywhere' }}>
                 {profile?.email}
               </div>
               <Tag>{t(profile?.role === 'admin' ? 'role_admin' : 'role_user')}</Tag>

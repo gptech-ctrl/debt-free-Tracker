@@ -98,6 +98,21 @@
   border-radius: 3px;
   transform-origin: left center;
 }
+/* Phones: name and amount on one line, the bar full width under them, so neither the name nor
+   the bar gets squeezed out. */
+@media (max-width: 480px) {
+  .brow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .brow > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .bbar {
+    height: 8px;
+  }
+}
 .sbar {
   display: flex;
   height: 46px;

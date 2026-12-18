@@ -75,7 +75,10 @@ test('copy a project: same partners and products, no money', async ({ page }) =>
   await expect(page.getByText('Riya', { exact: false }).first()).toBeVisible();
   await page.getByRole('link', { name: 'Orders', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No orders yet' })).toBeVisible();
-  await expect(page.getByText('Plum cake 1 kg')).toBeVisible();
+  await page.getByRole('link', { name: 'Products', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Plum cake 1 kg/ })).toContainText(
+    'Rich fruit, rum-soaked, 1 kg tin',
+  );
   await page.getByRole('link', { name: 'Expenses', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No expenses yet' })).toBeVisible();
 });
