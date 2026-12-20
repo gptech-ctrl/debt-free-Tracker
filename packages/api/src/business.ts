@@ -1,6 +1,9 @@
 /** Business tracker (spec 2026-12-18): reads, writes and maps rows to core types. */
 import {
+  billPaid,
+  billStatus,
   bizSummary,
+  type BillStatus,
   dueOn,
   parseIdentifier,
   orderPaid,
@@ -20,6 +23,14 @@ export type ProjectRow = Tables<'bpt_projects'>;
 export type PartnerRow = Tables<'bpt_partners'>;
 export type ProductRow = Tables<'bpt_products'>;
 export type BizExpenseRow = Tables<'bpt_expenses'>;
+export type BillPaymentRow = Tables<'bpt_expense_payments'>;
+/** A bill with what has been paid towards it. */
+export interface BillRecord extends BizExpenseRow {
+  pays: BillPaymentRow[];
+  paid: number;
+  left: number;
+  status: BillStatus;
+}
 export type OrderRow = Tables<'bpt_orders'>;
 export type LineRow = Tables<'bpt_order_lines'>;
 export type BizPaymentRow = Tables<'bpt_payments'>;
@@ -112,7 +123,7 @@ export interface ProjectRecord {
   row: ProjectRow;
   partners: PartnerRow[];
   products: ProductRow[];
-  expenses: BizExpenseRow[];
+  expenses: BillRecord[];
   orders: OrderRecord[];
   payments: BizPaymentRow[];
   payouts: PayoutRow[];
@@ -136,6 +147,7 @@ export interface ProjectRows {
   partners: PartnerRow[];
   products: ProductRow[];
   expenses: BizExpenseRow[];
+  billPayments: BillPaymentRow[];
   orders: OrderRow[];
   lines: LineRow[];
   payments: BizPaymentRow[];
@@ -199,7 +211,9 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     expenses: r.expenses.map((e) => ({
       id: e.id,
       amount: n(e.amount),
-      paidBy: e.paid_by,
+      payments: (r.billPayments ?? [])
+        .filter((x) => x.expense_id === e.id)
+        .map((x) => ({ amount: n(x.amount), paidBy: x.paid_by })),
       personal: e.is_personal,
       category: e.category,
     })),
@@ -242,9 +256,27 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     products: [...r.products].sort(
       (a, b) => a.sort - b.sort || a.created_at.localeCompare(b.created_at),
     ),
-    expenses: [...r.expenses].sort(
-      (a, b) => b.spent_on.localeCompare(a.spent_on) || b.created_at.localeCompare(a.created_at),
-    ),
+    expenses: [...r.expenses]
+      .sort(
+        (a, b) => b.spent_on.localeCompare(a.spent_on) || b.created_at.localeCompare(a.created_at),
+      )
+      .map((e) => {
+        const pays = (r.billPayments ?? [])
+          .filter((x) => x.expense_id === e.id)
+          .sort((a, b) => a.paid_on.localeCompare(b.paid_on));
+        const bill = {
+          amount: n(e.amount),
+          payments: pays.map((x) => ({ amount: n(x.amount), paidBy: x.paid_by })),
+        };
+        const paid = billPaid(bill);
+        return {
+          ...e,
+          pays,
+          paid,
+          left: Math.max(0, Math.round((n(e.amount) - paid) * 100) / 100),
+          status: billStatus(bill),
+        };
+      }),
     orders: orders.sort(
       (a, b) =>
         b.order_date.localeCompare(a.order_date) || b.created_at.localeCompare(a.created_at),
@@ -273,11 +305,12 @@ const INVOICE_COLS =
   'id,project_id,order_id,payment_id,kind,number,replaced_by,created_by,created_at,updated_at';
 
 export async function fetchProjects(client: DftClient, uid: string): Promise<ProjectRecord[]> {
-  const [p, pa, pr, e, o, l, pay, po, inv, act, biz] = await Promise.all([
+  const [p, pa, pr, e, bp, o, l, pay, po, inv, act, biz] = await Promise.all([
     client.from('bpt_projects').select('*').order('created_at'),
     client.from('bpt_partners').select('*').order('created_at'),
     client.from('bpt_products').select('*').order('sort'),
     client.from('bpt_expenses').select('*').order('spent_on'),
+    client.from('bpt_expense_payments').select('*').order('paid_on'),
     client.from('bpt_orders').select('*').order('order_date'),
     client.from('bpt_order_lines').select('*').order('sort'),
     client.from('bpt_payments').select('*').order('paid_on'),
@@ -302,6 +335,7 @@ export async function fetchProjects(client: DftClient, uid: string): Promise<Pro
           partners: by(partners, project.id),
           products: by(must(pr), project.id),
           expenses: by(must(e), project.id),
+          billPayments: by(must(bp), project.id),
           orders: os,
           lines: (must(l) ?? []).filter((x) => oid.has(x.order_id)),
           payments: by(must(pay), project.id),
@@ -575,34 +609,85 @@ export async function deleteProduct(client: DftClient, id: string) {
 }
 
 // ---------------------------------------------------------------- expenses
+export interface BillPayDraft {
+  amount: number;
+  paidBy: string;
+  mode: PayMode | null;
+  date: string;
+}
 export interface BizExpenseDraft {
   title: string;
   amount: number;
   date: string;
   category: BizCategory;
-  paidBy: string;
-  mode: PayMode | null;
   personal: boolean;
   receipt: string | null;
+  supplier: string;
+  /** Pay by (optional). */
+  due: string | null;
+  /** A payment to save with the bill (paid in full or part paid); null = not paid yet. */
+  pay: BillPayDraft | null;
 }
+const money = (x: number) => Math.round(x * 100) / 100;
+/** Save a bill and its first payment in one database call. */
 export async function saveBizExpense(
   client: DftClient,
   projectId: string,
   d: BizExpenseDraft,
   id?: string,
+): Promise<string> {
+  const r = await client.rpc('bpt_save_expense', {
+    p_project: projectId,
+    p_id: id ?? null,
+    p_expense: {
+      title: d.title.trim(),
+      amount: money(d.amount),
+      spent_on: d.date,
+      category: d.category,
+      is_personal: d.personal,
+      receipt_path: d.receipt ?? '',
+      supplier: d.supplier.trim().slice(0, 80),
+      due_date: d.due ?? '',
+    },
+    p_payment: d.pay
+      ? {
+          amount: money(d.pay.amount),
+          paid_by: d.pay.paidBy,
+          mode: d.pay.mode,
+          paid_on: d.pay.date,
+        }
+      : null,
+  } as never);
+  return must(r) as unknown as string;
+}
+export async function payBill(
+  client: DftClient,
+  projectId: string,
+  expenseId: string,
+  d: BillPayDraft,
 ) {
-  const row = {
-    title: d.title.trim(),
-    amount: d.amount,
-    spent_on: d.date,
-    category: d.category,
-    paid_by: d.paidBy,
-    mode: d.mode,
-    is_personal: d.personal,
-    receipt_path: d.receipt,
-  };
-  if (id) must(await client.from('bpt_expenses').update(row).eq('id', id));
-  else must(await client.from('bpt_expenses').insert({ ...row, project_id: projectId }));
+  must(
+    await client.from('bpt_expense_payments').insert({
+      project_id: projectId,
+      expense_id: expenseId,
+      amount: money(d.amount),
+      paid_by: d.paidBy,
+      mode: d.mode,
+      paid_on: d.date,
+    }),
+  );
+}
+/** Change one payment of a bill: used when a bill paid in full in one go is edited. */
+export async function updateBillPayment(client: DftClient, id: string, d: BillPayDraft) {
+  must(
+    await client
+      .from('bpt_expense_payments')
+      .update({ amount: money(d.amount), paid_by: d.paidBy, mode: d.mode, paid_on: d.date })
+      .eq('id', id),
+  );
+}
+export async function deleteBillPayment(client: DftClient, id: string) {
+  must(await client.from('bpt_expense_payments').delete().eq('id', id));
 }
 export async function deleteBizExpense(client: DftClient, e: BizExpenseRow) {
   must(await client.from('bpt_expenses').delete().eq('id', e.id));
@@ -974,10 +1059,11 @@ async function loadSampleBusiness(client: DftClient, today: Date): Promise<void>
       amount: e.amount,
       date: e.date,
       category: e.category,
-      paidBy: ids[e.by]!,
-      mode: null,
       personal: false,
       receipt: null,
+      supplier: '',
+      due: null,
+      pay: { amount: e.amount, paidBy: ids[e.by]!, mode: null, date: e.date },
     });
   for (const o of s.orders) {
     const oid = await saveOrder(client, pid, {

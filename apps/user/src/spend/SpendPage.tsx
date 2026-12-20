@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDraft } from '../lib/drafts';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useSheets } from '../debts/sheets';
 import {
   JAR_KEYS,
   MAX_FUNDS,
@@ -42,6 +43,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { outbox } from '../lib/outbox';
 import { JAR_COLORS, useCategoryName } from './categories';
 import { SpendForm } from './SpendForm';
+import { TabsSection } from './Tabs';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { cardLabel, useOpenCards } from './paidFrom';
 import styles from './spend.module.css';
@@ -95,6 +97,24 @@ export function SpendPage() {
   };
   const nav = useNavigate();
   const uid = useAuth().session?.user.id;
+  const openSheet = useSheets().open;
+  const [params] = useSearchParams();
+  const loc = useLocation();
+  // From the evening reminder or banner: open "Add an expense" once, then drop ?add from the URL.
+  const addToday = params.get('add') === 'today';
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!addToday || handled.current === loc.key) return;
+    handled.current = loc.key;
+    openSheet({ kind: 'spendAdd' });
+    nav({ pathname: loc.pathname, hash: loc.hash }, { replace: true });
+  }, [addToday, loc.key, loc.pathname, loc.hash, openSheet, nav]);
+  // From the month-end reminder or Home's "See all tabs": scroll to the shop tabs.
+  const toTabs = params.get('show') === 'tabs' || loc.hash === '#tabs';
+  const ready = !!spendsQ.data;
+  useEffect(() => {
+    if (toTabs && ready) document.getElementById('tabs')?.scrollIntoView({ block: 'start' });
+  }, [toTabs, ready]);
 
   if (!b) return <Loader queries={[settingsQ]} variant="form" />;
   if (!(b.income > 0))
@@ -218,6 +238,8 @@ export function SpendPage() {
           />
         )}
       </Section>
+
+      <TabsSection funds={b.funds} />
 
       <Section title={t('sp_month_h')}>
         <ChipGroup

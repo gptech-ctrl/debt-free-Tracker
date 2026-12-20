@@ -26,6 +26,7 @@ const SCREENS = [
   '/prepay',
   '/data',
   '/reminders',
+  '/notifications',
   '/spend',
   '/report',
   '/money-date',
@@ -56,6 +57,39 @@ const STATE_SCREENS = [
   '/report',
 ];
 
+/** A shop tab with a long name, a purchase and a part payment (v2). */
+function seedTab(sb: FakeSupabase, uid: string) {
+  sb.rows('credit_tabs').push({
+    id: 'fit-tab',
+    user_id: uid,
+    shop: 'Sree Krishna Paints and Hardware Traders',
+    purpose: 'Home painting, two bedrooms and the hall',
+    clear_by: '2027-01-15',
+    opened_on: '2026-11-28',
+    closed_at: null,
+  });
+  sb.rows('expenses').push({
+    id: 'fit-tab-e',
+    user_id: uid,
+    amount: 3843210,
+    jar: 'needs',
+    category: 'other',
+    note: 'Paint, putty, primer, brushes, rollers and masking tape',
+    spent_on: '2026-11-28',
+    paid_with: null,
+    tab_id: 'fit-tab',
+  });
+  sb.rows('tab_payments').push({
+    id: 'fit-tab-p',
+    user_id: uid,
+    tab_id: 'fit-tab',
+    amount: 1500000,
+    paid_on: '2026-12-10',
+    mode: 'upi',
+    note: null,
+  });
+}
+
 async function signIn(page: Page, lang: string) {
   const sb = new FakeSupabase();
   await sb.install(page);
@@ -68,6 +102,24 @@ async function signIn(page: Page, lang: string) {
     lang: lang as 'en' | 'ml',
   });
   sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+  seedTab(sb, u.id);
+  // A long inbox line with an unread count on the bell.
+  sb.rows('app_notifications').push({
+    id: 1,
+    user_id: u.id,
+    kind: 'biz_activity',
+    vars: {
+      what: 'bill_pay_add',
+      project: 'Sree Krishna Pickles and Home Foods',
+      who: 'Riya Thomas',
+      name: 'Anu Varghese',
+      title: 'Dry fruits and spices for the festival batch',
+      amount: 1234567,
+    },
+    url: '/business',
+    read_at: null,
+    created_at: new Date().toISOString(),
+  });
   await page.goto('/signin');
   await page.locator('input[type=password]').fill(PW);
   await page
@@ -108,6 +160,24 @@ for (const lang of ['en', 'ml'])
       await page.setViewportSize({ width, height: 740 });
       await signIn(page, lang);
       const out: string[] = [];
+      for (const s of ['/spend/tabs/fit-tab']) {
+        await page.goto(s);
+        await expect(page.locator('h1').first()).toBeVisible();
+        await check(page, s, out);
+        await page
+          .getByRole('button', { name: /Pay|കൊടുക്കുക/ })
+          .first()
+          .click();
+        await check(page, `${s} pay sheet`, out);
+        await page.keyboard.press('Escape');
+      }
+      await page.goto('/spend');
+      const openTab = page.locator('#tabs button').last();
+      if (await openTab.count()) {
+        await openTab.click();
+        await check(page, '/spend open tab sheet', out);
+        await page.keyboard.press('Escape');
+      }
       for (const s of SCREENS) {
         await page.goto(s);
         await expect(page.locator('h1').first()).toBeVisible();
@@ -167,6 +237,31 @@ for (const lang of ['en', 'ml'])
         await check(page, `business${tab} form`, out);
         await page.keyboard.press('Escape');
       }
+      // A bill not paid yet (v2): the form's three choices, the list row and the pay sheet.
+      await page.goto(base + '/expenses');
+      await page.locator('main button').filter({ hasText: /\S/ }).first().click();
+      const bill = page.getByRole('dialog');
+      await bill.locator('input[name=title]').fill('Dry fruits and nuts from the wholesale market');
+      await bill.locator('input[name=amount]').fill('1234567');
+      const paidQ = bill.locator('[role=group]').nth(1).locator('button');
+      await paidQ.nth(1).click();
+      await check(page, 'business bill form (part paid)', out);
+      await paidQ.nth(2).click();
+      await check(page, 'business bill form (not paid)', out);
+      await bill.locator('button[type=submit]').click();
+      await expect(bill).toBeHidden();
+      await check(page, 'business expenses with an unpaid bill', out);
+      await page.locator('[data-bill] button[class*=payNone]').first().click();
+      await check(page, 'business pay a bill', out);
+      await page.keyboard.press('Escape');
+      await page.goto(base);
+      await check(page, 'business overview with bills to pay', out);
+      // Business reports: all partners, then one partner (v2 §6).
+      await page.goto('/business/reports');
+      await expect(page.locator('main [aria-pressed]').first()).toBeVisible();
+      await check(page, 'business reports', out);
+      await page.locator('main [aria-pressed]').nth(1).click();
+      await check(page, 'business reports, one partner', out);
       // Menu and the + menu.
       await page.goto('/');
       await page.locator('header button[aria-haspopup], header button').first().click();

@@ -368,3 +368,160 @@
   font-weight: 500;
   color: var(--mute);
 }
+/* v2 bills */
+.billRight {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+.payNone,
+.payPart {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.payNone {
+  background: var(--red-soft, color-mix(in srgb, var(--red) 14%, transparent));
+  color: var(--red);
+}
+.payPart {
+  background: color-mix(in srgb, var(--amber, #a86400) 16%, transparent);
+  color: var(--amber, #a86400);
+}
+.payNone:disabled,
+.payPart:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.x {
+  border: 0;
+  background: none;
+  color: var(--mute);
+  font-size: 20px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+.billNote {
+  background: var(--card, color-mix(in srgb, var(--ink) 5%, transparent));
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin: 12px 0 0;
+}
+.toPayLine {
+  color: var(--amber, #a86400);
+  font-weight: 600;
+}
+/* Business reports (v2 §6). */
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.peopleChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.chip[aria-pressed='true'] {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: var(--on-blue);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.shareBox {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--blue-soft);
+}
+.shareBox b {
+  font-size: 20px;
+}
+.reportList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reportRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reportMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reportName {
+  font-weight: 600;
+}
+.reportName a {
+  color: inherit;
+}
+.reportTotal {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 12px;
+  font-weight: 600;
+}
+.pos {
+  color: var(--ok, var(--green));
+  white-space: nowrap;
+}
+.neg {
+  color: var(--red);
+  white-space: nowrap;
+}
+.homeActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reportsLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+.reportsLink:hover {
+  background: var(--panel);
+}

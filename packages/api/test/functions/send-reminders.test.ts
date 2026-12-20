@@ -54,6 +54,10 @@ function deps(users: DueUser[], sent = new Set<string>()) {
       return s.endpoint.endsWith('gone') ? 410 : 201;
     },
     deleteSub: vi.fn(async () => {}),
+    notify: vi.fn(async () => {}),
+    purgeOld: vi.fn(async () => {}),
+    spentToday: async (id, iso) =>
+      ((await d.loadData(id)).spends ?? []).some((x) => x.spentOn === iso),
     t: (lang, key, vars) => translate(lang, key as never, vars),
   };
   return { d, pushes };
@@ -167,5 +171,183 @@ describe('send-reminders', () => {
     expect(inSendWindow(now, '08:00', 'Asia/Kolkata')).toBe(true);
     expect(inSendWindow(now, '07:30', 'Asia/Kolkata')).toBe(false);
     expect(inSendWindow(now, '06:30', 'Asia/Dubai')).toBe(true);
+  });
+
+  it('writes every reminder to the inbox too, and purges old inbox rows once a run', async () => {
+    const { d } = deps([user()]);
+    await handle(cron(), d, now);
+    expect(d.notify).toHaveBeenCalledWith('u1', {
+      kind: 'reminder',
+      vars: { rk: 'due', name: 'Activa scooter loan', amount: 3450, days: 1 },
+      url: '/debts',
+    });
+    expect(d.purgeOld).toHaveBeenCalledTimes(1);
+  });
+  it('a user without push still gets inbox rows, and no push is tried', async () => {
+    const quiet = { ...user({ push: false }), subs: [] };
+    const { d, pushes } = deps([quiet]);
+    const r = await handle(cron(), d, now);
+    expect(await r.json()).toEqual({ ok: true, users: 1, sent: 1, failed: 0 });
+    expect(pushes).toHaveLength(0);
+    expect(d.notify).toHaveBeenCalledTimes(1);
+    expect(d.logSent).toHaveBeenCalledTimes(1);
+  });
+  describe('evening', () => {
+    // 20:10 IST on 7 Dec 2026.
+    const evening = new Date('2026-12-07T14:40:00Z');
+    const quiet = (over: Partial<DueUser['prefs']> = {}) => ({
+      ...user({ push: false, ...over }),
+      subs: [],
+    });
+    const rows = (d: Deps) =>
+      (d.notify as ReturnType<typeof vi.fn>).mock.calls.map(
+        (c) => c[1] as { vars: { rk: string } },
+      );
+    it('at 8 PM local, when nothing was logged today', async () => {
+      const { d } = deps([quiet()]);
+      d.loadData = async () => ({ debts: [], investments: [], goals: [], spends: [] });
+      await handle(cron(), d, evening);
+      expect(rows(d)).toEqual([
+        {
+          kind: 'reminder',
+          vars: { rk: 'evening', name: '', amount: 0, days: 0 },
+          url: '/spend?add=today',
+        },
+      ]);
+    });
+    it('not when a spend is logged today, after "Nothing today", when off, or at another hour', async () => {
+      const spent = deps([quiet()]);
+      spent.d.loadData = async () => ({
+        debts: [],
+        investments: [],
+        goals: [],
+        spends: [{ id: 's', amount: 50, jar: 'wants', category: 'tea', spentOn: '2026-12-07' }],
+      });
+      await handle(cron(), spent.d, evening);
+      expect(spent.d.notify).not.toHaveBeenCalled();
+
+      const none = deps([quiet({ no_spend_on: '2026-12-07' })]);
+      none.d.loadData = async () => ({ debts: [], investments: [], goals: [], spends: [] });
+      await handle(cron(), none.d, evening);
+      expect(none.d.notify).not.toHaveBeenCalled();
+
+      const off = deps([quiet({ evening: false })]);
+      off.d.loadData = async () => ({ debts: [], investments: [], goals: [], spends: [] });
+      await handle(cron(), off.d, evening);
+      expect(off.d.notify).not.toHaveBeenCalled();
+
+      const seven = deps([quiet({ evening_time: '19:00' })]);
+      seven.d.loadData = async () => ({ debts: [], investments: [], goals: [], spends: [] });
+      await handle(cron(), seven.d, evening);
+      expect(seven.d.notify).not.toHaveBeenCalled();
+    });
+  });
+  it("month end: open tabs, unpaid business bills and this month's dues, in one line", async () => {
+    // 08:10 IST on 29 Dec 2026 (last day − 2).
+    const at = new Date('2026-12-29T02:40:00Z');
+    const { d, pushes } = deps([user()]);
+    d.loadData = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      tabs: { total: 23400, count: 1 },
+      bills: { total: 8400, count: 1, due: [] },
+    });
+    await handle(cron(), d, at);
+    expect(pushes[0]!.body).toBe(translate('en', 'rem_month_end', { x: '₹31,800', n: 2 }));
+    const off = deps([user({ month_end: false })]);
+    off.d.loadData = d.loadData;
+    await handle(cron(), off.d, at);
+    expect(off.pushes).toHaveLength(0);
+  });
+  it('a business bill due tomorrow reminds the partner; off when switched off', async () => {
+    const { d, pushes } = deps([user()]);
+    const bill = {
+      id: 'b1',
+      name: 'Dry fruits',
+      project: 'Plum cake',
+      projectId: 'p1',
+      due: '2026-12-08',
+      left: 8400,
+    };
+    d.loadData = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      bills: { total: 8400, count: 1, due: [bill] },
+    });
+    await handle(cron(), d, now);
+    expect(pushes[0]!.body).toBe('Dry fruits · Plum cake · ₹8,400 due tomorrow');
+    const off = deps([user({ biz_bills: false })]);
+    off.d.loadData = d.loadData;
+    await handle(cron(), off.d, now);
+    expect(off.pushes).toHaveLength(0);
+  });
+  describe('review fixes', () => {
+    const bill = {
+      id: 'b1',
+      name: 'Dry fruits',
+      project: 'Plum cake',
+      projectId: 'p1',
+      due: '2026-12-08',
+      left: 8400,
+    };
+    const bills = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      bills: { total: 8400, count: 1, due: [bill] },
+    });
+    it('a business bill reminds the day before and again on the day', async () => {
+      const logged = new Set<string>();
+      const { d, pushes } = deps([user()], logged);
+      d.loadData = bills;
+      d.logSent = vi.fn(async (_u, r) => {
+        logged.add(`${r.logKind}|${r.refType}|${r.refId}|${r.dueDate}`);
+      });
+      await handle(cron(), d, now); // 7 Dec: due tomorrow
+      await handle(cron(), d, new Date('2026-12-08T02:40:00Z')); // 8 Dec: due today
+      expect(pushes.filter((p) => p.endpoint === 'https://push/a').map((p) => p.body)).toEqual([
+        'Dry fruits · Plum cake · ₹8,400 due tomorrow',
+        'Dry fruits · Plum cake · ₹8,400 due today',
+      ]);
+    });
+    it('the evening check reads only whether something was spent today', async () => {
+      const { d } = deps([{ ...user({ push: false }), subs: [] }]);
+      d.loadData = vi.fn(async () => {
+        throw new Error('full data is not needed in the evening');
+      });
+      d.spentToday = vi.fn(async () => false);
+      await handle(cron(), d, new Date('2026-12-07T14:40:00Z'));
+      expect(d.loadData).not.toHaveBeenCalled();
+      expect(d.spentToday).toHaveBeenCalledWith('u1', '2026-12-07');
+      expect(d.notify).toHaveBeenCalledTimes(1);
+    });
+    it('works through many users at most 10 at a time, and finishes them all', async () => {
+      const many = Array.from({ length: 25 }, (_, i) => ({ ...user(), userId: `u${i}` }));
+      const { d } = deps(many);
+      let live = 0;
+      let peak = 0;
+      d.loadData = async () => {
+        live++;
+        peak = Math.max(peak, live);
+        await new Promise((r) => setTimeout(r, 5));
+        live--;
+        return { debts: [loan], investments: [], goals: [] };
+      };
+      const r = await handle(cron(), d, now);
+      expect(await r.json()).toMatchObject({ users: 25, sent: 25, failed: 0 });
+      expect(peak).toBeGreaterThan(1);
+      expect(peak).toBeLessThanOrEqual(10);
+    });
+    it('a failed inbox write is not logged as sent, so the next run tries again', async () => {
+      const { d } = deps([{ ...user({ push: false }), subs: [] }]);
+      d.notify = vi.fn(async () => {
+        throw new Error('insert failed');
+      });
+      const r = await handle(cron(), d, now);
+      expect(await r.json()).toMatchObject({ sent: 0, failed: 1 });
+      expect(d.logSent).not.toHaveBeenCalled();
+    });
   });
 });

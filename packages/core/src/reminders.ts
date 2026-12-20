@@ -24,11 +24,14 @@ export type ReminderKind =
   | 'goal'
   | 'payday'
   | 'money_date'
-  | 'morning';
+  | 'morning'
+  | 'evening'
+  | 'month_end'
+  | 'biz_bill';
 
 export interface Reminder {
   kind: ReminderKind;
-  refType: 'debt' | 'investment' | 'goal' | 'user';
+  refType: 'debt' | 'investment' | 'goal' | 'user' | 'bill';
   refId: string;
   /** The date this reminder is about. */
   dueDate: ISODate;
@@ -59,11 +62,54 @@ export interface ReminderInput {
     /** Safe to spend today, or null when the morning reminder is off or there's no budget. */
     morning: number | null;
   };
+  /** Evening "did you spend today?" (only in the 'evening' phase). */
+  evening?: { userId: string; loggedToday: boolean; noSpendOn: ISODate | null };
+  /** Month-end summary of what is still to clear. */
+  monthEnd?: {
+    userId: string;
+    tabsDue: number;
+    tabsCount: number;
+    billsDue: number;
+    billsCount: number;
+    duesUnpaid: number;
+    duesCount: number;
+  };
+  /** Business bills with a due date that aren't fully paid (for linked partners). */
+  bizBills?: {
+    id: string;
+    name: string;
+    project: string;
+    projectId: string;
+    due: ISODate;
+    left: number;
+  }[];
 }
 
 export const RENEWAL_DAYS = [30, 15, 7, 0] as const;
 
-export function remindersDue(input: ReminderInput, today: Date): Reminder[] {
+export function remindersDue(
+  input: ReminderInput,
+  today: Date,
+  phase: 'main' | 'evening' = 'main',
+): Reminder[] {
+  if (phase === 'evening') {
+    const e = input.evening;
+    const iso = toLocalISODate(today);
+    if (!e || e.loggedToday || e.noSpendOn === iso) return [];
+    return [
+      {
+        kind: 'evening',
+        logKind: 'evening',
+        refType: 'user',
+        refId: e.userId,
+        dueDate: iso,
+        name: '',
+        amount: 0,
+        days: 0,
+        url: '/spend?add=today',
+      },
+    ];
+  }
   const out: Reminder[] = [];
   const before = Math.max(0, Math.min(3, Math.round(input.daysBefore)));
   const hit = (n: number) => n === before || n === 0;
@@ -180,6 +226,44 @@ export function remindersDue(input: ReminderInput, today: Date): Reminder[] {
     if (h.morning != null)
       out.push({ ...base, kind: 'morning', logKind: 'morning', amount: h.morning, url: '/spend' });
   }
+
+  const me = input.monthEnd;
+  const last = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  if (me && (today.getDate() === last || today.getDate() === last - 2)) {
+    const n = me.tabsCount + me.billsCount + me.duesCount;
+    const total = Math.round((me.tabsDue + me.billsDue + me.duesUnpaid) * 100) / 100;
+    if (n > 0 && total > 0)
+      out.push({
+        kind: 'month_end',
+        logKind: 'month_end',
+        refType: 'user',
+        refId: me.userId,
+        dueDate: toLocalISODate(today),
+        name: '',
+        amount: total,
+        days: n,
+        url: me.tabsCount ? '/spend?show=tabs' : me.billsCount ? '/business' : '/debts',
+      });
+  }
+
+  for (const b of input.bizBills ?? []) {
+    const due = parseDate(b.due);
+    if (!due || b.left <= 0) continue;
+    const n = daysBetween(today, due);
+    if (n < 0 || !hit(n)) continue;
+    out.push({
+      kind: 'biz_bill',
+      // The day-before and on-the-day reminders are logged separately, so both go out.
+      logKind: n === 0 ? 'biz_bill_0' : 'biz_bill',
+      refType: 'bill',
+      refId: b.id,
+      dueDate: b.due,
+      name: `${b.name} · ${b.project}`,
+      amount: b.left,
+      days: n,
+      url: `/business/${b.projectId}/expenses?show=topay`,
+    });
+  }
   return out;
 }
 
@@ -203,6 +287,10 @@ export function reminderText(r: Reminder, t: Translate, cur: CurrencyCode = 'INR
       return t('rem_money_date');
     case 'morning':
       return t('rem_morning', v);
+    case 'evening':
+      return t('rem_evening');
+    case 'month_end':
+      return t('rem_month_end', v);
     default:
       return r.days === 0
         ? t('rem_due_today', v)

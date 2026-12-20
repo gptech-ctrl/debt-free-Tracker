@@ -85,6 +85,7 @@ describe('net worth', () => {
       totalOwed: 100000,
       toCollect: 5000,
       savedInvested: 53000,
+      tabsDue: 0,
       netWorth: -42000,
     });
   });

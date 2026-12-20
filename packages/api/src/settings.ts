@@ -53,6 +53,15 @@ export interface ReminderSettings {
   /** Monthly Money Date on money_date_day (1–28). */
   money_date: boolean;
   money_date_day: number;
+  /** v2: evening "did you spend today?" at evening_time (19:00 or 20:00). */
+  evening: boolean;
+  evening_time: '19:00' | '20:00';
+  /** v2: month-end summary of what's still to clear. */
+  month_end: boolean;
+  /** v2: business bills due, to linked partners. */
+  biz_bills: boolean;
+  /** v2: the day "Nothing today" was tapped (YYYY-MM-DD), or null. */
+  no_spend_on: string | null;
 }
 
 export const BUDGET_DEFAULTS: BudgetSettings = {
@@ -95,6 +104,11 @@ export const REMINDER_DEFAULTS: ReminderSettings = {
   morning: false,
   money_date: true,
   money_date_day: 28,
+  evening: true,
+  evening_time: '20:00',
+  month_end: true,
+  biz_bills: true,
+  no_spend_on: null,
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> =>

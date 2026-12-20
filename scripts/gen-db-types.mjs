@@ -17,6 +17,7 @@ const API_FUNCTIONS = [
   'export_my_data',
   'bpt_mark_seen',
   'bpt_save_order',
+  'bpt_save_expense',
   'bpt_save_invoice',
   'admin_dashboard',
   'admin_users',

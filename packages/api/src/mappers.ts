@@ -143,6 +143,7 @@ export function spendFromRow(row: SpendRow): Spend {
     note: row.note,
     spentOn: row.spent_on,
     paidWith: row.paid_with,
+    tabId: row.tab_id ?? null,
   };
 }
 

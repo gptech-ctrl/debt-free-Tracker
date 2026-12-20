@@ -15,6 +15,7 @@ import { formatMoney } from '../lib/money';
 import { useSpendActions } from './data';
 import { JAR_COLORS, useCategoryName } from './categories';
 import { cardLabel, useOpenCards, usePaidFrom } from './paidFrom';
+import { useOpenTabs } from './tabsData';
 import styles from './spend.module.css';
 
 /**
@@ -22,14 +23,35 @@ import styles from './spend.module.css';
  * Spending screen and in the "+" menu's Add expense sheet. A card spend never changes the card's
  * balance; the monthly bill does.
  */
-export function SpendForm({ funds, onLogged }: { funds: readonly Fund[]; onLogged?: () => void }) {
+export function SpendForm({
+  funds,
+  onLogged,
+  tabId,
+}: {
+  funds: readonly Fund[];
+  onLogged?: () => void;
+  /** Opened from a tab's "+ Purchase": that tab is picked. */
+  tabId?: string;
+}) {
   const { t } = useI18n();
   const acts = useSpendActions();
   const toast = useToast();
   const today = startOfDay();
   const catName = useCategoryName(funds);
   const cards = useOpenCards();
-  const [paidFrom, setPaidFrom] = usePaidFrom(cards);
+  const tabs = useOpenTabs();
+  const choices = [...cards, ...tabs.map((x) => ({ id: `tab:${x.id}` }))];
+  const [remembered, setRemembered] = usePaidFrom(choices);
+  // From a tab page the tab is picked for this sheet only; it isn't remembered for later.
+  const [fromTab, setFromTab] = useState<string | null>(tabId ? `tab:${tabId}` : null);
+  const paidFrom = fromTab ?? remembered;
+  const setPaidFrom = (v: string) => {
+    setFromTab(null);
+    setRemembered(v);
+  };
+  const tab = paidFrom.startsWith('tab:')
+    ? tabs.find((x) => `tab:${x.id}` === paidFrom)
+    : undefined;
   // In the + sheet its draft goes when the sheet closes; on the Spending page when it's logged.
   const dk = onLogged ? 'sheet:spend' : 'page:spend';
   const [amount, setAmount, clearAmount] = useDraft(`${dk}:amount`, '');
@@ -53,7 +75,8 @@ export function SpendForm({ funds, onLogged }: { funds: readonly Fund[]; onLogge
       category,
       note,
       spentOn: date,
-      paidWith: paidFrom || null,
+      paidWith: tab || !paidFrom ? null : paidFrom,
+      tabId: tab ? tab.id : null,
     });
     setBusy(false);
     if (ok) {
@@ -100,6 +123,15 @@ export function SpendForm({ funds, onLogged }: { funds: readonly Fund[]; onLogge
                   {cardLabel(c)}
                 </option>
               ))}
+              {tabs.length > 0 && (
+                <optgroup label={t('tab_h')}>
+                  {tabs.map((x) => (
+                    <option key={x.id} value={`tab:${x.id}`}>
+                      {x.purpose ? t('tab_opt', { shop: x.shop, purpose: x.purpose }) : x.shop}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </Field>
           <Field label={t('sp_date')}>
@@ -115,6 +147,15 @@ export function SpendForm({ funds, onLogged }: { funds: readonly Fund[]; onLogge
           </Field>
         </FieldGrid>
       </form>
+      {tab && Number(amount) > 0 && (
+        <p className="small muted" role="status" style={{ margin: '10px 0 0' }}>
+          {t('tab_adds', {
+            x: formatMoney(Number(amount)),
+            shop: tab.shop,
+            y: formatMoney(Math.round((tab.summary.due + Number(amount)) * 100) / 100),
+          })}
+        </p>
+      )}
       <p className="small muted" style={{ margin: '10px 0 4px' }}>
         {t('sp_tap')}
       </p>

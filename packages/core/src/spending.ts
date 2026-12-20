@@ -33,6 +33,8 @@ export interface Spend {
   spentOn: ISODate;
   /** The credit card it was paid with; null or missing = savings / bank. */
   paidWith?: string | null;
+  /** The shop tab it was bought on (paid later); null or missing = paid now. */
+  tabId?: string | null;
 }
 
 /** A small monthly fund inside a jar, e.g. Petrol ₹500. */

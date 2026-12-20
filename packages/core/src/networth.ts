@@ -8,6 +8,8 @@ export interface NetWorth {
   toCollect: number;
   /** Value of growing investments + goals saved now. */
   savedInvested: number;
+  /** Money due on open shop tabs (a liability). */
+  tabsDue: number;
   netWorth: number;
 }
 
@@ -16,11 +18,18 @@ export function netWorth(
   investments: readonly Investment[],
   goals: readonly Goal[],
   today: Date,
+  tabsDue = 0,
 ): NetWorth {
   const totalOwed = owedDebts(debts).reduce((s, d) => s + d.balance, 0);
   const toCollect = lentDebts(debts).reduce((s, d) => s + d.balance, 0);
   const savedInvested =
     investmentTotals(investments, today).value +
     goals.reduce((s, g) => s + goalSchedule(g, today).savedNow, 0);
-  return { totalOwed, toCollect, savedInvested, netWorth: savedInvested + toCollect - totalOwed };
+  return {
+    totalOwed,
+    toCollect,
+    savedInvested,
+    tabsDue,
+    netWorth: savedInvested + toCollect - totalOwed - tabsDue,
+  };
 }

@@ -14,6 +14,13 @@ describe('guideForPath', () => {
     expect(guideForPath('/password')).toBe('profile');
     expect(guideForPath('/tools/loan')).toBe('tools');
   });
+  it('v2 screens: shop tabs, business reports, the bell', () => {
+    expect(guideForPath('/spend/tabs/t1')).toBe('tabs');
+    expect(guideForPath('/spend')).toBe('spend');
+    expect(guideForPath('/business/reports')).toBe('bizreports');
+    expect(guideForPath('/business/p1/expenses')).toBe('bills');
+    expect(guideForPath('/notifications')).toBe('notifications');
+  });
   it('falls back to Home for screens without a guide', () => {
     expect(guideForPath('/somewhere')).toBe('home');
   });

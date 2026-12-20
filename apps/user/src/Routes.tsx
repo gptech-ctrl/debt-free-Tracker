@@ -35,6 +35,9 @@ const SplitPage = lazy(() => import('./split/SplitPage').then((m) => ({ default:
 const CalendarPage = lazy(() =>
   import('./calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })),
 );
+const NotificationsPage = lazy(() =>
+  import('./notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
 const ProfilePage = lazy(() =>
   import('./more/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -48,6 +51,7 @@ const RemindersPage = lazy(() =>
 const ToolsPage = lazy(() => import('./tools/ToolsPage').then((m) => ({ default: m.ToolsPage })));
 const LearnPage = lazy(() => import('./learn/LearnPage').then((m) => ({ default: m.LearnPage })));
 const SpendPage = lazy(() => import('./spend/SpendPage').then((m) => ({ default: m.SpendPage })));
+const TabPage = lazy(() => import('./spend/TabPage').then((m) => ({ default: m.TabPage })));
 const ReportPage = lazy(() =>
   import('./report/ReportPage').then((m) => ({ default: m.ReportPage })),
 );
@@ -146,7 +150,9 @@ export function AppRoutes() {
             {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
             <Route path="/data" element={<DataPage />} />
             <Route path="/reminders" element={<RemindersPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/spend" element={<SpendPage />} />
+            <Route path="/spend/tabs/:id" element={<TabPage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/money-date" element={<MoneyDatePage />} />
             <Route path="/help/*" element={<HelpPage />} />

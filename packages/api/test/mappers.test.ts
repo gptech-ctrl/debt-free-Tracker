@@ -276,6 +276,7 @@ describe('cards and paid-from', () => {
       note: null,
       spent_on: '2026-12-10',
       paid_with: 'c1',
+      tab_id: null,
       ...stamp,
     };
     expect(spendFromRow(row).paidWith).toBe('c1');

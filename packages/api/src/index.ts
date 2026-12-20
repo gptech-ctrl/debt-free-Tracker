@@ -15,3 +15,5 @@ export * from './admin';
 export * from './reminders';
 export * from './spending';
 export * from './business';
+export * from './tabs';
+export * from './notifications';

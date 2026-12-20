@@ -48,3 +48,21 @@
   font-weight: 600;
   padding: 6px 2px;
 }
+.evening {
+  grid-template-columns: minmax(0, 1fr);
+}
+.evActs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.evNone {
+  border: 0;
+  background: none;
+  padding: 6px 2px;
+  font: inherit;
+  color: var(--mute);
+  text-decoration: underline;
+  cursor: pointer;
+}

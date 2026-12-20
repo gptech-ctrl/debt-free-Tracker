@@ -9,6 +9,7 @@ const GUIDE_INFO: Record<GuideId, { to: string; flag?: FeatureKey }> = {
   plan: { to: '/debts/plan', flag: 'payoff' },
   breakdown: { to: '/debts/breakdown', flag: 'breakdown' },
   spend: { to: '/spend' },
+  tabs: { to: '/spend?show=tabs' },
   investments: { to: '/savings/investments', flag: 'invest' },
   goals: { to: '/savings/goals', flag: 'goals' },
   retirement: { to: '/savings/retirement', flag: 'retire' },
@@ -16,10 +17,13 @@ const GUIDE_INFO: Record<GuideId, { to: string; flag?: FeatureKey }> = {
   compare: { to: '/savings/compare', flag: 'compare' },
   split: { to: '/split', flag: 'split' },
   business: { to: '/business', flag: 'business' },
+  bills: { to: '/business', flag: 'business' },
+  bizreports: { to: '/business/reports', flag: 'business' },
   calendar: { to: '/calendar', flag: 'calendar' },
   report: { to: '/report' },
   moneydate: { to: '/money-date' },
   reminders: { to: '/reminders' },
+  notifications: { to: '/notifications' },
   data: { to: '/data' },
   tools: { to: '/tools/rules' },
   emi: { to: '/emi' },
@@ -52,6 +56,6 @@ export const START_STEPS: { n: number; to: string; flag?: FeatureKey }[] = [
   { n: 5, to: '/reminders' },
 ];
 
-export const FAQ_COUNT = 23;
+export const FAQ_COUNT = 26;
 /** Shown when a search finds nothing (1-based): card spends, offline, statement date. */
 export const COMMON_FAQ = [3, 7, 13];

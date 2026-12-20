@@ -56,6 +56,9 @@ const OWNED = new Set([
   'user_settings',
   'expenses',
   'incomes',
+  'credit_tabs',
+  'tab_payments',
+  'app_notifications',
 ]);
 const b64 = (o: unknown) => toB64u(JSON.stringify(o));
 const jwt = (u: FakeUser) =>
@@ -127,6 +130,23 @@ export class FakeSupabase {
       detail,
       created_at: new Date(Date.now() + this.rowSeq).toISOString(),
     });
+    // bpt_notify: other linked partners hear about money moving.
+    if (kind !== 'bill_pay_add' && kind !== 'payment_add') return;
+    const who = this.rows('bpt_partners').find(
+      (m) => m.project_id === pid && m.user_id === u.id,
+    )?.display_name;
+    const project = this.rows('bpt_projects').find((p) => p.id === pid)?.name;
+    for (const m of this.rows('bpt_partners'))
+      if (m.project_id === pid && m.user_id && m.user_id !== u.id)
+        this.rows('app_notifications').push({
+          id: `40000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+          user_id: m.user_id,
+          kind: 'biz_activity',
+          vars: { what: kind, project, who, ...detail },
+          url: `/business/${String(pid)}`,
+          read_at: null,
+          created_at: new Date(Date.now() + this.rowSeq).toISOString(),
+        });
   }
   private bptDetail(
     table: string,
@@ -150,6 +170,15 @@ export class FakeSupabase {
         return ['payout', { amount: r.amount, from: name(r.from_partner), to: name(r.to_partner) }];
       case 'bpt_partners':
         return ['partner', { name: r.display_name }];
+      case 'bpt_expense_payments':
+        return [
+          'bill_pay',
+          {
+            amount: r.amount,
+            title: this.rows('bpt_expenses').find((e) => e.id === r.expense_id)?.title,
+            name: name(r.paid_by),
+          },
+        ];
       default:
         return null;
     }
@@ -179,7 +208,16 @@ export class FakeSupabase {
         last_seen_at: null,
       },
       bpt_products: { unit_cost: null, sort: 0 },
-      bpt_expenses: { mode: null, is_personal: false, receipt_path: null, category: 'other' },
+      bpt_expenses: {
+        mode: null,
+        paid_by: null,
+        is_personal: false,
+        receipt_path: null,
+        category: 'other',
+        supplier: null,
+        due_date: null,
+      },
+      bpt_expense_payments: { mode: null },
       bpt_orders: {
         status: 'to_make',
         discount: 0,
@@ -286,6 +324,11 @@ export class FakeSupabase {
       this.tables.bpt_payments = this.rows('bpt_payments').filter((l) => !ids.has(l.order_id));
       for (const i of this.rows('bpt_invoices')) if (ids.has(i.order_id)) i.order_id = null;
     }
+    if (table === 'bpt_expenses')
+      // on delete cascade, without a log line per payment (like bpt_log)
+      this.tables.bpt_expense_payments = this.rows('bpt_expense_payments').filter(
+        (x) => !ids.has(x.expense_id),
+      );
     for (const r of hit) {
       const d = this.bptDetail(table, r);
       if (d) this.bptLog(this.bptProjectOf(table, r), u, `${d[0]}_del`, d[1]);
@@ -347,6 +390,102 @@ export class FakeSupabase {
       }),
     );
     return json(200, oid);
+  }
+  /** Like check_bill_paid: what is paid can't pass the bill. */
+  private billOverpaid(expenseId: unknown, amount: number, skip?: unknown): boolean {
+    const bill = this.rows('bpt_expenses').find((e) => e.id === expenseId);
+    const paid = this.rows('bpt_expense_payments')
+      .filter((x) => x.expense_id === expenseId && x.id !== skip)
+      .reduce((s, x) => s + Number(x.amount), 0);
+    return !bill || paid + amount > Number(bill.amount) + 1e-9;
+  }
+  /** Like bpt_save_expense: the bill and (optionally) a first payment in one step. */
+  private bptSaveExpense(
+    route: Route,
+    body: unknown,
+    json: (status: number, data: unknown) => Promise<void>,
+  ) {
+    const u = this.byToken(route);
+    const b = body as Record<string, unknown>;
+    const proj = this.rows('bpt_projects').find((p) => p.id === b.p_project);
+    if (
+      !u ||
+      !proj ||
+      !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
+    )
+      return json(400, { code: '22023', message: 'Expense not found' });
+    if (proj.status === 'closed')
+      return json(403, {
+        code: '42501',
+        message: 'This project is closed.',
+        hint: 'project_closed',
+      });
+    const e = b.p_expense as Record<string, unknown>;
+    const pay = b.p_payment as Record<string, unknown> | null;
+    const fields = {
+      title: e.title,
+      amount: Number(e.amount),
+      spent_on: e.spent_on,
+      category: e.category ?? 'other',
+      is_personal: Boolean(e.is_personal),
+      receipt_path: e.receipt_path || null,
+      supplier: String(e.supplier ?? '').trim() || null,
+      due_date: e.due_date || null,
+    };
+    const now = new Date().toISOString();
+    let bill = b.p_id
+      ? this.rows('bpt_expenses').find((x) => x.id === b.p_id && x.project_id === proj.id)
+      : undefined;
+    if (b.p_id && !bill) return json(400, { code: '22023', message: 'Expense not found' });
+    if (bill) {
+      const id = bill.id;
+      const paid = this.rows('bpt_expense_payments')
+        .filter((x) => x.expense_id === id)
+        .reduce((s, x) => s + Number(x.amount), 0);
+      if (fields.amount < paid)
+        return json(400, {
+          code: '22023',
+          message: "The bill can't be less than what is already paid.",
+          hint: 'below_paid',
+        });
+      const before = { ...bill };
+      Object.assign(bill, fields, { updated_at: now });
+      this.bptUpdated('bpt_expenses', before, bill, u);
+    } else {
+      bill = {
+        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        project_id: proj.id,
+        created_by: u.id,
+        created_at: now,
+        updated_at: now,
+        ...fields,
+      };
+      this.rows('bpt_expenses').push(bill);
+      this.bptInserted('bpt_expenses', [bill], u);
+    }
+    if (pay && typeof pay === 'object') {
+      if (this.billOverpaid(bill.id, Number(pay.amount)))
+        return json(400, {
+          code: '22023',
+          message: 'That is more than is left to pay on this bill.',
+          hint: 'overpaid',
+        });
+      const row = {
+        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        project_id: proj.id,
+        expense_id: bill.id,
+        amount: Number(pay.amount),
+        paid_on: pay.paid_on ?? now.slice(0, 10),
+        paid_by: pay.paid_by,
+        mode: pay.mode || null,
+        created_by: u.id,
+        created_at: now,
+        updated_at: now,
+      };
+      this.rows('bpt_expense_payments').push(row);
+      this.bptInserted('bpt_expense_payments', [row], u);
+    }
+    return json(200, bill.id);
   }
   private bptSaveInvoice(
     route: Route,
@@ -708,6 +847,7 @@ export class FakeSupabase {
     }
     if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
+    if (path === '/rest/v1/rpc/bpt_save_expense') return this.bptSaveExpense(route, body, json);
     if (path === '/rest/v1/rpc/has_accounts') return json(200, this.users.length > 0);
     if (path.startsWith('/rest/v1/rpc/admin_')) {
       const u = this.byToken(route);
@@ -885,7 +1025,9 @@ export class FakeSupabase {
       const owned = OWNED.has(tm[1]!);
       // Like the real policies: admins may read (not write) everyone's personal rows.
       const mayRead = (r: Record<string, unknown>) =>
-        !owned || r.user_id === u?.id || (method === 'GET' && u?.role === 'admin');
+        !owned ||
+        r.user_id === u?.id ||
+        ((method === 'GET' || method === 'HEAD') && u?.role === 'admin');
       const match = (r: Record<string, unknown>) =>
         mayRead(r) &&
         filters.every(([k, v]) =>
@@ -895,7 +1037,19 @@ export class FakeSupabase {
               ? String(r[k]) >= v.slice(4)
               : v.startsWith('lte.')
                 ? String(r[k]) <= v.slice(4)
-                : true,
+                : v === 'is.null'
+                  ? r[k] == null
+                  : v === 'not.is.null'
+                    ? r[k] != null
+                    : v.startsWith('in.(')
+                      ? v
+                          .slice(4, -1)
+                          .split(',')
+                          .map((x) => x.replace(/^"|"$/g, ''))
+                          .includes(String(r[k]))
+                      : v.startsWith('neq.')
+                        ? String(r[k]) !== v.slice(4)
+                        : true,
         );
       const out = (list: Record<string, unknown>[]) => {
         if (single)
@@ -908,6 +1062,19 @@ export class FakeSupabase {
               });
         return json(200, list);
       };
+      if (method === 'HEAD') {
+        // select(..., { count: 'exact', head: true })
+        const n = rows.filter(match).length;
+        return route.fulfill({
+          status: 200,
+          headers: {
+            'access-control-allow-origin': '*',
+            'access-control-expose-headers': 'content-range',
+            'content-range': n ? `0-${n - 1}/${n}` : `*/0`,
+          },
+          body: '',
+        });
+      }
       if (method === 'GET') {
         const list = rows.filter(match);
         // First order column only, e.g. order=spent_on.desc,created_at.desc
@@ -932,6 +1099,25 @@ export class FakeSupabase {
       }
       if (method === 'POST') {
         const items = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
+        if (
+          tm[1] === 'bpt_expense_payments' &&
+          items.some((it) => this.billOverpaid(it.expense_id, Number(it.amount)))
+        )
+          return json(400, {
+            code: '22023',
+            message: 'That is more than is left to pay on this bill.',
+            hint: 'overpaid',
+          });
+        // Like guard_expense_tab: a closed tab takes no new purchases.
+        if (
+          tm[1] === 'expenses' &&
+          items.some(
+            (it) =>
+              it.tab_id &&
+              this.rows('credit_tabs').some((t) => t.id === it.tab_id && t.closed_at != null),
+          )
+        )
+          return json(400, { code: '22023', message: 'This tab is closed.', hint: 'tab_closed' });
         // Like the primary key: a row with an id that exists already is refused.
         if (items.some((it) => it.id != null && rows.some((r) => r.id === it.id)))
           return json(409, {
@@ -946,6 +1132,22 @@ export class FakeSupabase {
           updated_at: now,
           ...it,
         }));
+        // Column defaults of the v2 personal tables.
+        const today = now.slice(0, 10);
+        if (tm[1] === 'credit_tabs')
+          for (const r of made) {
+            r.opened_on ??= today;
+            r.closed_at ??= null;
+            r.purpose ??= null;
+            r.clear_by ??= null;
+          }
+        if (tm[1] === 'tab_payments')
+          for (const r of made) {
+            r.mode ??= null;
+            r.note ??= null;
+            r.paid_on ??= today;
+          }
+        if (tm[1] === 'expenses') for (const r of made) r.tab_id ??= null;
         rows.push(...made);
         // Database triggers: a new group gets its creator as owner; placeholders have no account.
         if (tm[1] === 'split_groups')
@@ -986,6 +1188,12 @@ export class FakeSupabase {
           investments: ['investment_payments', 'investment_id'],
         };
         if (bpt) this.bptDeleted(tm[1]!, hit, u);
+        if (tm[1] === 'credit_tabs') {
+          // tab_payments cascade; purchases stay as spends (tab_id on delete set null)
+          const ids = new Set(hit.map((r) => r.id));
+          this.tables.tab_payments = this.rows('tab_payments').filter((r) => !ids.has(r.tab_id));
+          for (const e of this.rows('expenses')) if (ids.has(e.tab_id)) e.tab_id = null;
+        }
         const kid = kids[tm[1]!];
         if (kid) {
           const ids = new Set(hit.map((r) => r.id));

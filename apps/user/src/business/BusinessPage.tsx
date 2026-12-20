@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
-import { formatDate, startOfDay } from '@dft/core';
+import {
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
+import { formatDate, formatDayMonth, startOfDay } from '@dft/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   copyProject,
@@ -10,6 +18,7 @@ import {
   saveProfitIncome,
   setProjectStatus,
   usesPercent,
+  type BillRecord,
   type OrderRecord,
   type ProjectRecord,
 } from '@dft/api';
@@ -25,6 +34,7 @@ import {
   Panel,
   Row,
   StatTile,
+  SplitBar,
   StatTiles,
   Tag,
   TypeIcon,
@@ -42,6 +52,7 @@ import { whatsappUrl } from './share';
 import { copyOrShow } from '../lib/copy';
 import { useActivityText, useBizRun, useBizSheets, useYou } from './hooks';
 import dstyles from '../debts/debts.module.css';
+import { Reports } from './Reports';
 import styles from './business.module.css';
 
 const db = () => supabase!;
@@ -51,6 +62,7 @@ export function BusinessPage() {
     <BizSheetsProvider>
       <Routes>
         <Route index element={<Home />} />
+        <Route path="reports" element={<Reports />} />
         <Route path=":id/*" element={<Project />} />
       </Routes>
     </BizSheetsProvider>
@@ -73,6 +85,8 @@ function Home() {
   let owed = 0;
   let owe = 0;
   let pending = 0;
+  let toPay = 0;
+  let toPayCount = 0;
   for (const p of list) {
     const l = myLine(p);
     if (l) {
@@ -81,6 +95,10 @@ function Home() {
       else owe -= l.balance;
     }
     pending += p.summary.pending;
+    if (!p.closed) {
+      toPay += p.summary.toPay;
+      toPayCount += p.summary.toPayCount;
+    }
   }
   const newBtn = (
     <Button variant="primary" onClick={() => open({ k: 'project' })}>
@@ -127,6 +145,11 @@ function Home() {
             {formatMoney(s.profit)}
           </b>
         </div>
+        {s.toPay > 0 && (
+          <div className={`small ${styles.toPayLine}`}>
+            {t('bl_card_left', { x: formatMoney(s.toPay) })}
+          </div>
+        )}
         {l && Math.abs(l.balance) >= 0.5 && (
           <div className="small" style={{ color: l.balance > 0 ? 'var(--ok)' : 'var(--red)' }}>
             {l.balance > 0
@@ -141,7 +164,14 @@ function Home() {
     <>
       <div className={dstyles.bar}>
         <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('bz_title')}</h1>
-        {list.length > 0 && newBtn}
+        {list.length > 0 && (
+          <span className={styles.homeActs}>
+            <Link to="/business/reports" className={styles.reportsLink}>
+              {t('br_btn')}
+            </Link>
+            {newBtn}
+          </span>
+        )}
       </div>
       <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
         {t('bz_lead')}
@@ -174,6 +204,16 @@ function Home() {
               format={(n) => formatMoney(n)}
               index={3}
             />
+            <div data-testid="bz-k-topay">
+              <StatTile
+                label={t('bl_k_topay')}
+                value={toPay}
+                format={(n) => formatMoney(n)}
+                tone={toPay > 0 ? 'red' : undefined}
+                sub={t(toPayCount === 1 ? 'bl_across_1' : 'bl_across_n', { n: toPayCount })}
+                index={4}
+              />
+            </div>
           </StatTiles>
           <div className={styles.grid}>{active.map(card)}</div>
           {closed.length > 0 && (
@@ -373,6 +413,7 @@ function Overview({ p }: { p: ProjectRecord }) {
           )}
         </Panel>
       </Columns>
+      {s.expenses > 0 && <BillsPanel p={p} />}
       {waiting.length > 0 && (
         <Panel title={t('bz_waiting')} style={{ marginTop: 16 }}>
           {waiting.map((o) => {
@@ -402,11 +443,57 @@ function Overview({ p }: { p: ProjectRecord }) {
   );
 }
 
+/** Bills paid vs still to pay, and what that means for settle up. */
+function BillsPanel({ p }: { p: ProjectRecord }) {
+  const { t } = useI18n();
+  const nav = useNavigate();
+  const s = p.summary;
+  const txt = t('bl_bar_txt', { paid: formatMoney(s.billsPaid), left: formatMoney(s.toPay) });
+  return (
+    <Panel title={t('bl_bar_h')} style={{ marginTop: 16 }}>
+      <div className={styles.kv} data-testid="bz-to-pay">
+        <span>{t('bl_k_topay')}</span>
+        <b className="num" style={{ color: s.toPay > 0 ? 'var(--red)' : 'var(--ok)' }}>
+          {formatMoney(s.toPay)}
+        </b>
+      </div>
+      <SplitBar
+        label={t('bl_bar_label', { paid: formatMoney(s.billsPaid), left: formatMoney(s.toPay) })}
+        parts={[
+          { value: s.billsPaid, color: 'var(--ok)' },
+          { value: s.toPay, color: 'var(--amber)' },
+        ]}
+      />
+      <p className="small" style={{ margin: '8px 0 0' }}>
+        {txt}
+      </p>
+      {s.toPay > 0 && (
+        <>
+          <p className={`small ${styles.billNote}`}>
+            <b>{t('bl_settle_h')}</b>
+            <br />
+            {t('bl_settle_note', { x: formatMoney(s.toPay) })}
+          </p>
+          <ButtonRow>
+            <Button size="sm" onClick={() => nav(`/business/${p.id}/expenses?show=topay`)}>
+              {t('bl_see_topay')}
+            </Button>
+          </ButtonRow>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 // ---------------------------------------------------------------- expenses
 function Expenses({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
   const you = useYou();
   const { open } = useBizSheets();
+  const [params] = useSearchParams();
+  const [show, setShow] = useState<'all' | 'topay' | 'paid'>(
+    params.get('show') === 'topay' ? 'topay' : 'all',
+  );
   const add = !p.closed && (
     <Button variant="primary" onClick={() => open({ k: 'expense', p: p.id })}>
       {t('bz_add_exp')}
@@ -418,35 +505,84 @@ function Expenses({ p }: { p: ProjectRecord }) {
         {t('bz_no_exp_p')}
       </EmptyState>
     );
+  const toPay = p.expenses.filter((e) => e.status !== 'paid');
+  const paid = p.expenses.filter((e) => e.status === 'paid');
+  const list = show === 'topay' ? toPay : show === 'paid' ? paid : p.expenses;
+  const day = (s: string) => formatDayMonth(new Date(s + 'T00:00'), lang);
+  const who = (ids: readonly string[]) =>
+    [...new Set(ids)].map((x) => partnerName(p, x, you)).join(', ');
+  const sub = (e: BillRecord) => {
+    const cat = t(`bz_c_${e.category}` as Key);
+    if (e.status === 'unpaid')
+      return [e.supplier || cat, e.due_date ? t('bl_due_d', { d: day(e.due_date) }) : null]
+        .filter(Boolean)
+        .join(' · ');
+    if (e.status === 'part')
+      return t('bl_part_by', {
+        x: formatMoney(e.paid),
+        who: who(e.pays.map((x) => x.paid_by)),
+      });
+    return `${e.supplier || cat} · ${t('bl_paid_by', { who: who(e.pays.map((x) => x.paid_by)) })} · ${formatDate(new Date(e.spent_on + 'T00:00'), lang)}`;
+  };
   return (
     <>
       <div className={dstyles.bar} style={{ marginBottom: 12 }}>
         <span className="muted">{t('bz_spent', { amt: formatMoney(p.summary.expenses) })}</span>
         {add}
       </div>
+      <ChipGroup
+        label={t('bl_show')}
+        value={show}
+        onChange={setShow}
+        options={[
+          { value: 'all', label: t('bl_all_n', { n: p.expenses.length }) },
+          { value: 'topay', label: t('bl_topay_n', { n: toPay.length }) },
+          { value: 'paid', label: t('bl_paid_n', { n: paid.length }) },
+        ]}
+      />
       <Columns>
         <List>
-          {p.expenses.map((e, i) => (
-            <Row
-              key={e.id}
-              index={i}
-              icon={<TypeIcon kind="business" />}
-              title={
-                <>
-                  {e.title}
-                  {e.is_personal && (
-                    <>
-                      {' '}
-                      <Tag tone="mute">{t('bz_personal_tag')}</Tag>
-                    </>
-                  )}
-                  {e.receipt_path && <span aria-label={t('bz_view_receipt')}> 📎</span>}
-                </>
-              }
-              subtitle={`${t(`bz_c_${e.category}` as Key)} · ${partnerName(p, e.paid_by, you)} · ${formatDate(new Date(e.spent_on + 'T00:00'), lang)}`}
-              right={<span className="num">{formatMoney(Number(e.amount))}</span>}
-              onClick={p.closed ? undefined : () => open({ k: 'expense', p: p.id, id: e.id })}
-            />
+          {list.length === 0 && <p className="muted">{t('bl_none_topay')}</p>}
+          {list.map((e, i) => (
+            <div key={e.id} data-bill={e.title} className={styles.billRow}>
+              <Row
+                index={i}
+                icon={<TypeIcon kind="business" />}
+                title={
+                  <>
+                    {e.title}
+                    {e.is_personal && (
+                      <>
+                        {' '}
+                        <Tag tone="mute">{t('bz_personal_tag')}</Tag>
+                      </>
+                    )}
+                    {e.receipt_path && <span aria-label={t('bz_view_receipt')}> 📎</span>}
+                  </>
+                }
+                subtitle={sub(e)}
+                right={
+                  <span className={styles.billRight}>
+                    <span className="num">{formatMoney(Number(e.amount))}</span>
+                    {e.status === 'paid' ? (
+                      <Tag tone="ok">{t('bl_tag_paid')}</Tag>
+                    ) : (
+                      <button
+                        type="button"
+                        className={e.status === 'part' ? styles.payPart : styles.payNone}
+                        disabled={p.closed}
+                        onClick={() => open({ k: 'billPay', p: p.id, id: e.id })}
+                      >
+                        {e.status === 'part'
+                          ? t('bl_tag_left', { x: formatMoney(e.left) })
+                          : t('bl_tag_unpaid')}
+                      </button>
+                    )}
+                  </span>
+                }
+                onClick={p.closed ? undefined : () => open({ k: 'expense', p: p.id, id: e.id })}
+              />
+            </div>
           ))}
         </List>
         <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
@@ -502,7 +638,10 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
             {o.lines.map((l) => t('bz_lines', { qty: Number(l.qty), name: l.name })).join(', ')}
           </div>
         </div>
-        <Tag tone={tone}>{t(`bz_s_${o.status}` as Key)}</Tag>
+        <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {!cancelled && o.paid > 0 && o.due > 0 && <Tag tone="red">{t('bl_part_paid')}</Tag>}
+          <Tag tone={tone}>{t(`bz_s_${o.status}` as Key)}</Tag>
+        </span>
       </div>
       {o.delivery_date && !cancelled && o.status !== 'delivered' && (
         <div className="small">
@@ -823,6 +962,9 @@ function Settle({ p }: { p: ProjectRecord }) {
           )}
           {s.pending > 0 && (
             <p className="small muted">{t('bz_settle_note', { amt: formatMoney(s.pending) })}</p>
+          )}
+          {s.toPay > 0 && (
+            <p className="small muted">{t('bl_settle_note', { x: formatMoney(s.toPay) })}</p>
           )}
         </Panel>
         <IncomePanel p={p} />

@@ -189,8 +189,42 @@ export function RemindersPage() {
                 />
               </div>
             ))}
+            <div className={styles.phrow} style={{ justifyContent: 'space-between' }}>
+              <span>{t('rem_ev_t')}</span>
+              <Switch
+                label={t('rem_ev_t')}
+                checked={s.evening}
+                onChange={(on) => void save({ ...s, evening: on, tz: localTz() })}
+              />
+            </div>
+            {s.evening && (
+              <ChipGroup
+                label={t('rem_ev_time')}
+                value={s.evening_time}
+                onChange={(v) => void save({ ...s, evening_time: v, tz: localTz() })}
+                options={[
+                  { value: '19:00', label: t('rem_7pm') },
+                  { value: '20:00', label: t('rem_8pm') },
+                ]}
+              />
+            )}
+            {(
+              [
+                ['month_end', 'rem_me_t'],
+                ['biz_bills', 'rem_bb_t'],
+              ] as const
+            ).map(([k, label]) => (
+              <div key={k} className={styles.phrow} style={{ justifyContent: 'space-between' }}>
+                <span>{t(label)}</span>
+                <Switch
+                  label={t(label)}
+                  checked={s[k]}
+                  onChange={(on) => void save({ ...s, [k]: on })}
+                />
+              </div>
+            ))}
             <p className="small muted" style={{ margin: 0 }}>
-              {t('rem_habits_note')}
+              {t('rem_habits_note')} {t('rem_bell_note')}
             </p>
             <Field label={t('rem_md_day')}>
               <select

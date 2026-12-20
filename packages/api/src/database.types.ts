@@ -81,6 +81,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_notifications: {
+        Row: {
+          id: number;
+          user_id: string;
+          kind: string;
+          vars: Json;
+          url: string;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          user_id: string;
+          kind: string;
+          vars?: Json;
+          url?: string;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: number;
+          user_id?: string;
+          kind?: string;
+          vars?: Json;
+          url?: string;
+          read_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       bpt_activity: {
         Row: {
           id: string;
@@ -132,6 +162,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      bpt_expense_payments: {
+        Row: {
+          id: string;
+          project_id: string;
+          expense_id: string;
+          amount: number;
+          paid_on: string;
+          paid_by: string;
+          mode: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          expense_id: string;
+          amount: number;
+          paid_on?: string;
+          paid_by: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          expense_id?: string;
+          amount?: number;
+          paid_on?: string;
+          paid_by?: string;
+          mode?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bpt_expenses: {
         Row: {
           id: string;
@@ -140,13 +209,15 @@ export type Database = {
           amount: number;
           spent_on: string;
           category: string;
-          paid_by: string;
+          paid_by: string | null;
           mode: string | null;
           is_personal: boolean;
           receipt_path: string | null;
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          supplier: string | null;
+          due_date: string | null;
         };
         Insert: {
           id?: string;
@@ -155,13 +226,15 @@ export type Database = {
           amount: number;
           spent_on?: string;
           category?: string;
-          paid_by: string;
+          paid_by?: string | null;
           mode?: string | null;
           is_personal?: boolean;
           receipt_path?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          supplier?: string | null;
+          due_date?: string | null;
         };
         Update: {
           id?: string;
@@ -170,13 +243,15 @@ export type Database = {
           amount?: number;
           spent_on?: string;
           category?: string;
-          paid_by?: string;
+          paid_by?: string | null;
           mode?: string | null;
           is_personal?: boolean;
           receipt_path?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          supplier?: string | null;
+          due_date?: string | null;
         };
         Relationships: [];
       };
@@ -531,6 +606,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      credit_tabs: {
+        Row: {
+          id: string;
+          user_id: string;
+          shop: string;
+          purpose: string | null;
+          clear_by: string | null;
+          opened_on: string;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          shop: string;
+          purpose?: string | null;
+          clear_by?: string | null;
+          opened_on?: string;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          shop?: string;
+          purpose?: string | null;
+          clear_by?: string | null;
+          opened_on?: string;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       debt_payments: {
         Row: {
           id: string;
@@ -681,6 +792,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           paid_with: string | null;
+          tab_id: string | null;
         };
         Insert: {
           id?: string;
@@ -693,6 +805,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           paid_with?: string | null;
+          tab_id?: string | null;
         };
         Update: {
           id?: string;
@@ -705,6 +818,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           paid_with?: string | null;
+          tab_id?: string | null;
         };
         Relationships: [];
       };
@@ -1347,6 +1461,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      tab_payments: {
+        Row: {
+          id: string;
+          user_id: string;
+          tab_id: string;
+          amount: number;
+          paid_on: string;
+          mode: string | null;
+          note: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          tab_id: string;
+          amount: number;
+          paid_on?: string;
+          mode?: string | null;
+          note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          tab_id?: string;
+          amount?: number;
+          paid_on?: string;
+          mode?: string | null;
+          note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       usage_daily: {
         Row: {
           user_id: string;
@@ -1481,6 +1631,15 @@ export type Database = {
           p_project: string;
         };
         Returns: undefined;
+      };
+      bpt_save_expense: {
+        Args: {
+          p_project: string;
+          p_id: string;
+          p_expense: Json;
+          p_payment: Json;
+        };
+        Returns: string;
       };
       bpt_save_invoice: {
         Args: {

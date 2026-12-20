@@ -34,6 +34,8 @@ export type SpendInput = Pick<Spend, 'amount' | 'jar' | 'category' | 'spentOn'> 
   note?: string | null;
   /** Credit card it was paid with; null = savings / bank. */
   paidWith?: string | null;
+  /** Shop tab it was bought on; a purchase is on a card or a tab, not both. */
+  tabId?: string | null;
 };
 
 const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> => ({
@@ -43,7 +45,8 @@ const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> => ({
   category: s.category,
   note: s.note?.trim() ? s.note.trim().slice(0, 120) : null,
   spent_on: s.spentOn,
-  paid_with: s.paidWith ?? null,
+  paid_with: s.tabId ? null : (s.paidWith ?? null),
+  tab_id: s.tabId ?? null,
 });
 
 /** `userId`, when given, is sent too: row security then refuses it under any other account. */
@@ -63,7 +66,8 @@ export async function insertSpend(
       category: s.category,
       note: s.note ?? null,
       spentOn: s.spentOn,
-      paidWith: s.paidWith ?? null,
+      paidWith: s.tabId ? null : (s.paidWith ?? null),
+      tabId: s.tabId ?? null,
     };
   const row = must(r);
   if (!row) throw new Error('Expense not saved');

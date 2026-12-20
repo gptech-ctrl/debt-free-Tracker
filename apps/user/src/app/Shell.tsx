@@ -25,6 +25,8 @@ import {
   type TabLinkProps,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
+import { Bell } from '../notifications/Bell';
+import { useSaveTimeZone } from '../notifications/data';
 import { useI18n } from '../lib/i18n';
 import { SheetsProvider, useSheets } from '../debts/sheets';
 import { DebtSheets } from '../debts/DebtSheets';
@@ -68,6 +70,7 @@ export function Shell() {
 
 function ShellFrame() {
   const sheets = useSheets();
+  useSaveTimeZone();
   const { t, currency } = useI18n();
   const { profile, features, signOut, refreshProfile, session } = useAuth();
   const online = useOnline();
@@ -225,6 +228,7 @@ function ShellFrame() {
         addLabel={t('add')}
         onHelp={() => nav(`/help/guides/${guideForPath(loc.pathname)}`)}
         helpLabel={t('hp_btn')}
+        right={<Bell />}
         nav={
           <TabNav items={tabs} active={active} label={t('dr_menu')} linkComponent={RouterLink} />
         }

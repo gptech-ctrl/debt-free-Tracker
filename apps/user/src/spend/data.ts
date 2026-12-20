@@ -30,6 +30,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDebts } from '../debts/data';
 import { useSavingsSettings } from '../savings/data';
 import { errorKey } from '../lib/errors';
+import { tabErrorKey } from './tabsData';
 import { newSpendId, outbox, useOutbox, type Queued } from '../lib/outbox';
 
 const db = () => {
@@ -107,7 +108,11 @@ export function useSpendActions() {
   const toast = useToast();
   const qc = useQueryClient();
   const uid = useAuth().session?.user.id;
-  const refresh = () => qc.invalidateQueries({ queryKey: ['spends', uid] });
+  const refresh = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ['spends', uid] }),
+      qc.invalidateQueries({ queryKey: ['tabs', uid] }),
+    ]);
   return {
     /**
      * Save a spend. Offline (or when the connection drops mid-send) it is kept on this phone and
@@ -127,7 +132,7 @@ export function useSpendActions() {
         return true;
       } catch (e) {
         if (isNetworkError(e)) return keep();
-        toast.show(t(errorKey(e)));
+        toast.show(t(tabErrorKey(e)));
         return false;
       }
     },

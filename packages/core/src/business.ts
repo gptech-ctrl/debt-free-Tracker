@@ -13,13 +13,19 @@ export interface BizRule {
   /** How the profit left after fixed fees is shared (mode 'fixed' only). */
   restMode: 'equal' | 'percent';
 }
+export interface BizBillPayment {
+  amount: number;
+  paidBy: string;
+}
 export interface BizExpense {
   id: string;
   amount: number;
-  paidBy: string;
+  /** Money paid towards this bill so far, and by which partner. */
+  payments: BizBillPayment[];
   personal: boolean;
   category: string;
 }
+export type BillStatus = 'paid' | 'part' | 'unpaid';
 export interface BizLine {
   productId: string | null;
   name: string;
@@ -58,6 +64,16 @@ export interface BizProject {
 
 const paise = (n: number) => Math.round(n * 100);
 const rupees = (p: number) => p / 100;
+
+/** Money paid towards a bill so far. */
+export function billPaid(e: Pick<BizExpense, 'payments'>): number {
+  return e.payments.reduce((a, x) => a + paise(x.amount), 0) / 100;
+}
+
+export function billStatus(e: Pick<BizExpense, 'amount' | 'payments'>): BillStatus {
+  const paid = paise(billPaid(e));
+  return paid >= paise(e.amount) ? 'paid' : paid > 0 ? 'part' : 'unpaid';
+}
 
 /** Line items − discount + delivery charge, never below 0. */
 export function orderTotal(o: BizOrder): number {
@@ -160,8 +176,15 @@ export interface BizSummary {
   received: number;
   pending: number;
   expenses: number;
-  /** Realized: received − expenses. */
+  /** Realized: received − expenses (all bills, paid or not). */
   profit: number;
+  /** Money paid towards business bills so far. */
+  billsPaid: number;
+  /** Unpaid part of business bills, and how many bills aren't fully paid. */
+  toPay: number;
+  toPayCount: number;
+  /** Received − bills paid so far: what Settle up shares, so balances add up to 0. */
+  cashProfit: number;
   /** Billed − expenses. */
   projected: number;
   partners: Record<string, PartnerLine>;
@@ -180,7 +203,20 @@ export function bizSummary(p: BizProject): BizSummary {
   const biz = p.expenses.filter((e) => !e.personal);
   const expenses = biz.reduce((a, e) => a + paise(e.amount), 0);
   const profit = received - expenses;
-  const shares = sharesPaise(profit, p.partners, p.rule);
+  let billsPaid = 0;
+  let toPay = 0;
+  let toPayCount = 0;
+  for (const e of biz) {
+    // Uncapped, so balances still add up to 0 if a bill was ever overpaid.
+    const paid = paise(billPaid(e));
+    billsPaid += paid;
+    if (paid < paise(e.amount)) {
+      toPay += paise(e.amount) - paid;
+      toPayCount++;
+    }
+  }
+  const cashProfit = received - billsPaid;
+  const shares = sharesPaise(cashProfit, p.partners, p.rule);
   const lines: Record<string, Record<keyof PartnerLine, number>> = {};
   for (const pt of p.partners)
     lines[pt.id] = {
@@ -196,7 +232,8 @@ export function bizSummary(p: BizProject): BizSummary {
     const l = lines[id];
     if (l) l[k] += v;
   };
-  for (const e of p.expenses) add(e.paidBy, e.personal ? 'personal' : 'paid', paise(e.amount));
+  for (const e of p.expenses)
+    for (const x of e.payments) add(x.paidBy, e.personal ? 'personal' : 'paid', paise(x.amount));
   for (const x of p.payments) add(x.receivedBy, 'collected', paise(x.amount));
   for (const x of p.payouts) {
     add(x.from, 'sent', paise(x.amount));
@@ -219,6 +256,10 @@ export function bizSummary(p: BizProject): BizSummary {
     pending: rupees(pending),
     expenses: rupees(expenses),
     profit: rupees(profit),
+    billsPaid: rupees(billsPaid),
+    toPay: rupees(toPay),
+    toPayCount,
+    cashProfit: rupees(cashProfit),
     projected: rupees(billed - expenses),
     partners,
     transfers: simplifyDebts(balances),

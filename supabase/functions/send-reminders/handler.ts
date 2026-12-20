@@ -4,7 +4,9 @@
 //   test (signed-in user): one test notification to each of the caller's devices.
 import {
   budgetFromSettings,
+  monthSummary,
   reminderText,
+  toLocalISODate,
   remindersDue,
   safeToSpend,
   type Spend,
@@ -31,6 +33,33 @@ export interface Prefs {
   morning?: boolean;
   money_date?: boolean;
   money_date_day?: number;
+  /** v2: evening nudge (default on, 20:00), month-end summary and business bill dues. */
+  evening?: boolean;
+  evening_time?: string;
+  month_end?: boolean;
+  biz_bills?: boolean;
+  /** "Nothing today" was tapped on this date. */
+  no_spend_on?: string | null;
+}
+/** Business bills where the user is a linked partner, not fully paid. */
+export interface BillsData {
+  total: number;
+  count: number;
+  /** Those with a due date, for the bill reminder. */
+  due: {
+    id: string;
+    name: string;
+    project: string;
+    projectId: string;
+    due: string;
+    left: number;
+  }[];
+}
+/** An inbox row; the device builds the text from kind + vars, in its own language. */
+export interface InboxRow {
+  kind: 'reminder';
+  vars: { rk: string; name: string; amount: number; days: number };
+  url: string;
 }
 export interface DueUser {
   userId: string;
@@ -49,7 +78,7 @@ export interface Payload {
 export interface Deps {
   userFromJwt(jwt: string): Promise<string | null>;
   cronSecret(): string | undefined;
-  /** Users with push on and at least one subscription. */
+  /** Every active user: push and in-app reminders (subs may be empty). */
   pushUsers(): Promise<DueUser[]>;
   subsOf(userId: string): Promise<Sub[]>;
   langOf(userId: string): Promise<'en' | 'ml'>;
@@ -61,6 +90,9 @@ export interface Deps {
     budget?: unknown;
     /** Expenses from the start of the current salary cycle (for the morning number). */
     spends?: Spend[];
+    /** Open shop tabs with money due. */
+    tabs?: { total: number; count: number };
+    bills?: BillsData;
   }>;
   /** Keys already in notifications_log, as `${kind}|${refType}|${refId}|${dueDate}`. */
   sentKeys(userId: string, reminders: Reminder[]): Promise<Set<string>>;
@@ -68,6 +100,12 @@ export interface Deps {
   /** HTTP status from the push service. */
   sendPush(sub: Sub, payload: Payload): Promise<number>;
   deleteSub(endpoint: string): Promise<void>;
+  /** Adds a row to the user's bell inbox. */
+  notify(userId: string, row: InboxRow): Promise<void>;
+  /** Removes inbox rows older than 60 days. */
+  purgeOld(): Promise<void>;
+  /** Whether the user logged any spend on this local date (the evening check, light). */
+  spentToday(userId: string, iso: string): Promise<boolean>;
   t(lang: 'en' | 'ml', key: string, vars?: Record<string, string | number>): string;
 }
 
@@ -170,21 +208,33 @@ export async function handle(req: Request, deps: Deps, now = new Date()): Promis
   let users = 0;
   let sent = 0;
   let failed = 0;
-  for (const u of await deps.pushUsers()) {
-    // One user's bad data must never stop reminders for everyone else.
-    try {
-      sent += await remindUser(deps, u, now, () => users++);
-    } catch (e) {
-      failed++;
-      console.error('send-reminders: user skipped', u.userId, e instanceof Error ? e.message : e);
-    }
+  try {
+    await deps.purgeOld();
+  } catch (e) {
+    console.error('send-reminders: purge failed', e instanceof Error ? e.message : e);
   }
+  // At most 10 users at once: fast enough for everyone in the same 8 PM window, gentle on the DB.
+  const queue = [...(await deps.pushUsers())];
+  const worker = async () => {
+    for (let u = queue.shift(); u; u = queue.shift()) {
+      // One user's bad data must never stop reminders for everyone else.
+      try {
+        // Read the count after the wait: `sent += await …` would lose other workers' sends.
+        const n = await remindUser(deps, u, now, () => users++);
+        sent += n;
+      } catch (e) {
+        failed++;
+        console.error('send-reminders: user skipped', u.userId, e instanceof Error ? e.message : e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(10, queue.length) }, worker));
   return json(200, { ok: true, users, sent, failed });
 }
 
 type PushUser = Awaited<ReturnType<Deps['pushUsers']>>[number];
 
-/** Send one user's due reminders; returns how many were sent. */
+/** Send one user's due reminders (inbox always, push when on); returns how many were sent. */
 async function remindUser(
   deps: Deps,
   u: PushUser,
@@ -193,54 +243,100 @@ async function remindUser(
 ): Promise<number> {
   let sent = 0;
   const tz = safeTz(u.prefs.tz);
-  if (!u.prefs.push || !u.subs.length || !inSendWindow(now, u.prefs.time, tz)) return 0;
+  const main = inSendWindow(now, u.prefs.time, tz);
+  const eveningTime = u.prefs.evening_time === '19:00' ? '19:00' : '20:00';
+  const evening = u.prefs.evening !== false && inSendWindow(now, eveningTime, tz);
+  if (!main && !evening) return 0;
   counted();
   const today = localParts(now, tz).date;
-  const data = await deps.loadData(u.userId);
-  const b = budgetFromSettings(data.budget);
-  const morning =
-    u.prefs.morning === true && b.income > 0
-      ? safeToSpend({
-          income: b.income,
-          split: b.split,
-          salaryDay: b.salaryDay,
-          expenses: data.spends ?? [],
-          debts: data.debts,
-          funds: b.funds,
-          today,
-        }).today
-      : null;
-  const due = remindersDue(
-    {
-      ...data,
-      daysBefore: u.prefs.days_before,
-      goalReminders: u.prefs.goals,
-      habits: {
-        userId: u.userId,
-        salaryDay: b.salaryDay,
-        payday: u.prefs.payday !== false,
-        moneyDate: u.prefs.money_date !== false,
-        moneyDateDay: Number(u.prefs.money_date_day ?? 28),
-        morning,
-      },
-    },
-    today,
-  );
+  const iso = toLocalISODate(today);
+  const due: Reminder[] = [];
+  if (main) {
+    const data = await deps.loadData(u.userId);
+    const b = budgetFromSettings(data.budget);
+    const morning =
+      u.prefs.morning === true && b.income > 0
+        ? safeToSpend({
+            income: b.income,
+            split: b.split,
+            salaryDay: b.salaryDay,
+            expenses: data.spends ?? [],
+            debts: data.debts,
+            funds: b.funds,
+            today,
+          }).today
+        : null;
+    const ms = monthSummary(data.debts, today);
+    due.push(
+      ...remindersDue(
+        {
+          ...data,
+          daysBefore: u.prefs.days_before,
+          goalReminders: u.prefs.goals,
+          habits: {
+            userId: u.userId,
+            salaryDay: b.salaryDay,
+            payday: u.prefs.payday !== false,
+            moneyDate: u.prefs.money_date !== false,
+            moneyDateDay: Number(u.prefs.money_date_day ?? 28),
+            morning,
+          },
+          monthEnd:
+            u.prefs.month_end === false
+              ? undefined
+              : {
+                  userId: u.userId,
+                  tabsDue: data.tabs?.total ?? 0,
+                  tabsCount: data.tabs?.count ?? 0,
+                  billsDue: data.bills?.total ?? 0,
+                  billsCount: data.bills?.count ?? 0,
+                  duesUnpaid: ms.stillDue,
+                  duesCount: ms.rows.filter((r) => r.info.status !== 'paid').length,
+                },
+          bizBills: u.prefs.biz_bills === false ? undefined : data.bills?.due,
+        },
+        today,
+      ),
+    );
+  }
+  if (evening)
+    due.push(
+      ...remindersDue(
+        {
+          debts: [],
+          investments: [],
+          daysBefore: 0,
+          evening: {
+            userId: u.userId,
+            loggedToday: await deps.spentToday(u.userId, iso),
+            noSpendOn: u.prefs.no_spend_on ?? null,
+          },
+        },
+        today,
+        'evening',
+      ),
+    );
   if (!due.length) return 0;
   const done = await deps.sentKeys(u.userId, due);
   const t = (k: string, v?: Record<string, string | number>) => deps.t(u.lang, k, v);
+  const push = u.prefs.push && u.subs.length > 0;
   for (const r of due) {
     if (done.has(logKey(r))) continue;
-    const ok = await pushAll(deps, u.subs, {
-      title: t('app'),
-      body: reminderText(r, t, u.currency),
+    await deps.notify(u.userId, {
+      kind: 'reminder',
+      vars: { rk: r.kind, name: r.name, amount: r.amount, days: r.days },
       url: r.url,
-      tag: logKey(r),
     });
-    if (ok) {
-      await deps.logSent(u.userId, r);
-      sent++;
-    }
+    if (push)
+      await pushAll(deps, u.subs, {
+        title: t('app'),
+        body: reminderText(r, t, u.currency),
+        url: r.url,
+        tag: logKey(r),
+      });
+    // The inbox has it, so it counts as sent even if every device was offline.
+    await deps.logSent(u.userId, r);
+    sent++;
   }
   return sent;
 }

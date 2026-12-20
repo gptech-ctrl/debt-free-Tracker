@@ -15,12 +15,15 @@ import {
   lentDebts,
   monthSummary,
   netWorth,
+  openTabsDue,
   owedDebts,
   startOfDay,
   daysBetween,
   type MonthRow,
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
+import { useTabs } from '../spend/tabsData';
+import { OpenTabsCard } from '../spend/Tabs';
 import type { DebtRecord, InvestmentRecord } from '@dft/api';
 import {
   Button,
@@ -52,7 +55,7 @@ import { typeKey } from '../debts/text';
 import { useGoals, useInvestments, useMarkInvestmentPaid } from '../savings/data';
 import { SafeCard } from '../spend/SpendPage';
 import { useSpendBudget } from '../spend/data';
-import { HabitBanners } from '../habits/Banners';
+import { EveningBanner, HabitBanners } from '../habits/Banners';
 import { CardBills } from './CardBills';
 import { ProgressCard } from '../habits/Progress';
 import { QuickTools } from './QuickTools';
@@ -75,13 +78,17 @@ export function Home() {
   const spendBudget = useSpendBudget();
   const today = startOfDay();
   const all = useMemo(() => debts ?? [], [debts]);
+  const { data: tabs } = useTabs();
+  const tabsDue = openTabsDue(
+    (tabs ?? []).map((x) => ({ closed: x.closed, due: x.summary.due })),
+  ).total;
 
   const calc = useMemo(() => {
     const cmp = comparePlan(all, settings.extra, settings.strategy, today);
     const sum = monthSummary(all, today);
     const owed = owedDebts(all) as DebtRecord[];
     const lent = lentDebts(all);
-    const nw = netWorth(all, invs, goals, today);
+    const nw = netWorth(all, invs, goals, today, tabsDue);
     const next = owed
       .map((d) => ({ d, i: sum.rows.find((r) => r.debt.id === d.id)?.info }))
       .filter(
@@ -97,7 +104,7 @@ export function Home() {
     );
     return { cmp, sum, rows, owed, lent, nw, next };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, invs, goals, settings.extra, settings.strategy]);
+  }, [all, invs, goals, tabsDue, settings.extra, settings.strategy]);
 
   if (!listQ.data) return <Loader queries={[listQ]} variant="hero" />;
 
@@ -107,7 +114,9 @@ export function Home() {
       <>
         {banner}
         <HabitBanners />
+        <EveningBanner />
         <CardBills />
+        <OpenTabsCard />
         <SafeCard link />
         <EmptyState
           level={1}
@@ -167,7 +176,9 @@ export function Home() {
         </Note>
       )}
       <HabitBanners />
+      <EveningBanner />
       <CardBills />
+      <OpenTabsCard />
       <section className={styles.hero} data-tour="debtfree">
         <span className={styles.lbl}>{fm ? t('free_by') : ''}</span>
         <h1 className={styles.big} style={fm ? undefined : { color: 'var(--red)' }}>

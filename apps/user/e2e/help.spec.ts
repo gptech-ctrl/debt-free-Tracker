@@ -46,6 +46,22 @@ test('"?" on the cards screen opens the Credit cards guide', async ({ page }) =>
   );
 });
 
+test('v2: "?" on the bell inbox and on business reports opens their guides', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/notifications');
+  await page.getByRole('button', { name: 'Help for this screen' }).click();
+  await expect(page).toHaveURL(/\/help\/guides\/notifications$/);
+  await expect(page.getByText(/Tap Nothing today if you didn't/i)).toBeVisible();
+  await page.goto('/business/reports');
+  await page.getByRole('button', { name: 'Help for this screen' }).click();
+  await expect(page).toHaveURL(/\/help\/guides\/bizreports$/);
+  await expect(page.getByText('Pick one or more partners', { exact: false })).toBeVisible();
+  await page.goto('/help/faq');
+  await expect(
+    page.getByText('Should I add shop credit as a shop tab or a credit card?'),
+  ).toBeVisible();
+});
+
 test('FAQ search forgives a typo, and an empty result offers a way out', async ({ page }) => {
   await signIn(page);
   await page.goto('/help/faq');

@@ -1,12 +1,13 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **18 Dec 2026**, at the merge of `layout-sweep` (layout fixes on small phones). Everything
-up to `ccef442` ("Merge help-tour") is live at **https://gptech-ctrl.github.io/debt-free-Tracker/**.
-The Business tracker migration (`20261218000100`) is applied in production. Three newer
-migrations (`…000200_business_product_spec`, `…000300_business_phone_invites`,
-`…000400_invite_email_any_case`, `…000500_delete_group_with_expenses`) are on `main` and
-**not yet pushed**: run
-`npx supabase@2 db push --linked`, then publish as usual (§8).
+Last updated **20 Dec 2026**, at the merge of `v2-tabs-bills` (version 2.0: shop tabs, business
+bills paid later or in parts, the bell inbox with evening and month-end reminders, business
+reports). Everything up to `ccef442` ("Merge help-tour") is live at
+**https://gptech-ctrl.github.io/debt-free-Tracker/**.
+The Business tracker migration (`20261218000100`) is applied in production. Newer migrations
+(`…18000200` to `…18000500`, and the v2 migration `20261220000100_v2_tabs_bills`) are on `main`
+and **not yet pushed**: run `npx supabase@2 db push --linked`, then **redeploy
+`send-reminders`** (§8 step 4: v2 changed it), then publish as usual (§8).
 
 This document is for anyone continuing the work: you, a developer, or a Claude session on
 another account. It covers:
@@ -345,6 +346,19 @@ the centre after 2.5 s.
     at them (`on delete restrict`). A `before delete` trigger on `split_groups` now removes the
     group's expenses and settlements first; `bpt_projects` gets the same (it worked only by
     luck of order). Removing one member who is in an expense is still refused.
+12. `20261220000100_v2_tabs_bills` (version 2.0, spec
+    `docs/superpowers/specs/2026-12-20-v2-tabs-bills-reports-design.md`):
+    - `credit_tabs` and `tab_payments` (shop tabs; owner only, 50 open tabs at most, a closed
+      tab takes no purchases: hint `tab_closed`), and `expenses.tab_id` (purchases on a tab are
+      ordinary spends);
+    - `bpt_expense_payments` (each payment towards a business bill and who paid it; never more
+      than the bill: hint `overpaid`; a bill can't shrink below what is paid: hint
+      `below_paid`), `bpt_expenses.supplier` and `due_date`, and `bpt_save_expense` (bill and
+      first payment in one transaction); existing bills were moved to one full payment each;
+    - `app_notifications` (the bell inbox: owner reads, marks read and deletes; only the server
+      writes) and the `bpt_notify` trigger (other partners hear about bill payments and
+      payments received);
+    - export and erase include the new tables.
 
 ### Access rules
 
@@ -367,6 +381,11 @@ the centre after 2.5 s.
   - Protected by the `x-cron-secret` header.
   - Sends web push in each user's chosen time window, each reminder once.
   - Also sends the card statement reminders.
+  - v2: works for every user, not only those with push. Each reminder also becomes a row in
+    `app_notifications` (the bell); push goes out only when push is on. New kinds: the evening
+    "did you spend today?" (19:00 or 20:00, skipped when a spend is logged or "Nothing today"
+    was tapped), month-end (2 days before and on the last day: open tab dues, unpaid business
+    bills, unpaid debts) and business bills due. Bell rows older than 60 days are removed.
 - The Edge Function `verify-recovery-code` was **removed** (recovery codes are gone).
 
 ### Auth

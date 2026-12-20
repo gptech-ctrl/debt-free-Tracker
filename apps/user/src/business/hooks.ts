@@ -9,6 +9,7 @@ import { bizErrorKey, useRefreshBiz } from './data';
 export type BizSheet =
   | { k: 'project'; id?: string }
   | { k: 'expense'; p: string; id?: string }
+  | { k: 'billPay'; p: string; id: string }
   | { k: 'product'; p: string; id?: string }
   | { k: 'order'; p: string; id?: string }
   | { k: 'payment'; p: string; order: string; id?: string }

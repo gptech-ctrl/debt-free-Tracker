@@ -130,6 +130,13 @@
   .bar {
     gap: 6px;
   }
+  /* Room for the name next to the bell, help and + buttons. */
+  .avbtn {
+    width: 38px;
+  }
+  .help {
+    width: 34px;
+  }
   .brand {
     font-size: 15px;
     gap: 6px;

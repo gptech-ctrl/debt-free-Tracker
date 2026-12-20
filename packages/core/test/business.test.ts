@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  billPaid,
+  billStatus,
   bizSummary,
   orderPaid,
   orderTotal,
@@ -35,10 +37,34 @@ function plumCake(): BizProject {
     rule: { mode: 'percent', restMode: 'equal' },
     partners: [anu, riya],
     expenses: [
-      { id: 'e1', amount: 18000, paidBy: 'anu', personal: false, category: 'materials' },
-      { id: 'e2', amount: 1900, paidBy: 'anu', personal: false, category: 'delivery' },
-      { id: 'e3', amount: 2400, paidBy: 'riya', personal: false, category: 'packing' },
-      { id: 'e4', amount: 1200, paidBy: 'riya', personal: false, category: 'packing' },
+      {
+        id: 'e1',
+        amount: 18000,
+        payments: [{ amount: 18000, paidBy: 'anu' }],
+        personal: false,
+        category: 'materials',
+      },
+      {
+        id: 'e2',
+        amount: 1900,
+        payments: [{ amount: 1900, paidBy: 'anu' }],
+        personal: false,
+        category: 'delivery',
+      },
+      {
+        id: 'e3',
+        amount: 2400,
+        payments: [{ amount: 2400, paidBy: 'riya' }],
+        personal: false,
+        category: 'packing',
+      },
+      {
+        id: 'e4',
+        amount: 1200,
+        payments: [{ amount: 1200, paidBy: 'riya' }],
+        personal: false,
+        category: 'packing',
+      },
     ],
     orders: [
       order('A', [kg(20), g250(10)]),
@@ -208,7 +234,13 @@ describe('edge cases', () => {
   it('a helper on 0% still balances to zero', () => {
     const p = plumCake();
     p.partners = [anu, riya, { id: 'sam', sharePct: 0, fixedFee: 0 }];
-    p.expenses.push({ id: 'e5', amount: 500, paidBy: 'sam', personal: false, category: 'other' });
+    p.expenses.push({
+      id: 'e5',
+      amount: 500,
+      payments: [{ amount: 500, paidBy: 'sam' }],
+      personal: false,
+      category: 'other',
+    });
     const s = bizSummary(p);
     expect(s.partners.sam!.share).toBe(0);
     expect(s.partners.sam!.balance).toBe(500);
@@ -227,7 +259,13 @@ describe('edge cases', () => {
   });
   it('personal expenses are not business costs and are not paid back', () => {
     const p = plumCake();
-    p.expenses.push({ id: 'e9', amount: 700, paidBy: 'riya', personal: true, category: 'other' });
+    p.expenses.push({
+      id: 'e9',
+      amount: 700,
+      payments: [{ amount: 700, paidBy: 'riya' }],
+      personal: true,
+      category: 'other',
+    });
     const s = bizSummary(p);
     expect(s.expenses).toBe(23500);
     expect(s.partners.riya!.paid).toBe(3600);
@@ -319,5 +357,106 @@ describe('business in calendar and report', () => {
     expect(r.otherSources).toEqual([{ source: 'Plum cake', amount: 3500 }]);
     expect(r.income).toBe(33500);
     expect(r.leftOver).toBe(33500);
+  });
+});
+
+describe('bills paid later or in parts', () => {
+  /** Mockup 10: 6 bills, 23,500; Oven gas part-paid by Riya; Dry fruits unpaid. */
+  function withBills(): BizProject {
+    const p = plumCake();
+    p.expenses = [
+      { id: 'df', amount: 8400, payments: [], personal: false, category: 'materials' },
+      {
+        id: 'gas',
+        amount: 1600,
+        payments: [{ amount: 600, paidBy: 'riya' }],
+        personal: false,
+        category: 'other',
+      },
+      {
+        id: 'fl',
+        amount: 6500,
+        payments: [{ amount: 6500, paidBy: 'anu' }],
+        personal: false,
+        category: 'materials',
+      },
+      {
+        id: 'bx',
+        amount: 2400,
+        payments: [{ amount: 2400, paidBy: 'riya' }],
+        personal: false,
+        category: 'packing',
+      },
+      {
+        id: 'bt',
+        amount: 3100,
+        payments: [{ amount: 3100, paidBy: 'anu' }],
+        personal: false,
+        category: 'materials',
+      },
+      {
+        id: 'lb',
+        amount: 1500,
+        payments: [{ amount: 1500, paidBy: 'anu' }],
+        personal: false,
+        category: 'printing',
+      },
+    ];
+    return p;
+  }
+  const bal = (s: ReturnType<typeof bizSummary>) =>
+    sum(Object.fromEntries(Object.entries(s.partners).map(([k, v]) => [k, v.balance])));
+
+  it('bill status and amount paid', () => {
+    const [df, gas, fl] = withBills().expenses;
+    expect(billStatus(df!)).toBe('unpaid');
+    expect(billStatus(gas!)).toBe('part');
+    expect(billStatus(fl!)).toBe('paid');
+    expect(billPaid(gas!)).toBe(600);
+    expect(
+      billPaid({
+        ...gas!,
+        payments: [
+          { amount: 0.1, paidBy: 'a' },
+          { amount: 0.2, paidBy: 'a' },
+        ],
+      }),
+    ).toBe(0.3);
+  });
+  it('profit counts the full bills; settle-up counts only money paid', () => {
+    const s = bizSummary(withBills());
+    expect(s.expenses).toBe(23500);
+    expect(s.billsPaid).toBe(14100);
+    expect(s.toPay).toBe(9400);
+    expect(s.toPayCount).toBe(2);
+    expect(s.profit).toBe(7000);
+    expect(s.cashProfit).toBe(16400);
+    expect(s.partners.anu!.paid).toBe(11100);
+    expect(s.partners.riya!.paid).toBe(3000);
+    expect(s.partners.anu!.share).toBe(8200);
+    expect(bal(s)).toBe(0);
+  });
+  it('when Anu pays the 8,400 bill, Anu gets back Riya’s half', () => {
+    const before = bizSummary(withBills());
+    const p = withBills();
+    p.expenses[0]!.payments.push({ amount: 8400, paidBy: 'anu' });
+    const after = bizSummary(p);
+    expect(after.partners.anu!.balance - before.partners.anu!.balance).toBe(4200);
+    expect(after.toPay).toBe(1000);
+    expect(after.toPayCount).toBe(1);
+    expect(bal(after)).toBe(0);
+  });
+  it('with every bill paid, both profits are the same', () => {
+    const s = bizSummary(plumCake());
+    expect(s.cashProfit).toBe(s.profit);
+    expect(s.toPay).toBe(0);
+    expect(s.toPayCount).toBe(0);
+  });
+  it('an unpaid personal expense adds nothing', () => {
+    const p = plumCake();
+    p.expenses.push({ id: 'e9', amount: 700, payments: [], personal: true, category: 'other' });
+    const s = bizSummary(p);
+    expect(s.partners.riya!.personal).toBe(0);
+    expect(s.toPay).toBe(0);
   });
 });

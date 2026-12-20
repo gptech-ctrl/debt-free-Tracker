@@ -155,11 +155,23 @@ function rows(): ProjectRows {
       created_at: '2026-12-01T00:00:00Z',
     },
   ];
+  const billPayments = expenses.map((e) => ({
+    ...base,
+    id: `bp-${e.id}`,
+    project_id: 'p1',
+    expense_id: e.id,
+    amount: e.amount,
+    paid_on: e.spent_on,
+    paid_by: e.paid_by,
+    mode: null,
+    created_by: ANU,
+  }));
   return {
     project,
     partners,
     products,
     expenses,
+    billPayments,
     orders,
     lines,
     payments,
@@ -178,6 +190,20 @@ describe('projectFromRows', () => {
     expect(p.summary.profit).toBe(7000);
     expect(p.summary.partners.anu!.balance).toBe(10900);
     expect(p.summary.transfers).toEqual([{ from: 'riya', to: 'anu', amount: 10900 }]);
+  });
+  it('bills carry what is paid and left', () => {
+    expect(p.expenses.every((e) => e.status === 'paid' && e.left === 0)).toBe(true);
+    const r = rows();
+    r.billPayments = r.billPayments.filter((x) => x.expense_id !== 'e0');
+    r.billPayments.push({ ...r.billPayments[0]!, id: 'part', expense_id: 'e0', amount: 5000 });
+    const q = projectFromRows(r, ANU);
+    expect(q.expenses.find((e) => e.id === 'e0')).toMatchObject({
+      status: 'part',
+      paid: 5000,
+      left: 13000,
+    });
+    expect(q.summary.toPay).toBe(13000);
+    expect(q.summary.profit).toBe(7000);
   });
   it('knows who I am', () => {
     expect(p.me).toBe('anu');

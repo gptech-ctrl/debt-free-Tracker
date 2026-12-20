@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  formatDate,
   orderTotal,
   parseIdentifier,
   startOfDay,
@@ -26,6 +27,9 @@ import {
   receiptUrl,
   removeReceipt,
   saveBizExpense,
+  payBill,
+  deleteBillPayment,
+  updateBillPayment,
   saveBizPayment,
   saveOrder,
   savePayout,
@@ -60,7 +64,7 @@ import { formatMoney } from '../lib/money';
 import { FieldNote } from '../lib/FieldNote';
 import { focusField } from '../lib/fieldErrors';
 import { bizErrorKey, partnerName, useProjects } from './data';
-import { C, useBizRun, useYou, type BizSheet } from './hooks';
+import { C, useBizRun, useBizSheets, useYou, type BizSheet } from './hooks';
 import { shrinkPhoto } from './images';
 import dstyles from '../debts/debts.module.css';
 import styles from './business.module.css';
@@ -93,6 +97,8 @@ function Host({ sheet, onClose }: { sheet: BizSheet; onClose: () => void }) {
   switch (sheet.k) {
     case 'expense':
       return <ExpenseForm key={sheet.id ?? 'new'} p={p} id={sheet.id} onClose={onClose} />;
+    case 'billPay':
+      return <PayBillForm key={sheet.id} p={p} id={sheet.id} onClose={onClose} />;
     case 'product':
       return <ProductForm key={sheet.id ?? 'new'} p={p} id={sheet.id} onClose={onClose} />;
     case 'order':
@@ -506,32 +512,51 @@ function PartnerPick({
   );
 }
 
+type PaidChoice = 'full' | 'part' | 'none';
+
 function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const run = useBizRun();
   const toast = useToast();
+  const { open } = useBizSheets();
+  const you = useYou();
   const e = id ? p.expenses.find((x) => x.id === id) : undefined;
+  // A bill paid in one go keeps its payment in step when it is edited (amount, payer, mode).
+  const single = e && e.pays.length === 1 && e.status === 'paid' ? e.pays[0]! : null;
   const [title, setTitle] = useState(e?.title ?? '');
   const [amount, setAmount] = useState(e ? String(e.amount) : '');
   const [date, setDate] = useState(e?.spent_on ?? today());
   const [cat, setCat] = useState<BizCategory>((e?.category as BizCategory) ?? 'materials');
-  const [paidBy, setPaidBy] = useState(e?.paid_by ?? p.me ?? p.partners[0]!.id);
-  const [mode, setMode] = useState<PayMode | null>((e?.mode as PayMode | null) ?? null);
+  const [supplier, setSupplier] = useState(e?.supplier ?? '');
+  const [due, setDue] = useState(e?.due_date ?? '');
+  const [paid, setPaid] = useState<PaidChoice>('full');
+  const [partAmt, setPartAmt] = useState('');
+  const [paidBy, setPaidBy] = useState(single?.paid_by ?? p.me ?? p.partners[0]!.id);
+  const [mode, setMode] = useState<PayMode | null>((single?.mode as PayMode | null) ?? null);
   const [personal, setPersonal] = useState(e?.is_personal ?? false);
   const [receipt, setReceipt] = useState<string | null>(e?.receipt_path ?? null);
   const [file, setFile] = useState<File | null>(null);
   const [bad, setBad] = useState<{ field: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // Personal expenses are always paid in full by the partner.
+  const choice: PaidChoice = personal ? 'full' : paid;
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     const A = num(amount);
+    const P = num(partAmt);
     const b = !title.trim()
       ? { field: 'title', msg: t('bz_err_title') }
       : !(A > 0)
         ? { field: 'amount', msg: t('bz_err_amount') }
-        : null;
+        : e && !single && A < e.paid
+          ? { field: 'amount', msg: t('bl_below_paid_x', { x: formatMoney(e.paid) }) }
+          : !e && choice === 'part' && !(P > 0)
+            ? { field: 'part', msg: t('bz_err_amount') }
+            : !e && choice === 'part' && P >= A
+              ? { field: 'part', msg: t('bl_err_part') }
+              : null;
     setBad(b);
     if (b) return focusField(formRef.current, b.field);
     setBusy(true);
@@ -539,12 +564,24 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
     const ok = await run(async () => {
       let path = receipt;
       if (file) path = await uploadReceipt(db(), p.id, file);
-      await saveBizExpense(
-        db(),
-        p.id,
-        { title, amount: A, date, category: cat, paidBy, mode, personal, receipt: path },
-        id,
-      );
+      const pay =
+        e || choice === 'none' ? null : { amount: choice === 'full' ? A : P, paidBy, mode, date };
+      const draft = {
+        title,
+        amount: A,
+        date,
+        category: cat,
+        personal,
+        receipt: path,
+        supplier,
+        due: choice === 'none' || e ? due || null : null,
+        pay,
+      };
+      const move = single && { amount: A, paidBy, mode, date: single.paid_on };
+      // Shrinking: the payment goes down first; growing: the bill goes up first.
+      if (move && A < Number(single.amount)) await updateBillPayment(db(), single.id, move);
+      await saveBizExpense(db(), p.id, draft, id);
+      if (move && A >= Number(single.amount)) await updateBillPayment(db(), single.id, move);
       if (old && old !== path) await removeReceipt(db(), old);
     });
     setBusy(false);
@@ -601,6 +638,15 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
           <Field label={t('bz_date')}>
             <input type="date" value={date} onChange={(x) => setDate(x.target.value)} />
           </Field>
+          <Field label={t('bl_supplier')} className={dstyles.wide}>
+            <input
+              name="supplier"
+              type="text"
+              maxLength={80}
+              value={supplier}
+              onChange={(x) => setSupplier(x.target.value)}
+            />
+          </Field>
         </FieldGrid>
         <div className={styles.label}>{t('bz_cat')}</div>
         <ChipGroup
@@ -609,20 +655,115 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
           onChange={setCat}
           options={BIZ_CATS.map((c) => ({ value: c, label: t(`bz_c_${c}` as Key) }))}
         />
-        <FieldGrid>
-          <PartnerPick
-            p={p}
-            label={t('bz_paid_by')}
-            value={paidBy}
-            onChange={setPaidBy}
-            hint={t('bz_paid_by_hint')}
-          />
-          <ModePick value={mode} onChange={setMode} />
-        </FieldGrid>
         <div className={styles.switchRow}>
           <span>{t('bz_personal')}</span>
           <Switch checked={personal} onChange={setPersonal} label={t('bz_personal')} />
         </div>
+        {e ? (
+          <>
+            <div className={styles.kv}>
+              <span>
+                {t('bl_paid_of', {
+                  paid: formatMoney(e.paid),
+                  total: formatMoney(Number(e.amount)),
+                })}
+              </span>
+              {e.left > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="primary"
+                  onClick={() => open({ k: 'billPay', p: p.id, id: e.id })}
+                >
+                  {t('bl_pay_btn')}
+                </Button>
+              )}
+            </div>
+            {single ? (
+              <FieldGrid>
+                <PartnerPick p={p} label={t('bz_paid_by')} value={paidBy} onChange={setPaidBy} />
+                <ModePick value={mode} onChange={setMode} />
+              </FieldGrid>
+            ) : (
+              e.left > 0 && (
+                <FieldGrid>
+                  <Field label={t('bl_pay_by')}>
+                    <input type="date" value={due} onChange={(x) => setDue(x.target.value)} />
+                  </Field>
+                </FieldGrid>
+              )
+            )}
+            {e.pays.length > 1 &&
+              e.pays.map((x) => (
+                <div key={x.id} className="small muted">
+                  {t('bl_paid_line', {
+                    who: partnerName(p, x.paid_by, you),
+                    d: formatDate(new Date(x.paid_on + 'T00:00'), lang),
+                  })}{' '}
+                  · {formatMoney(Number(x.amount))}
+                </div>
+              ))}
+          </>
+        ) : personal ? (
+          <>
+            <p className="small muted">{t('bl_personal_full')}</p>
+            <FieldGrid>
+              <PartnerPick p={p} label={t('bz_paid_by')} value={paidBy} onChange={setPaidBy} />
+              <ModePick value={mode} onChange={setMode} />
+            </FieldGrid>
+          </>
+        ) : (
+          <>
+            <div className={styles.label}>{t('bl_paid_q')}</div>
+            <ChipGroup
+              label={t('bl_paid_q')}
+              value={paid}
+              onChange={setPaid}
+              options={[
+                { value: 'full', label: t('bl_full') },
+                { value: 'part', label: t('bl_part') },
+                { value: 'none', label: t('bl_none') },
+              ]}
+            />
+            {choice === 'none' ? (
+              <>
+                <FieldGrid>
+                  <Field label={t('bl_pay_by')}>
+                    <input type="date" value={due} onChange={(x) => setDue(x.target.value)} />
+                  </Field>
+                </FieldGrid>
+                <p className="small muted">{t('bl_none_note')}</p>
+              </>
+            ) : (
+              <FieldGrid>
+                {choice === 'part' && (
+                  <Field
+                    label={t('bl_amount_paid')}
+                    error={bad?.field === 'part' ? bad.msg : undefined}
+                  >
+                    <input
+                      name="part"
+                      type="number"
+                      min={0}
+                      step="any"
+                      inputMode="decimal"
+                      value={partAmt}
+                      onChange={(x) => setPartAmt(x.target.value)}
+                    />
+                  </Field>
+                )}
+                <PartnerPick
+                  p={p}
+                  label={t('bz_paid_by')}
+                  value={paidBy}
+                  onChange={setPaidBy}
+                  hint={t('bz_paid_by_hint')}
+                />
+                <ModePick value={mode} onChange={setMode} />
+              </FieldGrid>
+            )}
+          </>
+        )}
         <Field label={t('bz_attach')} hint={t('bz_attach_hint')}>
           <input
             type="file"
@@ -672,6 +813,122 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
               {t('del')}
             </ConfirmButton>
           )}
+          <Button type="button" onClick={onClose}>
+            {t('cancel')}
+          </Button>
+        </ButtonRow>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- pay a bill
+function PayBillForm({ p, id, onClose }: { p: ProjectRecord; id: string; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  const run = useBizRun();
+  const you = useYou();
+  const e = p.expenses.find((x) => x.id === id);
+  const [amount, setAmount] = useState('');
+  const [by, setBy] = useState(p.me ?? p.partners[0]!.id);
+  const [date, setDate] = useState(today());
+  const [mode, setMode] = useState<PayMode | null>(null);
+  const [bad, setBad] = useState('');
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  if (!e) return null;
+  const left = e.left;
+
+  async function submit(ev: FormEvent) {
+    ev.preventDefault();
+    const A = num(amount);
+    const msg = !(A > 0)
+      ? t('bz_err_amount')
+      : A > left + 0.001
+        ? t('bl_err_over', { x: formatMoney(left) })
+        : '';
+    setBad(msg);
+    if (msg) return focusField(formRef.current, 'amount');
+    setBusy(true);
+    const ok = await run(
+      () => payBill(db(), p.id, id, { amount: A, paidBy: by, mode, date }),
+      'bl_paid_ok',
+    );
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={t('bl_pay_t', { name: e.title })} closeLabel={t('close')}>
+      <form ref={formRef} onSubmit={submit} noValidate>
+        <div className={styles.kv}>
+          <span>{t('bl_bill')}</span>
+          <b className="num">{formatMoney(Number(e.amount))}</b>
+        </div>
+        {e.pays.map((x) => (
+          <div key={x.id} className={styles.kv}>
+            <span className="small">
+              {t('bl_paid_line', {
+                who: partnerName(p, x.paid_by, you),
+                d: formatDate(new Date(x.paid_on + 'T00:00'), lang),
+              })}
+              {x.mode ? ` · ${t(`bz_m_${x.mode}` as Key)}` : ''}
+            </span>
+            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <span className="num" style={{ color: 'var(--ok)' }}>
+                − {formatMoney(Number(x.amount))}
+              </span>
+              <button
+                type="button"
+                className={styles.x}
+                aria-label={t('bl_pay_del', { x: formatMoney(Number(x.amount)) })}
+                onClick={() => void run(() => deleteBillPayment(db(), x.id), 'toast_deleted')}
+              >
+                ×
+              </button>
+            </span>
+          </div>
+        ))}
+        <div className={styles.kv} data-testid="bill-left">
+          <b>{t('bl_left')}</b>
+          <b className={`num ${styles.due}`}>{formatMoney(left)}</b>
+        </div>
+        <FieldGrid>
+          <Field label={`${t('bz_amount')} *`} error={bad || undefined}>
+            <input
+              name="amount"
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={amount}
+              onChange={(x) => setAmount(x.target.value)}
+            />
+          </Field>
+        </FieldGrid>
+        {left > 0 && (
+          <ButtonRow>
+            <Button type="button" size="sm" onClick={() => setAmount(String(left))}>
+              {t('bl_full_x', { x: formatMoney(left) })}
+            </Button>
+          </ButtonRow>
+        )}
+        <div className={styles.label}>{t('bl_who_paid')}</div>
+        <ChipGroup
+          label={t('bl_who_paid')}
+          value={by}
+          onChange={setBy}
+          options={p.partners.map((m) => ({ value: m.id, label: partnerName(p, m.id, you) }))}
+        />
+        <FieldGrid>
+          <Field label={t('bz_date')}>
+            <input type="date" value={date} onChange={(x) => setDate(x.target.value || today())} />
+          </Field>
+          <ModePick value={mode} onChange={setMode} />
+        </FieldGrid>
+        <ButtonRow>
+          <Button variant="primary" type="submit" disabled={busy || left <= 0}>
+            {t('bl_save_pay')}
+          </Button>
           <Button type="button" onClick={onClose}>
             {t('cancel')}
           </Button>

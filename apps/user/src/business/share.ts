@@ -1,4 +1,4 @@
-import { pdfFromJpegs, type InvoiceData } from '@dft/core';
+import { pdfFromJpegs, type DrawOp, type InvoiceData } from '@dft/core';
 import { drawPage, invoicePages } from './invoiceCanvas';
 
 const PDF_SCALE = 2.2;
@@ -14,16 +14,22 @@ function jpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   );
 }
 
-/** The invoice as a PDF file (each page a JPEG drawn on a canvas, so ₹ and Malayalam names print). */
-export async function buildPdf(d: InvoiceData, name: string): Promise<File> {
+/** A4 pages of draw operations as a PDF (each page a JPEG drawn on a canvas, so ₹ and Malayalam
+ * names print). */
+export async function pagesToPdf(ops: DrawOp[][], name: string): Promise<File> {
   const pages = [];
-  for (const ops of invoicePages(d)) {
+  for (const page of ops) {
     const c = document.createElement('canvas');
-    await drawPage(c, ops, PDF_SCALE);
+    await drawPage(c, page, PDF_SCALE);
     pages.push({ jpeg: await jpeg(c), width: c.width, height: c.height });
   }
   const bytes = pdfFromJpegs(pages);
   return new File([bytes], name, { type: 'application/pdf' });
+}
+
+/** The invoice as a PDF file. */
+export function buildPdf(d: InvoiceData, name: string): Promise<File> {
+  return pagesToPdf(invoicePages(d), name);
 }
 
 /** "INV-2026-001-18-12-2026.pdf", or the customer's name when there is no number. */

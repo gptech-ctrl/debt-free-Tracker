@@ -40,6 +40,21 @@ insert into push_subscriptions (endpoint, p256dh, auth) values ('https://fcm.goo
 delete from push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/del';
 select tests.ok(not exists (select 1 from push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/del'), 'turn off reminders on a phone');
 
+-- ---------------------------------------------------------------- shop tabs (v2)
+insert into credit_tabs (shop) values ('Ravi Paints') returning id as tb \gset
+insert into expenses (amount, jar, category, tab_id) values (3000, 'needs', 'home', :'tb') returning id as tex \gset
+insert into tab_payments (tab_id, amount) values (:'tb', 1000) returning id as tbp \gset
+insert into tab_payments (tab_id, amount) values (:'tb', 500);
+delete from tab_payments where id = :'tbp';
+select tests.ok(not exists (select 1 from tab_payments where id = :'tbp'), 'delete a tab payment');
+delete from credit_tabs where id = :'tb';
+select tests.ok(not exists (select 1 from credit_tabs where id = :'tb'), 'delete a tab with purchases and payments');
+select tests.ok((select tab_id is null from expenses where id = :'tex'), 'its purchases stay as spends');
+insert into credit_tabs (shop) values ('Kumar Hardware') returning id as tb2 \gset
+insert into expenses (amount, jar, category, tab_id) values (100, 'needs', 'home', :'tb2') returning id as tex2 \gset
+delete from expenses where id = :'tex2';
+select tests.ok(not exists (select 1 from expenses where id = :'tex2'), 'delete a purchase on a tab');
+
 -- ---------------------------------------------------------------- Split
 insert into split_groups (name, created_by) values ('Goa trip', :'me') returning id as g \gset
 select id as gm_me from split_members where group_id = :'g' and user_id = :'me' \gset
@@ -90,6 +105,12 @@ select tests.ok(not exists (select 1 from bpt_partners where id = :'bp_t'), 'rem
 delete from bpt_products where id = :'pr';
 select tests.ok(not exists (select 1 from bpt_products where id = :'pr'), 'delete a product that is on an order');
 select tests.ok((select name from bpt_order_lines where order_id = :'o1') = 'Cake 1 kg', 'the order keeps its line');
+select bpt_save_expense(:'p', null, '{"title":"Gas","amount":1600}', jsonb_build_object('amount', 600, 'paid_by', :'bp_r')) as bill \gset
+insert into bpt_expense_payments (project_id, expense_id, amount, paid_by) values (:'p', :'bill', 400, :'bp_me') returning id as billp \gset
+delete from bpt_expense_payments where id = :'billp';
+select tests.ok(not exists (select 1 from bpt_expense_payments where id = :'billp'), 'delete a bill payment');
+delete from bpt_expenses where id = :'bill';
+select tests.ok(not exists (select 1 from bpt_expenses where id = :'bill'), 'delete a bill that has payments');
 delete from bpt_expenses where id = :'be';
 select tests.ok(not exists (select 1 from bpt_expenses where id = :'be'), 'delete a business expense');
 delete from bpt_payouts where id = :'po';
@@ -108,6 +129,7 @@ select tests.ok(not exists (select 1 from incomes where id = :'inc'), 'remove a 
 
 -- Delete an open project with everything in it (not only a closed one).
 insert into bpt_expenses (project_id, title, amount, paid_by, category) values (:'p', 'Flour', 800, :'bp_r', 'packing');
+select bpt_save_expense(:'p', null, '{"title":"Sugar","amount":500}', jsonb_build_object('amount', 200, 'paid_by', :'bp_r'));
 insert into bpt_orders (project_id, customer_name) values (:'p', 'Joseph') returning id as o2 \gset
 insert into bpt_payments (project_id, order_id, amount, received_by) values (:'p', :'o2', 900, :'bp_r') returning id as pay2 \gset
 select bpt_save_invoice(:'p', :'o2', :'pay2', 'receipt', null, true, '{"a":1}', null) ->> 'id' as rcpt2 \gset
@@ -131,6 +153,9 @@ select id as sp_me from bpt_partners where project_id = :'sp' and user_id = :'me
 insert into bpt_expenses (project_id, title, amount, paid_by, category) values (:'sp', 'Boxes', 100, :'sp_me', 'packing');
 insert into bpt_orders (project_id, customer_name) values (:'sp', 'Meera') returning id as so \gset
 insert into bpt_payments (project_id, order_id, amount, received_by) values (:'sp', :'so', 100, :'sp_me');
+select bpt_save_expense(:'sp', null, '{"title":"Sample bill","amount":300}', jsonb_build_object('amount', 300, 'paid_by', :'sp_me'));
+insert into credit_tabs (shop) values ('Sample shop') returning id as stb \gset
+insert into tab_payments (tab_id, amount) values (:'stb', 10);
 
 -- clearSample (packages/api/src/sample.ts and its clearers)
 delete from split_groups where is_sample = true;
@@ -152,6 +177,8 @@ delete from debts where user_id = :'me';
 delete from investments where user_id = :'me';
 delete from goals where user_id = :'me';
 delete from split_groups where created_by = :'me';
+delete from credit_tabs where user_id = :'me';
+select tests.ok(not exists (select 1 from credit_tabs where user_id = :'me'), 'Erase my data removes shop tabs with payments');
 select tests.ok(not exists (select 1 from debts where user_id = :'me'), 'Erase my data removes debts');
 select tests.ok(not exists (select 1 from split_groups where id = :'mg'), 'Erase my data removes groups I own, with their expenses');
 select tests.logout();

@@ -136,3 +136,105 @@ describe('ics', () => {
     expect(icsEvents([], [ppf], today)[0]!.rrule).toMatch(/^FREQ=YEARLY;COUNT=\d+$/);
   });
 });
+
+describe('v2 reminders: evening, month-end, business bills', () => {
+  const base = { debts: [], investments: [], daysBefore: 1 };
+  const ev = (loggedToday: boolean, noSpendOn: string | null = null) => ({
+    ...base,
+    evening: { userId: 'u', loggedToday, noSpendOn },
+  });
+  it('evening only in the evening phase, skipped when logged or "Nothing today"', () => {
+    const d = new Date(2026, 11, 20);
+    expect(remindersDue(ev(false), d, 'evening')).toEqual([
+      expect.objectContaining({
+        kind: 'evening',
+        refType: 'user',
+        refId: 'u',
+        dueDate: '2026-12-20',
+        url: '/spend?add=today',
+      }),
+    ]);
+    expect(remindersDue(ev(false), d)).toEqual([]);
+    expect(remindersDue(ev(true), d, 'evening')).toEqual([]);
+    expect(remindersDue(ev(false, '2026-12-20'), d, 'evening')).toEqual([]);
+    expect(remindersDue(ev(false, '2026-12-19'), d, 'evening')).toHaveLength(1);
+  });
+  const me = (tabsDue = 25250) => ({
+    ...base,
+    monthEnd: {
+      userId: 'u',
+      tabsDue,
+      tabsCount: tabsDue ? 2 : 0,
+      billsDue: 0,
+      billsCount: 0,
+      duesUnpaid: 12400,
+      duesCount: 1,
+    },
+  });
+  it('month-end two days before and on the last day, with the total', () => {
+    const on = (y: number, m: number, day: number) => remindersDue(me(), new Date(y, m, day));
+    expect(on(2026, 11, 29)).toEqual([
+      expect.objectContaining({
+        kind: 'month_end',
+        amount: 37650,
+        days: 3,
+        url: '/spend?show=tabs',
+        dueDate: '2026-12-29',
+      }),
+    ]);
+    expect(on(2026, 11, 31)).toHaveLength(1);
+    expect(on(2026, 11, 30)).toEqual([]);
+    expect(on(2027, 1, 26)).toHaveLength(1);
+    expect(on(2028, 1, 27)).toHaveLength(1);
+    expect(on(2028, 1, 26)).toEqual([]);
+    expect(
+      remindersDue(
+        {
+          ...base,
+          monthEnd: { ...me().monthEnd, tabsDue: 0, tabsCount: 0, duesUnpaid: 0, duesCount: 0 },
+        },
+        new Date(2026, 11, 31),
+      ),
+    ).toEqual([]);
+    expect(remindersDue(me(0), new Date(2026, 11, 31))[0]!.url).toBe('/debts');
+  });
+  it('business bills a day before and on the day', () => {
+    const bizBills = [
+      {
+        id: 'b1',
+        name: 'Dry fruits',
+        project: 'Plum cake',
+        projectId: 'p1',
+        due: '2026-12-26',
+        left: 8400,
+      },
+    ];
+    const on = (day: number) => remindersDue({ ...base, bizBills }, new Date(2026, 11, day));
+    expect(on(25)).toEqual([
+      expect.objectContaining({
+        kind: 'biz_bill',
+        refType: 'bill',
+        refId: 'b1',
+        days: 1,
+        amount: 8400,
+        name: 'Dry fruits · Plum cake',
+        url: '/business/p1/expenses?show=topay',
+      }),
+    ]);
+    expect(on(26)[0]!.days).toBe(0);
+    expect(on(24)).toEqual([]);
+    expect(on(27)).toEqual([]);
+    expect(
+      remindersDue({ ...base, bizBills: [{ ...bizBills[0]!, left: 0 }] }, new Date(2026, 11, 26)),
+    ).toEqual([]);
+  });
+  it('text in English and Malayalam keys', () => {
+    const t = (k: string, v?: Record<string, string | number>) => `${k}:${JSON.stringify(v ?? {})}`;
+    const r = remindersDue(me(), new Date(2026, 11, 31))[0]!;
+    expect(reminderText(r, t)).toBe('rem_month_end:{"name":"","x":"₹37,650","n":3}');
+    expect(reminderText({ ...r, kind: 'evening' }, t)).toBe('rem_evening:{}');
+    expect(reminderText({ ...r, kind: 'biz_bill', days: 0, name: 'X' }, t)).toMatch(
+      /^rem_due_today/,
+    );
+  });
+});

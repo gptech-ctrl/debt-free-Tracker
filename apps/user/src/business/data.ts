@@ -13,6 +13,7 @@ const TABLES = [
   'bpt_partners',
   'bpt_products',
   'bpt_expenses',
+  'bpt_expense_payments',
   'bpt_orders',
   'bpt_order_lines',
   'bpt_payments',
@@ -59,6 +60,8 @@ export function bizErrorKey(e: unknown): Key {
   const hint = (e as { hint?: string } | null)?.hint;
   if (hint === 'project_closed') return 'bz_closed_banner';
   if (hint === 'number_taken') return 'bz_number_taken';
+  if (hint === 'overpaid') return 'bl_overpaid';
+  if (hint === 'below_paid') return 'bl_below_paid';
   return errorKey(e);
 }
 
