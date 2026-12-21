@@ -28,6 +28,7 @@ import { useSheets } from '../debts/sheets';
 import { useSplitGroups } from './data';
 import dstyles from '../debts/debts.module.css';
 import sstyles from '../savings/savings.module.css';
+import bstyles from '../business/business.module.css';
 import styles from './split.module.css';
 import { errorKey } from '../lib/errors';
 
@@ -235,13 +236,16 @@ function GroupDetail() {
       </Link>
       <div className={dstyles.bar}>
         <h1 style={{ fontSize: 'clamp(28px,4vw,38px)', margin: 0 }}>{g.name}</h1>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button variant="primary" onClick={() => open({ kind: 'expAdd', group: g.id })}>
-            {t('add_exp')}
-          </Button>
-          <Button onClick={() => open({ kind: 'settle', group: g.id })}>{t('settle_up')}</Button>
-        </div>
+        {!g.locked && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="primary" onClick={() => open({ kind: 'expAdd', group: g.id })}>
+              {t('add_exp')}
+            </Button>
+            <Button onClick={() => open({ kind: 'settle', group: g.id })}>{t('settle_up')}</Button>
+          </div>
+        )}
       </div>
+      {g.locked && <p className={bstyles.banner}>{t('split_locked')}</p>}
       <div className={dstyles.chips} style={{ margin: '8px 0 16px' }}>
         {g.members.map((m) => (
           <span key={m.id} className={styles.member}>
@@ -251,9 +255,11 @@ function GroupDetail() {
             )}
           </span>
         ))}
-        <Chip pressed={false} onClick={() => open({ kind: 'groupEdit', group: g.id })}>
-          {t('edit')}
-        </Chip>
+        {!g.locked && (
+          <Chip pressed={false} onClick={() => open({ kind: 'groupEdit', group: g.id })}>
+            {t('edit')}
+          </Chip>
+        )}
       </div>
       <StatTiles>
         <StatTile label={t('your_balance')}>
@@ -307,16 +313,18 @@ function GroupDetail() {
                   </span>
                   <b className="num">{formatMoney(s.amount)}</b>
                 </div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                  <Button size="sm" onClick={() => open({ kind: 'settle', group: g.id, pre: s })}>
-                    {t('record_pay')}
-                  </Button>
-                  {(s.from === g.me || s.to === g.me) && (
-                    <Button size="sm" onClick={() => void track(s)}>
-                      {t('to_debts')}
+                {!g.locked && (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                    <Button size="sm" onClick={() => open({ kind: 'settle', group: g.id, pre: s })}>
+                      {t('record_pay')}
                     </Button>
-                  )}
-                </div>
+                    {(s.from === g.me || s.to === g.me) && (
+                      <Button size="sm" onClick={() => void track(s)}>
+                        {t('to_debts')}
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             ))
           ) : (
@@ -342,7 +350,11 @@ function GroupDetail() {
                       title={`${name(g, o.s.from_member)} → ${name(g, o.s.to_member)}`}
                       subtitle={`${t('payment_rec')} · ${formatDate(new Date(o.s.paid_on + 'T00:00'), lang)}`}
                       right={<span className="num">{formatMoney(Number(o.s.amount))}</span>}
-                      onClick={() => open({ kind: 'settle', group: g.id, id: o.s.id })}
+                      onClick={
+                        g.locked
+                          ? undefined
+                          : () => open({ kind: 'settle', group: g.id, id: o.s.id })
+                      }
                     />
                   );
                 const e = o.e;
@@ -386,7 +398,9 @@ function GroupDetail() {
                     title={e.title}
                     subtitle={`${name(g, e.paid_by)} ${t('paid_l')} ${formatMoney(amount)} · ${t(`sc_${e.category}` as Key)}`}
                     right={right}
-                    onClick={() => open({ kind: 'exp', group: g.id, id: e.id })}
+                    onClick={
+                      g.locked ? undefined : () => open({ kind: 'exp', group: g.id, id: e.id })
+                    }
                   />
                 );
               })

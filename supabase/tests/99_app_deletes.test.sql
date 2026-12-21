@@ -173,11 +173,18 @@ select id as mg_me from split_members where group_id = :'mg' and user_id = :'me'
 insert into split_members (group_id, display_name) values (:'mg', 'Ravi') returning id as mg_r \gset
 insert into split_expenses (group_id, title, amount, paid_by, mode) values (:'mg', 'Fuel', 200, :'mg_me', 'equal') returning id as mge \gset
 insert into split_expense_shares (expense_id, member_id, value, share_amount) values (:'mge', :'mg_me', 1, 100), (:'mge', :'mg_r', 1, 100);
-delete from debts where user_id = :'me';
-delete from investments where user_id = :'me';
-delete from goals where user_id = :'me';
-delete from split_groups where created_by = :'me';
-delete from credit_tabs where user_id = :'me';
+insert into debts (type, name, balance, interest_rate, emi, due_day, statement_day)
+  values ('card', 'Mine card', 1000, 40, 0, 5, 20) returning id as mcard \gset
+insert into expenses (amount, jar, category, paid_with) values (50, 'wants', 'eat_out', :'mcard');
+insert into credit_tabs (shop) values ('Mine shop') returning id as mtab \gset
+insert into expenses (amount, jar, category, tab_id) values (60, 'needs', 'home', :'mtab');
+insert into tab_payments (tab_id, amount) values (:'mtab', 10);
+insert into bpt_projects (name) values ('Mine shop') returning id as mp \gset
+select id as mp_me from bpt_partners where project_id = :'mp' and user_id = :'me' \gset
+select bpt_save_expense(:'mp', null, '{"title":"Bill","amount":300}', jsonb_build_object('amount', 100, 'paid_by', :'mp_me'));
+select erase_my_data();
+select tests.ok(not exists (select 1 from expenses where user_id = :'me'), 'Erase my data removes spends on cards and tabs');
+select tests.ok(not exists (select 1 from bpt_projects where id = :'mp'), 'Erase my data removes a project only I am in, with its bills');
 select tests.ok(not exists (select 1 from credit_tabs where user_id = :'me'), 'Erase my data removes shop tabs with payments');
 select tests.ok(not exists (select 1 from debts where user_id = :'me'), 'Erase my data removes debts');
 select tests.ok(not exists (select 1 from split_groups where id = :'mg'), 'Erase my data removes groups I own, with their expenses');

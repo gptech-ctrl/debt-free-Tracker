@@ -97,24 +97,41 @@ test('your data: sample, backup, erase, restore', async ({ page }) => {
   await openItem(page, 'Your data');
   await page.getByRole('button', { name: 'Load sample data' }).click();
   await expect.poll(() => sb.rows('debts').length).toBe(10);
+  sb.rows('expenses').push({
+    id: 'e0000000-0000-4000-8000-000000000001',
+    user_id: me.id,
+    amount: 250,
+    jar: 'needs',
+    category: 'groceries',
+    note: null,
+    spent_on: '2026-12-01',
+    paid_with: null,
+    tab_id: null,
+  });
   const dl = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup' }).click();
   const file = await (await dl).path();
   const backup = JSON.parse(readFileSync(file, 'utf8'));
-  expect(backup.app).toBe('debt-free-tracker');
-  expect(backup.tables.debts).toHaveLength(10);
-  expect(backup.tables.debts[0].user_id).toBeUndefined();
+  expect(backup).toMatchObject({ app: 'debt-free-tracker', version: 2 });
+  expect(backup.data.debts).toHaveLength(10);
+  expect(backup.data.expenses).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Erase all data' }).click();
   await page.getByRole('button', { name: 'Tap again to erase everything' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(0);
   expect(sb.rows('debt_payments')).toHaveLength(0);
+  expect(sb.rows('expenses')).toHaveLength(0);
 
   await openItem(page, 'Your data');
   await page.getByLabel('Restore from file').setInputFiles(file);
-  await expect(page.getByText('Backup restored')).toBeVisible();
+  await expect(
+    page.getByText("Split groups and business projects aren't changed by a restore.", {
+      exact: false,
+    }),
+  ).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(10);
+  expect(sb.rows('expenses')).toHaveLength(1);
   await page.getByLabel('Restore from file').setInputFiles({
     name: 'x.json',
     mimeType: 'application/json',

@@ -45,11 +45,10 @@ import {
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import { useSheets } from '../debts/sheets';
-import { useRefreshSplit, useSplitGroups } from './data';
+import { splitErrorKey, useRefreshSplit, useSplitGroups } from './data';
 import { useMemberName } from './SplitPage';
 import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
-import { errorKey } from '../lib/errors';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { FieldNote } from '../lib/FieldNote';
 
@@ -103,7 +102,7 @@ function useRun() {
       toast.show(t(msg), undo ? { onUndo: () => void undo().then(refresh) } : undefined);
       return true;
     } catch (e) {
-      toast.show(t(errorKey(e)));
+      toast.show(t(splitErrorKey(e)));
       return false;
     }
   };
@@ -115,15 +114,17 @@ function PickGroup({ groups }: { groups: GroupRecord[] }) {
   return (
     <Sheet open onClose={close} title={t('pick_group')} closeLabel={t('close')}>
       <div className={dstyles.menu}>
-        {groups.map((g) => (
-          <OptionCard
-            key={g.id}
-            pressed={false}
-            title={g.name}
-            description={`${g.members.length} ${t('people_n')}`}
-            onClick={() => open({ kind: 'expAdd', group: g.id })}
-          />
-        ))}
+        {groups
+          .filter((g) => !g.locked)
+          .map((g) => (
+            <OptionCard
+              key={g.id}
+              pressed={false}
+              title={g.name}
+              description={`${g.members.length} ${t('people_n')}`}
+              onClick={() => open({ kind: 'expAdd', group: g.id })}
+            />
+          ))}
         <OptionCard
           pressed={false}
           title={`+ ${t('new_group')}`}

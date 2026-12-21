@@ -569,6 +569,7 @@ export type Database = {
           is_sample: boolean;
           created_at: string;
           updated_at: string;
+          locked_at: string | null;
         };
         Insert: {
           id?: string;
@@ -586,6 +587,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          locked_at?: string | null;
         };
         Update: {
           id?: string;
@@ -603,6 +605,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          locked_at?: string | null;
         };
         Relationships: [];
       };
@@ -1331,6 +1334,7 @@ export type Database = {
           is_sample: boolean;
           created_at: string;
           updated_at: string;
+          locked_at: string | null;
         };
         Insert: {
           id?: string;
@@ -1339,6 +1343,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          locked_at?: string | null;
         };
         Update: {
           id?: string;
@@ -1347,6 +1352,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          locked_at?: string | null;
         };
         Relationships: [];
       };
@@ -1680,6 +1686,10 @@ export type Database = {
         };
         Returns: string;
       };
+      erase_my_data: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
       export_my_data: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
@@ -1706,6 +1716,12 @@ export type Database = {
           p_phone: string;
         };
         Returns: boolean;
+      };
+      restore_my_data: {
+        Args: {
+          p: Json;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

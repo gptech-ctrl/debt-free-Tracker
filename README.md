@@ -1,6 +1,6 @@
 # Debt-Free Tracker
 
-Two PWAs (user + admin) on Supabase. Full spec: [`docs/BUILD_SPEC.md`](docs/BUILD_SPEC.md). Handoff: [`docs/HANDOFF.md`](docs/HANDOFF.md).
+Two PWAs (user + admin) on Supabase. Full spec: [`docs/BUILD_SPEC.md`](docs/BUILD_SPEC.md). Handoff: [`docs/HANDOFF.md`](docs/HANDOFF.md). Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), [`docs/SRS.md`](docs/SRS.md) (software requirements), [`docs/BFRD.md`](docs/BFRD.md) (business and functional requirements), [`docs/UI_UX_SPEC.md`](docs/UI_UX_SPEC.md).
 UI/copy source of truth: [`reference/`](reference/). Branding: [`app.config.ts`](app.config.ts).
 
 ## Setup
@@ -121,3 +121,5 @@ If Supabase is on a custom domain, add it to `connect-src` and `img-src` in both
 - [x] Phase 11 — Reminders: web push subscription, send-reminders with pg_cron, .ics export
 - [x] Phase 12 — PWA: manifests, service workers, install prompt UX, offline read (IndexedDB), offline banner, update toast
 - [x] Phase 13 — Hardening: axe accessibility audit, i18n key completeness test, screen analytics, Vercel security headers (CSP, frame, referrer), deploy notes
+- [x] Later (16–20 Dec) — GitHub Pages hosting, free money tools, spending and salary jars, credit cards, monthly report, Help and the guided tour, Business tracker, v2.0 (shop tabs, bills paid in parts, bell inbox, business reports)
+- [x] F · Midnight Minimal redesign (20–21 Dec) — navy and lime look, Urbanist, five tabs (Home, Spend, Debts, Business, More), the More page in place of the side drawer, Home in three blocks. See `docs/HANDOFF.md` §17

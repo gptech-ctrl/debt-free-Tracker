@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchSplitGroups } from '@dft/api';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
+import { errorKey } from '../lib/errors';
+import type { Key } from '@dft/i18n';
 
 export const splitKey = (uid: string | undefined) => ['split', uid] as const;
 
@@ -38,4 +40,10 @@ export function useRefreshSplit() {
   const uid = useAuth().session?.user.id;
   const qc = useQueryClient();
   return () => qc.invalidateQueries({ queryKey: splitKey(uid) });
+}
+
+/** The message for a failed group write: a view-only group says so. */
+export function splitErrorKey(e: unknown): Key {
+  if ((e as { hint?: string } | null)?.hint === 'group_locked') return 'split_locked';
+  return errorKey(e);
 }

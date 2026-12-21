@@ -29,12 +29,13 @@ export function DataPage() {
   if (!uid || !supabase) return null;
   const client = supabase;
 
-  const backup = async () => JSON.stringify(await exportData(client, uid), null, 1);
+  const backup = async () => JSON.stringify(await exportData(client), null, 1);
   const guard = (fn: () => Promise<void>) => async () => {
     try {
       await fn();
     } catch (e) {
-      toast.show(t(errorKey(e)));
+      const hint = (e as { hint?: string } | null)?.hint;
+      toast.show(t(hint === 'backup_conflict' ? 'err_backup_conflict' : errorKey(e)));
     }
   };
 
@@ -55,7 +56,7 @@ export function DataPage() {
     if (file.current) file.current.value = '';
     if (!b) return toast.show(t('bad_file'));
     await guard(async () => {
-      await importData(client, uid, b);
+      await importData(client, b);
       await qc.invalidateQueries();
       toast.show(t('ok_restored'));
     })();
@@ -101,6 +102,7 @@ export function DataPage() {
             {t('erase')}
           </ConfirmButton>
         </ButtonRow>
+        <p className="small muted">{t('erase_note')}</p>
       </Panel>
       <Disclaimer>{t('disclaimer')}</Disclaimer>
     </>

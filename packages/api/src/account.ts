@@ -79,91 +79,108 @@ export async function savePrefs(
 }
 
 // ---------------------------------------------------------------- your data
-/** The user's own tables, in insert order (parents first). */
-export const BACKUP_TABLES = [
+/** A backup file: everything `export_my_data` returns (spec 2026-12-21). */
+export interface Backup {
+  app: 'debt-free-tracker';
+  version: 2;
+  exported_at: string;
+  data: Record<string, unknown>;
+}
+
+/** The personal sections a restore can put back, as `restore_my_data` takes them. */
+const RESTORE_SECTIONS = [
   'debts',
   'debt_payments',
   'investments',
   'investment_payments',
   'goals',
+  'expenses',
+  'credit_tabs',
+  'tab_payments',
+  'incomes',
 ] as const;
-type BackupTable = (typeof BACKUP_TABLES)[number];
+/** Sections an old (version 1) file always has. */
+const V1_SECTIONS = ['debts', 'debt_payments', 'investments', 'investment_payments', 'goals'];
 
-export interface Backup {
-  app: 'debt-free-tracker';
-  version: 1;
-  exported_at: string;
-  settings: Record<string, unknown> | null;
-  tables: Record<BackupTable, Record<string, unknown>[]>;
-}
+export type RestorePayload = Partial<Record<(typeof RESTORE_SECTIONS)[number], unknown[]>> & {
+  settings?: Record<string, unknown>;
+};
 
-const STRIP = ['user_id', 'created_at', 'updated_at'];
-const clean = (row: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(row).filter(([k]) => !STRIP.includes(k)));
+const isObj = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/** Everything the user owns, as one JSON-ready object (DPDP data export, §18). */
-export async function exportData(
-  client: DftClient,
-  userId: string,
-  now = new Date(),
-): Promise<Backup> {
-  const res = await Promise.all(
-    BACKUP_TABLES.map((t) => client.from(t).select('*').eq('user_id', userId)),
-  );
-  const tables = {} as Backup['tables'];
-  BACKUP_TABLES.forEach((t, i) => {
-    const r = res[i]!;
-    if (r.error) throw r.error;
-    tables[t] = ((r.data ?? []) as Record<string, unknown>[]).map(clean);
-  });
-  const s = await client.from('user_settings').select('*').eq('user_id', userId).maybeSingle();
-  if (s.error) throw s.error;
+/** Everything the user has, as one JSON-ready object (DPDP data export, §18). */
+export async function exportData(client: DftClient, now = new Date()): Promise<Backup> {
+  const { data, error } = await client.rpc('export_my_data');
+  if (error) throw error;
   return {
     app: 'debt-free-tracker',
-    version: 1,
+    version: 2,
     exported_at: now.toISOString(),
-    settings: s.data ? clean(s.data as Record<string, unknown>) : null,
-    tables,
+    data: data as Record<string, unknown>,
   };
 }
 
-/** Parse and check a backup file. Returns null when it isn't one of ours. */
-export function parseBackup(text: string): Backup | null {
+/**
+ * Read a backup file (version 1 or 2) into what a restore puts back. Split groups, Business
+ * projects, notifications and the profile in a file are the user's record only: they are
+ * shared with others, so a restore never rewrites them. Returns null when it isn't our file.
+ */
+export function parseBackup(text: string): RestorePayload | null {
+  let o: Record<string, unknown>;
   try {
-    const o = JSON.parse(text) as Partial<Backup>;
-    if (o?.app !== 'debt-free-tracker' || o.version !== 1 || !o.tables) return null;
-    for (const t of BACKUP_TABLES) if (!Array.isArray(o.tables[t])) return null;
-    return o as Backup;
+    const x: unknown = JSON.parse(text);
+    if (!isObj(x) || x.app !== 'debt-free-tracker') return null;
+    o = x;
   } catch {
     return null;
   }
+  const src = o.version === 1 ? o.tables : o.version === 2 ? o.data : null;
+  if (!isObj(src)) return null;
+  const out: RestorePayload = {};
+  for (const k of RESTORE_SECTIONS) {
+    if (src[k] === undefined) {
+      if (o.version === 1 && V1_SECTIONS.includes(k)) return null;
+      continue;
+    }
+    if (!Array.isArray(src[k])) return null;
+    out[k] = src[k];
+  }
+  const settings = o.version === 1 ? o.settings : src.settings;
+  if (isObj(settings)) out.settings = settings;
+  return out;
 }
 
-/** Delete debts, investments, goals (payments cascade) and the groups you own. Settings stay. */
+/**
+ * Erase all data (spec 2026-12-21). The database does it in one step; first remove the
+ * receipt files of the projects it will delete (the ones no one else has joined), which only
+ * the app can do.
+ */
 export async function eraseMyData(client: DftClient, userId: string): Promise<void> {
-  for (const t of ['debts', 'investments', 'goals'] as const) {
-    const { error } = await client.from(t).delete().eq('user_id', userId);
-    if (error) throw error;
+  const partners = await client.from('bpt_partners').select('project_id, user_id');
+  if (partners.error) throw partners.error;
+  const rows = partners.data ?? [];
+  const solo = [
+    ...new Set(rows.filter((r) => r.user_id === userId).map((r) => r.project_id)),
+  ].filter((p) => !rows.some((r) => r.project_id === p && r.user_id && r.user_id !== userId));
+  if (solo.length) {
+    const bills = await client
+      .from('bpt_expenses')
+      .select('receipt_path')
+      .in('project_id', solo)
+      .not('receipt_path', 'is', null);
+    if (bills.error) throw bills.error;
+    const paths = (bills.data ?? []).map((b) => b.receipt_path).filter((x): x is string => !!x);
+    if (paths.length) await client.storage.from('bpt-receipts').remove(paths);
   }
-  const { error } = await client.from('split_groups').delete().eq('created_by', userId);
+  const { error } = await client.rpc('erase_my_data');
   if (error) throw error;
 }
 
-/** Replace the user's data with a backup. Rows keep their ids so payments stay linked. */
-export async function importData(client: DftClient, userId: string, b: Backup): Promise<void> {
-  await eraseMyData(client, userId);
-  for (const t of BACKUP_TABLES) {
-    const rows = b.tables[t].map((r) => ({ ...clean(r), user_id: userId }));
-    if (!rows.length) continue;
-    const { error } = await client.from(t).upsert(rows as never);
-    if (error) throw error;
-  }
-  if (b.settings) {
-    const { error } = await client
-      .from('user_settings')
-      .upsert({ ...clean(b.settings), user_id: userId } as never);
-    if (error) throw error;
-  }
+/** Put back the personal data in a backup, all or nothing (`restore_my_data`). */
+export async function importData(client: DftClient, p: RestorePayload): Promise<void> {
+  const { error } = await client.rpc('restore_my_data', { p: p as never });
+  if (error) throw error;
 }
 
 /** Delete the account through the delete-account Edge Function (§10.5). */

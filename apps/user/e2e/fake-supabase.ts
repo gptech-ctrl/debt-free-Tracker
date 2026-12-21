@@ -103,6 +103,262 @@ export class FakeSupabase {
       return this.rows('bpt_orders').find((o) => o.id === r.order_id)?.project_id;
     return r.project_id;
   }
+  // ---------------------------------------------------------------- your data (export, erase, restore)
+  private static readonly PERSONAL = [
+    'debts',
+    'debt_payments',
+    'investments',
+    'investment_payments',
+    'goals',
+    'expenses',
+    'credit_tabs',
+    'tab_payments',
+    'incomes',
+  ];
+  /** Like export_my_data: everything of the user's, groups and projects they are in. */
+  private exportFor(u: FakeUser): Record<string, unknown> {
+    const mine = (t: string) => this.rows(t).filter((r) => r.user_id === u.id);
+    const out: Record<string, unknown> = {
+      exported_at: new Date().toISOString(),
+      profile: { id: u.id, full_name: u.fullName, email: u.email, phone: u.phone },
+      settings: mine('user_settings')[0] ?? null,
+      notifications: mine('app_notifications'),
+    };
+    for (const t of FakeSupabase.PERSONAL) out[t] = mine(t);
+    out.split_groups = this.rows('split_groups')
+      .filter((g) =>
+        this.rows('split_members').some((m) => m.group_id === g.id && m.user_id === u.id),
+      )
+      .map((g) => ({
+        group: g,
+        members: this.rows('split_members').filter((m) => m.group_id === g.id),
+        expenses: this.rows('split_expenses').filter((e) => e.group_id === g.id),
+        settlements: this.rows('split_settlements').filter((e) => e.group_id === g.id),
+      }));
+    out.business = this.rows('bpt_projects')
+      .filter((p) =>
+        this.rows('bpt_partners').some((m) => m.project_id === p.id && m.user_id === u.id),
+      )
+      .map((p) => ({
+        project: p,
+        partners: this.rows('bpt_partners').filter((m) => m.project_id === p.id),
+      }));
+    return out;
+  }
+  private deleteGroups(ids: Set<unknown>) {
+    const ex = new Set(
+      this.rows('split_expenses')
+        .filter((e) => ids.has(e.group_id))
+        .map((e) => e.id),
+    );
+    this.tables.split_expense_shares = this.rows('split_expense_shares').filter(
+      (x) => !ex.has(x.expense_id),
+    );
+    for (const t of ['split_expenses', 'split_settlements', 'split_members'])
+      this.tables[t] = this.rows(t).filter((r) => !ids.has(r.group_id));
+    this.tables.split_groups = this.rows('split_groups').filter((g) => !ids.has(g.id));
+    for (const d of this.rows('debts')) if (ids.has(d.split_group_id)) d.split_group_id = null;
+  }
+  /** Like erase_my_data (supabase/migrations/20261221000100_your_data.sql). */
+  private eraseFor(u: FakeUser) {
+    for (const t of [...FakeSupabase.PERSONAL, 'app_notifications'])
+      this.tables[t] = this.rows(t).filter((r) => r.user_id !== u.id);
+    const st = this.rows('user_settings').find((r) => r.user_id === u.id);
+    if (st)
+      Object.assign(st, {
+        strategy: 'avalanche',
+        extra_monthly: 0,
+        last_savings_tab: null,
+        budget: {
+          income: Math.round((u.annualIncome ?? 0) / 12),
+          preset: 'jars',
+          custom: { ess: 50, fun: 5, debt: 20, goals: 10, inv: 15 },
+          housing: null,
+          essentials: 0,
+          emergency: 0,
+          invested_now: 0,
+          real_return: 5,
+          withdrawal_rate: 4,
+        },
+        retirement: (() => {
+          const age = u.dob ? new Date().getFullYear() - Number(u.dob.slice(0, 4)) : 30;
+          return {
+            age,
+            ret_age: Math.max(60, age),
+            life: Math.max(85, age + 1),
+            exp: 45000,
+            infl: 6,
+            pre: 10,
+            post: 7,
+            step: 10,
+            other: 0,
+            use_inv: true,
+          };
+        })(),
+        npv: { rate: 10, round: true, options: [] },
+        reminders: { push: false, days_before: 1, time: '08:00', tz: 'Asia/Kolkata' },
+      });
+    const now = new Date().toISOString();
+    const unlink = { user_id: null, invite_email: null, invite_phone: null };
+    const gone = new Set<unknown>();
+    for (const m of this.rows('split_members').filter((x) => x.user_id === u.id)) {
+      const others = this.rows('split_members').some(
+        (o) => o.group_id === m.group_id && o.user_id && o.id !== m.id,
+      );
+      if (!others) gone.add(m.group_id);
+      else {
+        if (m.role === 'owner') {
+          for (const g of this.rows('split_groups')) if (g.id === m.group_id) g.locked_at ??= now;
+          for (const o of this.rows('split_members'))
+            if (o.group_id === m.group_id && !o.user_id) Object.assign(o, unlink);
+        }
+        Object.assign(m, unlink);
+      }
+    }
+    this.deleteGroups(gone);
+    const dropped: Record<string, unknown>[] = [];
+    for (const m of this.rows('bpt_partners').filter((x) => x.user_id === u.id)) {
+      const others = this.rows('bpt_partners').some(
+        (o) => o.project_id === m.project_id && o.user_id && o.id !== m.id,
+      );
+      if (!others) dropped.push(...this.rows('bpt_projects').filter((p) => p.id === m.project_id));
+      else {
+        if (m.role === 'owner') {
+          for (const p of this.rows('bpt_projects'))
+            if (p.id === m.project_id)
+              Object.assign(p, { status: 'closed', locked_at: p.locked_at ?? now });
+          for (const o of this.rows('bpt_partners'))
+            if (o.project_id === m.project_id && !o.user_id) Object.assign(o, unlink);
+        }
+        Object.assign(m, unlink);
+      }
+    }
+    this.tables.bpt_projects = this.rows('bpt_projects').filter((p) => !dropped.includes(p));
+    this.bptDeleted('bpt_projects', dropped, undefined);
+    for (const t of Object.keys(this.tables))
+      if (t.startsWith('split_') || t.startsWith('bpt_'))
+        for (const r of this.rows(t)) {
+          if (r.created_by === u.id) r.created_by = null;
+          if (r.actor === u.id) r.actor = null;
+          if (r.updated_by === u.id) r.updated_by = null;
+        }
+  }
+  /** Like restore_my_data: the sections in the file, all or nothing; another's ids refused. */
+  private restoreFor(u: FakeUser, p: Record<string, unknown>): [number, unknown] {
+    const secs = FakeSupabase.PERSONAL.filter((t) => Array.isArray(p[t]));
+    for (const t of secs)
+      for (const r of p[t] as Record<string, unknown>[])
+        if (this.rows(t).some((x) => x.id === r.id && x.user_id !== u.id))
+          return [
+            409,
+            {
+              code: '23505',
+              message: 'Some records in this backup belong to another account.',
+              hint: 'backup_conflict',
+            },
+          ];
+    const owns = (t: string, id: unknown, extra?: (r: Record<string, unknown>) => boolean) =>
+      id == null ||
+      (
+        (p[t] as Record<string, unknown>[] | undefined) ??
+        this.rows(t).filter((r) => r.user_id === u.id)
+      ).some((r) => r.id === id && (!extra || extra(r)));
+    const bad = (t: string, ok: (r: Record<string, unknown>) => boolean) =>
+      ((p[t] as Record<string, unknown>[] | undefined) ?? []).some((r) => !ok(r));
+    if (
+      bad('debt_payments', (r) => owns('debts', r.debt_id)) ||
+      bad('investment_payments', (r) => owns('investments', r.investment_id)) ||
+      bad('tab_payments', (r) => owns('credit_tabs', r.tab_id)) ||
+      bad(
+        'expenses',
+        (r) =>
+          owns('debts', r.paid_with, (d) => d.type === 'card') && owns('credit_tabs', r.tab_id),
+      )
+    )
+      return [403, { code: '42501', message: 'new row violates row-level security policy' }];
+    // Spends that stay keep their card / tab once those are back.
+    const links = Array.isArray(p.expenses)
+      ? []
+      : this.rows('expenses')
+          .filter((e) => e.user_id === u.id)
+          .map((e) => ({ e, paid_with: e.paid_with, tab_id: e.tab_id }));
+    const pairs: Record<string, string> = {
+      debt_payments: 'debts',
+      investment_payments: 'investments',
+      tab_payments: 'credit_tabs',
+    };
+    const wipe = new Set(
+      secs.flatMap((t) => [
+        t,
+        ...Object.entries(pairs)
+          .filter(([k, v]) => v === t || k === t)
+          .flat(),
+      ]),
+    );
+    for (const t of wipe) this.tables[t] = this.rows(t).filter((r) => r.user_id !== u.id);
+    const now = new Date().toISOString();
+    for (const t of secs)
+      for (const r of p[t] as Record<string, unknown>[]) {
+        const row: Record<string, unknown> = {
+          created_at: now,
+          updated_at: now,
+          ...r,
+          user_id: u.id,
+        };
+        if (
+          t === 'debts' &&
+          row.split_group_id &&
+          !this.rows('split_members').some(
+            (m) => m.group_id === row.split_group_id && m.user_id === u.id,
+          )
+        )
+          row.split_group_id = null;
+        if (
+          t === 'incomes' &&
+          row.bpt_project_id &&
+          !this.rows('bpt_partners').some(
+            (m) => m.project_id === row.bpt_project_id && m.user_id === u.id,
+          )
+        )
+          row.bpt_project_id = null;
+        if (t === 'expenses') row.tab_id ??= null;
+        this.rows(t).push(row);
+      }
+    for (const l of links) {
+      const card = this.rows('debts').some((d) => d.id === l.paid_with && d.user_id === u.id);
+      const tab = this.rows('credit_tabs').some((x) => x.id === l.tab_id && x.user_id === u.id);
+      l.e.paid_with = card ? l.paid_with : null;
+      l.e.tab_id = tab ? l.tab_id : null;
+    }
+    const st = this.rows('user_settings').find((r) => r.user_id === u.id);
+    if (st && p.settings && typeof p.settings === 'object') {
+      const {
+        user_id: _u,
+        created_at: _c,
+        updated_at: _up,
+        ...rest
+      } = p.settings as Record<string, unknown>;
+      Object.assign(st, rest);
+    }
+    return [200, null];
+  }
+  /** Like split_lock_guard / bpt_lock_guard: a view-only group or project takes no changes. */
+  private lockedHint(table: string, rows: Record<string, unknown>[]): string | null {
+    if (table === 'bpt_projects') return rows.some((r) => r.locked_at) ? 'project_locked' : null;
+    if (!table.startsWith('split_')) return null;
+    const groupOf = (r: Record<string, unknown>) =>
+      table === 'split_groups'
+        ? r.id
+        : table === 'split_expense_shares'
+          ? this.rows('split_expenses').find((e) => e.id === r.expense_id)?.group_id
+          : r.group_id;
+    return rows.some((r) =>
+      this.rows('split_groups').some((g) => g.id === groupOf(r) && g.locked_at),
+    )
+      ? 'group_locked'
+      : null;
+  }
+
   /** Like guard_bpt_child: a closed project takes no changes (the project row itself may reopen). */
   private bptClosed(table: string, rows: Record<string, unknown>[], body: unknown): boolean {
     if (table === 'bpt_activity') return false;
@@ -845,6 +1101,24 @@ export class FakeSupabase {
           m.last_seen_at = new Date().toISOString();
       return json(200, null);
     }
+    if (
+      path === '/rest/v1/rpc/export_my_data' ||
+      path === '/rest/v1/rpc/erase_my_data' ||
+      path === '/rest/v1/rpc/restore_my_data'
+    ) {
+      const u = this.byToken(route);
+      if (!u) return json(401, { code: 'PGRST301', message: 'JWT expired' });
+      if (path.endsWith('export_my_data')) return json(200, this.exportFor(u));
+      if (path.endsWith('erase_my_data')) {
+        this.eraseFor(u);
+        return json(200, null);
+      }
+      const [status, out] = this.restoreFor(
+        u,
+        ((body as { p?: unknown })?.p ?? {}) as Record<string, unknown>,
+      );
+      return json(status, out);
+    }
     if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_expense') return this.bptSaveExpense(route, body, json);
@@ -1085,6 +1359,20 @@ export class FakeSupabase {
         }
         return out(list);
       }
+      if (method !== 'GET' && method !== 'HEAD') {
+        const touched =
+          method === 'POST'
+            ? ((Array.isArray(body) ? body : [body]) as Record<string, unknown>[])
+            : rows.filter(match);
+        const hint = this.lockedHint(tm[1]!, touched);
+        if (hint)
+          return json(403, {
+            code: '42501',
+            message:
+              hint === 'group_locked' ? 'This group is view-only.' : 'This project is view-only.',
+            hint,
+          });
+      }
       if (bpt && method !== 'GET') {
         const touched =
           method === 'POST'
@@ -1173,6 +1461,8 @@ export class FakeSupabase {
         return out(made);
       }
       if (method === 'PATCH') {
+        // Like the lock guards: clients can't set or clear locked_at.
+        if (body && typeof body === 'object') delete (body as Record<string, unknown>).locked_at;
         const hit = rows.filter(match);
         const before = hit.map((r) => ({ ...r }));
         for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });

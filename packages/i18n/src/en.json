@@ -1204,7 +1204,7 @@
   "ok_goal_added": "Goal added. Its monthly saving shows in Savings and on your calendar.",
   "ok_pw": "Password changed. Use the new one next time you sign in.",
   "ok_profile": "Profile saved. Your name and photo show across the app.",
-  "ok_restored": "Backup restored. Your debts, savings and spending are back on every screen.",
+  "ok_restored": "Backup restored. Your debts, savings, goals, spends, shop tabs and settings are back. Split groups and business projects aren't changed by a restore.",
   "ok_spend_next": "Counted in today’s safe to spend.",
   "ok_pay_now": "Pay now",
   "ok_group_added": "Group created. Add the first expense to start splitting.",
@@ -2030,5 +2030,9 @@
   "hm_afternoon": "Good afternoon, {name}",
   "hm_evening": "Good evening, {name}",
   "hm_due": "Due now",
-  "hm_pct": "{n}% paid off"
+  "hm_pct": "{n}% paid off",
+  "erase_note": "Erase all data removes your debts, savings, goals, spends, shop tabs, income, reminders and settings. Split groups and business projects only you are in are deleted. Ones you own that others have joined stay view-only for them. You leave the ones you joined. Download a backup first.",
+  "err_backup_conflict": "This backup has records that belong to another account, so nothing was restored.",
+  "split_locked": "This group is view-only. Its owner has left, so nothing can be added or changed.",
+  "bz_locked_banner": "This project is view-only. Its owner has left, so nothing can be added or changed."
 }

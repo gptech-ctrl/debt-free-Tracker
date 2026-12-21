@@ -41,6 +41,8 @@ export interface GroupRecord {
   name: string;
   createdBy: string | null;
   isSample: boolean;
+  /** View-only: its owner erased their data while others were in it. */
+  locked: boolean;
   members: MemberRow[];
   expenses: ExpenseRecord[];
   settlements: SettlementRow[];
@@ -86,6 +88,7 @@ export async function fetchSplitGroups(client: DftClient, userId: string): Promi
       name: row.name,
       createdBy: row.created_by,
       isSample: row.is_sample,
+      locked: row.locked_at != null,
       members: ms,
       expenses: es.map((ex) => {
         const own = sh.filter((x) => x.expense_id === ex.id);

@@ -15,6 +15,8 @@ const API_FUNCTIONS = [
   'log_screen',
   'clear_must_change',
   'export_my_data',
+  'erase_my_data',
+  'restore_my_data',
   'bpt_mark_seen',
   'bpt_save_order',
   'bpt_save_expense',

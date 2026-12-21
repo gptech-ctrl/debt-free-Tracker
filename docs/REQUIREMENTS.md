@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker (user app + admin app) |
-| Version described | 2.0 (live) |
-| Document date | 20 December 2026 |
+| Version described | 2.0 with the F · Midnight Minimal redesign (live) |
+| Document date | 20 December 2026, updated 21 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin console at `/admin/`) |
-| Status | Describes what is built today, plus one approved but unbuilt change (section 9) |
+| Status | Describes what is built today. Section 9 (the F redesign) is built and applied; the navigation, Home and tour rows in section 3 describe the app after it. See also `SRS.md` and `BFRD.md`. |
 | Rule of precedence | **The code is the final word.** Where an older document disagrees with the code, this document follows the code and says so (see section 8.2). |
 
 ## How to read this document
@@ -32,7 +32,7 @@
 6. Non-functional requirements
 7. The 10 screen states
 8. Known gaps, open items and docs-versus-code disagreements
-9. Planned: UI/UX revamp "F · Midnight Minimal"
+9. UI/UX revamp "F · Midnight Minimal" (built)
 
 ---
 
@@ -149,10 +149,10 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 
 | ID | Requirement |
 |---|---|
-| FR-NAV-01 | Signed-in screens show a header with: the user's avatar (opens the side drawer; after the F redesign it opens the More page), the app name (links to Home), a **?** button (opens help for the current screen), a **+** button (opens the add menu) and a **bell** (opens the notifications inbox) with an unread count. |
-| FR-NAV-02 | On phones a bottom tab bar shows, in order: **Home · Debts · Savings · Split · Calendar**. On wide screens the same tabs show at the top. |
-| FR-NAV-03 | The Savings tab is hidden when all five savings flags (invest, goals, retire, compare, budget) are off. Split and Calendar tabs are hidden when their own flag is off. |
-| FR-NAV-04 | After the F redesign these items live on the More page (`/more`), grouped as Money, Tools and learning, Settings and Help, with the same flags; Business also has its own tab. Before it, the drawer listed, in order: Profile, Change password, Language (English \| മലയാളം switch), Currency (only if the currency flag is on), Business tracker (only if the business flag is on; shows a dot when there is unseen partner activity), EMI calculator (flag), Prepayment calculator (flag), Spending, Monthly report, Money Date, Learn, Free money tools, Your data, Reminders, Help, Install the app (hidden when already installed), Admin console (admins only), Sign out, Delete my account. |
+| FR-NAV-01 | Signed-in screens show a header with: the user's avatar (opens the More page), the app logo (links to Home; on phones the name is hidden and only the logo shows), a **?** button (opens help for the current screen), a **+** button (opens the add menu) and a **bell** (opens the notifications inbox) with an unread count. (Before the F redesign the avatar opened a side drawer.) |
+| FR-NAV-02 | A labelled tab bar shows, in order: **Home · Spend · Debts · Business · More** (bottom on phones, top on wide screens). The active tab has a pill behind its icon and a short bar. (Before the F redesign the tabs were Home · Debts · Savings · Split · Calendar.) |
+| FR-NAV-03 | The Business tab is hidden when the `business` flag is off, leaving four tabs. Any screen that isn't one of the tabs (Savings, Split, Calendar, Report, Help, Profile and so on) highlights the More tab. On the More page, Savings is hidden when all five savings flags (invest, goals, retire, compare, budget) are off, and Split and Calendar are hidden when their own flag is off. |
+| FR-NAV-04 | The **More** page (`/more`) shows a profile card at the top (photo, name, email, role; opens Profile), then four groups. **Money:** Savings, Split, Calendar, Monthly report, Money Date, Business (each flagged item hidden when its flag is off; Business shows a dot or count when partners have new activity). **Tools and learning:** Free money tools, EMI calculator (flag), Prepayment calculator (flag), Learn. **Settings:** Reminders, Language (English \| മലയാളം switch in the row), Currency (flag; shows the current code), Your data, Change password, Install the app (hidden when already installed). **Help:** Help, and Admin console (admins only, when the admin app address is set). At the bottom: **Sign out** and **Delete my account**. Each row has an icon tile, a short line under the name and a chevron. |
 | FR-NAV-05 | The **+** menu is titled "What do you want to add?" and offers, in order: Expense, Debt or loan, Investment or insurance, Savings goal, Shared expense. Items whose feature is off are hidden. |
 | FR-NAV-06 | When the device is offline, tapping **+** opens the Add expense sheet directly. |
 | FR-NAV-07 | "Shared expense": with no Split groups, the user is asked to create a group first; with exactly one group, that group's expense form opens; with several groups, the user picks one first. |
@@ -234,7 +234,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 |---|---|
 | FR-ONB-01 | Right after first sign-up, a sheet asks "Take a 1-minute tour?" with Start tour and Skip. It appears before the install welcome sheet. |
 | FR-ONB-02 | Start tour loads sample data only if the account has no data of its own. |
-| FR-ONB-03 | The tour has six stops in order: Home hero (debt-free date), the + button, the debts list, the spending form, the Savings tab, the ? button. The Savings stop is skipped when Savings is off. |
+| FR-ONB-03 | The tour has six stops in order: the debt-free card on Home, the + button, the debts list, the spending form, the **More** tab, the ? button. (Before the F redesign stop 5 was the Savings tab and was skipped when Savings was off.) |
 | FR-ONB-04 | Each stop shows "n of 6" with Back, Next and Skip. Pressing Escape ends the tour. |
 | FR-ONB-05 | If a stop's target is not on screen within 2.5 seconds, the tour card is shown in the middle of the screen instead. |
 | FR-ONB-06 | At the end: if the tour loaded samples, it offers "Clear samples and start mine" and "Keep exploring"; otherwise it shows "Done". |
@@ -257,24 +257,24 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 
 | ID | Requirement |
 |---|---|
-| FR-HOME-01 | Home shows, top to bottom: (1) announcement, (2) habit banners, (3) evening spend banner, (4) card bill prompts, (5) open shop tabs card, (6) safe-to-spend card, (7) sample note, (8) debt-free hero, (9) payoff chart, (10) four stat tiles, (11) progress card, (12) money tools, (13) next payment, (14) this month's dues, (15) investments and premiums due, (16) monthly summary. Cards with nothing to show are hidden. |
+| FR-HOME-01 | Home shows, top to bottom: (1) a greeting by time of day with the first name ("Good morning, Asha"), (2) the announcement, (3) the sample-data note, (4) habit banners, (5) the evening spend banner, then three blocks: (6) **safe to spend today** with a full-width lime "Add an expense" button, (7) the **debt-free card**, (8) **Due now**. The payoff chart, stat tiles, progress card and monthly summary are on Debts (FR-HOME-10, -11, -13, -18). (Before the F redesign Home had 16 parts, including those and the money tools.) |
 | FR-HOME-02 | **Announcement:** when the admin has set one, it shows at the top for all users. |
 | FR-HOME-03 | **Habit banners:** on salary day a banner prompts the user to pay debts and set aside savings; on the Money Date day a banner invites the user to do the Money Date. |
 | FR-HOME-04 | **Evening banner:** after the evening reminder time (7 PM or 8 PM, set in Reminders), if no spend was logged today, Home asks "Did you spend anything today?" with "Add today's spend" and "Nothing today". |
 | FR-HOME-05 | "Nothing today" records today as a no-spend day, hides the banner and shows the toast "Okay. No spends today." It also stops the evening reminder for today. |
-| FR-HOME-06 | **Card bill prompts:** for each card whose statement is out and not yet entered, Home shows "{card name} statement is out." with an Enter bill button (rule in BR-CARD-05). |
-| FR-HOME-07 | **Open tabs card:** shows when any shop tab has money due, with the total due and a link to each tab. |
-| FR-HOME-08 | **Safe to spend:** shows today's safe-to-spend amount (BR-SPEND-03) and days left in the salary cycle, linking to Spending. |
-| FR-HOME-09 | **Hero:** "You can be debt-free by {Month Year}" using the user's plan, plus how many months sooner than paying minimums only. If the debts can never be paid at current payments, it says "Not at these payments". |
-| FR-HOME-10 | **Payoff chart:** two lines over time — "Your plan" and "Minimum payments only". |
-| FR-HOME-11 | **Stat tiles:** Total owed; Still due this month (with "paid so far"); Money to collect (money lent); Saved and invested with "Net worth (est.)". |
+| FR-HOME-06 | **Card bill prompts:** inside Due now, for each card whose statement is out and not yet entered, "{card name} statement is out." with an Enter bill button (rule in BR-CARD-05). |
+| FR-HOME-07 | **Open tabs card:** inside Due now, shows when any shop tab has money due, with the total due and a link to each tab. |
+| FR-HOME-08 | **Safe to spend:** a navy card with today's safe-to-spend amount (BR-SPEND-03), what is left and the days until salary, and a full-width lime **Add an expense** link that opens Spending. |
+| FR-HOME-09 | **Debt-free card:** "You can be debt-free by {Month Year}" using the user's plan, the time left, the plan (avalanche or snowball + extra a month), how much sooner than paying minimums only, the share of debt paid off ("{n}% paid off") and a thin bar. The whole card opens Debts. If the debts can never be paid at current payments, it says "Not at these payments" in red. |
+| FR-HOME-10 | **Payoff chart** (on Debts, above the list): two lines over time — "Your plan" and "Minimum payments only", with a legend. |
+| FR-HOME-11 | **Stat tiles** (on Debts): Total owed; Still due this month (with "paid so far"); Money to collect (money lent); Saved and invested with "Net worth (est.)". Total owed is the Debts screen's big number. |
 | FR-HOME-12 | Net worth (est.) = savings and investment value + money to collect − total owed − open shop tab dues. |
-| FR-HOME-13 | **Progress card:** payments made, amount paid, debts closed, debt-free date, salary-day streak, and a Share button that makes an image; amounts are hidden in the image by default and the user can choose to show them. |
-| FR-HOME-14 | **Money tools:** shortcuts to Spending, Monthly report, Money rules, Loan payoff, Small expenses, Salary hike, EMI calculator, Prepayment calculator, Money Date, Learn. Flagged tools are hidden when off. |
-| FR-HOME-15 | **Next payment:** the nearest unpaid due with Mark paid (pays the full amount due) and Record payment (choose amount). |
-| FR-HOME-16 | **This month's dues:** overdue first, then upcoming, then paid, each with amount and date. |
-| FR-HOME-17 | **Investments and premiums due:** items due in the next 15 days. |
-| FR-HOME-18 | **Monthly summary:** a table of this month's figures with a "Copy summary" button that copies plain text. |
+| FR-HOME-13 | **Progress card** (on Debts, below the list): payments made, amount paid, debts closed, debt-free date, salary-day streak, and a Share button that makes an image; amounts are hidden in the image by default and the user can choose to show them. |
+| FR-HOME-14 | **Money tools:** shown only on the empty Home (no debts yet): shortcuts to Spending, Monthly report, Money rules, Loan payoff, Small expenses, Salary hike, EMI calculator, Prepayment calculator, Money Date, Learn; flagged tools hidden when off. With debts, the same tools are on More › Tools and learning and More › Money. |
+| FR-HOME-15 | **Due now** list: one row per debt due this month, each with its icon, name, amount and status ("Overdue · 3 days late", "22 Dec · in 2 days", "Paid · 5 Dec"). Unpaid rows have **Mark paid** ("Received" for money lent), which pays the full amount due. Tapping a row opens the debt's details, where Record payment (any amount) is. Each payment shows once. |
+| FR-HOME-16 | Due now orders debts overdue first, then upcoming, then paid, and by date within each. |
+| FR-HOME-17 | Due now ends with investments and premiums due in the next 15 days, each with Mark paid. |
+| FR-HOME-18 | **Monthly summary** (on Debts, at the bottom): a table of this month's figures with a "Copy summary" button that copies plain text. |
 | FR-HOME-19 | **Empty state:** with no debts, Home shows "No debts yet" with "Add first debt" and "Load sample data". |
 
 ### 3.4 Debts (DEBT)
@@ -427,7 +427,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 |---|---|
 | FR-BIZ-29 | Settle up shows lines like "Riya pays Anu ₹10,900" (BR-BIZ-*), each with "Record this payout". |
 | FR-BIZ-30 | "Add my profit to my income" adds, updates or removes the user's profit share as an "Other income" entry that shows in the Monthly report. |
-| FR-BIZ-31 | Every change is written to the activity log (at most 200 entries kept per project). A dot shows in the drawer and list when there is unseen activity; opening the project marks it seen. |
+| FR-BIZ-31 | Every change is written to the activity log (at most 200 entries kept per project). A dot shows on the More › Business row and in the project list when there is unseen activity (the Business tab has none); opening the project marks it seen. |
 | FR-BIZ-32 | When a partner records a bill payment or a customer payment, the other linked partners get a bell notification (and push if on). |
 | FR-BIZ-33 | **Reports** (`/business/reports`): period choice — This month, Last month, This quarter, Calendar year, FY Apr–Mar (default), Custom. |
 | FR-BIZ-34 | Reports has a partner picker (one or more people). Projects without the chosen people are hidden and counted ("(n other projects hidden)"). |
@@ -497,8 +497,8 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-TOOL-05 | **Salary hike** — `/tools/hike?old=&new=&share=&save=`: shows how much of a raise to save and what it grows to. |
 | FR-TOOL-06 | Values in the link prefill the tool; anything that is not a number is ignored and the default used. |
 | FR-TOOL-07 | Signed-in users see "Use this income in my budget" on tools that take an income. |
-| FR-TOOL-08 | **EMI calculator** (`/emi`, flag `emi`, in the drawer): amount, rate, tenure → EMI, total interest, total paid, schedule. |
-| FR-TOOL-09 | **Prepayment calculator** (`/prepay`, flag `prepay`, in the drawer): loan details plus a prepayment and the choice "reduce tenure" or "reduce EMI" → new EMI or months, and interest saved. |
+| FR-TOOL-08 | **EMI calculator** (`/emi`, flag `emi`, on More › Tools and learning): amount, rate, tenure → EMI, total interest, total paid, schedule. |
+| FR-TOOL-09 | **Prepayment calculator** (`/prepay`, flag `prepay`, on More › Tools and learning): loan details plus a prepayment and the choice "reduce tenure" or "reduce EMI" → new EMI or months, and interest saved. |
 | FR-TOOL-10 | Other calculators inside the app: Payoff plan (Debts), Retirement, Compare/NPV, Budget, Goals (Savings), Cards view. |
 
 ### 3.15 Learn and quiz (LEARN)
@@ -523,14 +523,14 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 
 | ID | Requirement |
 |---|---|
-| FR-DATA-01 | Language and currency can be changed from the drawer and Profile; the change applies at once and is saved to the profile. |
+| FR-DATA-01 | Language and currency can be changed from the More page and Profile; the change applies at once and is saved to the profile. |
 | FR-DATA-02 | Currency choices: INR, AED, SAR, QAR, KWD, OMR, BHD, USD, GBP, EUR. Only the symbol and number format change. |
 | FR-DATA-03 | **Your data** offers: Download backup, Copy backup, Restore from file, Load sample data, Erase all data. (Clear samples is offered from the sample note on Home, the debts list and the end of the tour, not on this page.) |
 | FR-DATA-04 | The backup is a JSON file of debts, debt payments, investments, investment payments, goals and settings. (Gap: see 8.1.) |
 | FR-DATA-05 | Restore reads a backup file and puts its rows back. |
 | FR-DATA-06 | Erase all data needs two taps (tap, then confirm). It deletes debts, investments, goals and Split groups the user owns. (Gap: see 8.1.) |
 | FR-DATA-07 | Clear samples (Home sample note, debts list, tour end) deletes only sample rows (FR-ONB-14). |
-| FR-DATA-08 | Delete my account (drawer) removes everything (FR-AUTH-30–32). |
+| FR-DATA-08 | Delete my account (at the bottom of More) removes everything (FR-AUTH-30–32). |
 
 ### 3.18 Money Date (MD)
 
@@ -561,8 +561,8 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | ID | Requirement |
 |---|---|
 | FR-I18N-01 | Every piece of text the user sees has an English and a Malayalam version (about 2,000 text keys). |
-| FR-I18N-02 | The language switch in the drawer changes the whole app at once and is saved to the profile. |
-| FR-I18N-03 | Malayalam text uses Noto Sans / Noto Serif Malayalam, downloaded only when Malayalam is first used and then cached. |
+| FR-I18N-02 | The language switch on the More page changes the whole app at once and is saved to the profile. |
+| FR-I18N-03 | Malayalam text uses Noto Sans Malayalam (with Urbanist for Latin text), downloaded only when Malayalam is first used and then cached. |
 | FR-I18N-04 | Every screen must fit without clipping in Malayalam at 320 px, 360 px and 1280 px wide. |
 | FR-I18N-05 | A test fails the build if any key is missing in either language. |
 | FR-I18N-06 | Reminders and notifications are sent in the user's language. |
@@ -788,13 +788,13 @@ All data lives in Supabase Postgres. **Row Level Security (RLS) is on for every 
 | incomes | Other income (e.g. business profit) per month | Owner | |
 | credit_tabs | Shop tabs | Owner | Shop 1–60; purpose ≤ 80; at most 30 open per user; no sample flag |
 | tab_payments | Payments to shops | Owner | Note ≤ 120 |
-| split_groups, split_members, split_expenses, split_shares, split_settlements | Split groups and money | Members; only owner deletes group | Names 1–80; titles 1–120; invites 30/hour per inviter; realtime |
+| split_groups, split_members, split_expenses, split_expense_shares, split_settlements | Split groups and money | Members; only owner deletes group | Names 1–80; titles 1–120; invites 30/hour per inviter; realtime |
 | bpt_projects | Business projects, split rule, business details for documents | Partners read; owner writes settings | Name ≤ 80; description ≤ 500; business data ≤ 1 MB; closed projects refuse writes |
 | bpt_partners | Partners, shares, fees, invite email/phone, linked user, last seen | Partners | Shares total 100 where used |
 | bpt_products | Products | Partners | Spec ≤ 300 |
-| bpt_bills, bpt_bill_payments | Business bills and their payments, receipt path | Partners | Amounts < 1e10; receipt path pattern |
+| bpt_expenses, bpt_expense_payments | Business bills (expenses) and their payments, receipt path | Partners | Amounts < 1e10; receipt path pattern |
 | bpt_orders, bpt_order_lines, bpt_payments | Orders, lines (≤ 100 per order), customer payments | Partners | Qty < 1e8; address ≤ 300; phone ≤ 20; email ≤ 120 |
-| bpt_documents | Saved invoices/receipts (frozen snapshot, number, replaced-by) | Partners read; owner deletes | Data ≤ 1.5 MB; number ≤ 40; unique per project and type |
+| bpt_invoices | Saved invoices/receipts (frozen snapshot, number, replaced-by) | Partners read; owner deletes | Data ≤ 1.5 MB; number ≤ 40; unique per project and type |
 | bpt_payouts | Settle-up payouts between partners | Partners | |
 | bpt_activity | Activity log | Partners | Detail ≤ 2 KB; 200 newest kept per project |
 | app_notifications | Bell inbox entries (kind, text vars, link, read) | Owner | Vars ≤ 2 KB; link must start with `/` and be ≤ 200 chars; deleted after 60 days |
@@ -963,10 +963,10 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 
 | ID | Item | Why it matters / suggested fix |
 |---|---|---|
-| GAP-01 | **Backup is incomplete.** Download/Copy backup includes only debts, debt payments, investments, investment payments, goals and settings. It leaves out spends, shop tabs, tab payments, incomes, Split and Business data, and notifications. | A user restoring a backup loses everything else. Use the existing `export_my_data` function, or add the missing tables. |
-| GAP-02 | **Restore message over-promises.** The restore toast says spending comes back too, but spends are not in the backup. | Fix the text or the backup. |
-| GAP-03 | **Erase all data is incomplete.** It deletes debts, investments, goals and Split groups the user owns, but not spends, shop tabs, incomes, Business projects or notifications. | A user who "erases all data" still has data. Erase the other tables too (only account deletion currently removes everything). |
-| GAP-04 | **`export_my_data` is unused.** The full-export database function exists but no screen calls it. | Wire it to "Download backup". |
+| GAP-01 | **Backup is incomplete.** Download/Copy backup includes only debts, debt payments, investments, investment payments, goals and settings. It leaves out spends, shop tabs, tab payments, incomes, Split and Business data, and notifications. | **Fixed 21 Dec** (`20261221000100_your_data`): the backup is now the full `export_my_data` export (version 2 file). |
+| GAP-02 | **Restore message over-promises.** The restore toast says spending comes back too, but spends are not in the backup. | **Fixed 21 Dec** (`20261221000100_your_data`): the message now says exactly what comes back. |
+| GAP-03 | **Erase all data is incomplete.** It deletes debts, investments, goals and Split groups the user owns, but not spends, shop tabs, incomes, Business projects or notifications. | **Fixed 21 Dec** (`20261221000100_your_data`): `erase_my_data()` removes everything of the user's in one step; shared groups and projects the user owns stay view-only for the others; ones they joined, they leave. |
+| GAP-04 | **`export_my_data` is unused.** The full-export database function exists but no screen calls it. | **Fixed 21 Dec** (`20261221000100_your_data`): Download / Copy backup use it. |
 | GAP-05 | **Forgot password reveals whether a mobile number is registered.** | Accepted for now (rate-limited); could always show the same message. |
 | GAP-06 | **Personal bills "paid in full" is not enforced.** Only form text says so. | Add a database check if it must be a rule. |
 | GAP-07 | **No dedicated business bill reminder text.** Business bill reminders reuse the generic "due" text. | Add a `rem_biz_bill` text in both languages. |
@@ -976,7 +976,7 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 | GAP-11 | **Supabase free tier** pauses inactive projects and has small quotas. | Watch usage; upgrade before growth. |
 | GAP-12 | **Billing tables unused.** | Leave off until paid plans are decided. |
 | GAP-13 | **Invite emails are not sent.** Invites link automatically on sign-up; the inviter must tell the person. | Consider sending an invite email. |
-| GAP-14 | **UI/UX revamp** (section 9): built on branch `redesign-f`, waiting for the owner to review and merge. | Owner review. |
+| GAP-14 | **UI/UX revamp** (section 9): built and applied on 21 Dec. Small items left for later are listed in `HANDOFF.md` §17. | Later. |
 
 ### 8.2 Disagreements between older documents and the code (code wins)
 
@@ -1001,11 +1001,43 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 | D-17 | Offline writes | Original spec: all writes disabled offline | **Spends queue offline** in an outbox |
 | D-18 | Legacy copy | Prototype said data stays in the browser | Data is in Supabase (GAP-08) |
 
+### 8.3 Rows found on 21 Dec to differ from the code (code wins)
+
+Writing `SRS.md` and `BFRD.md` on 21 Dec, two reviewers checked every row here against the code.
+The navigation, Home, tour and "drawer" rows above are already corrected. These rows still say
+something the code doesn't do; read them as the right-hand column. `SRS.md` §8.3 and `BFRD.md`
+§7.0 list the same items.
+
+| Row | This document says | The code does |
+|---|---|---|
+| FR-ONB-08 | The tour points at five marked elements | Stop 5 points at the More tab link |
+| FR-UX-03 | Red only for late | Warnings use amber; the armed (confirm) delete button is also red |
+| FR-UX-06 | Home shows only three things | Three blocks, plus the greeting and any banners (announcement, sample note, habit, evening) |
+| FR-REM-08 | Renewal reminders for gold loans and insurance | Gold loans only |
+| BR-DEBT-04 | Gold is a lump-sum type | The lump-sum types are Pay Later, Money lent and Money borrowed |
+| BR-BIZ-03 | Pending = billed − received | Worked out per order |
+| BR-BIZ-13 | Invoice numbers count up | From a stored counter that skips numbers already used |
+| FR-BIZ-35 | Report totals show "pending" | They show "to pay" (unpaid bills) |
+| FR-CAL-02, FR-BIZ-20 | Orders show on the calendar | Only orders not yet delivered or cancelled |
+| BR-RET-04 | Other savings are added as they are | They are grown at the pre-retirement return first |
+| BR-AUTH-02 | "Kerala@2026" scores Good | It scores Strong (4) |
+| FR-ADM-02, NFR-SEC-03 | An Edge Function named `admin` | It is `admin-user-action`; admin reads go through `admin_*` RPCs and flags are written to `app_config` |
+| FR-ADM-04 | Users list filters and CSV download | Filters All / Admins / Active 7 days / Disabled / Demo; the CSV is copied to the clipboard |
+| FR-DATA-05 | Restore brings everything back | **Fixed 21 Dec** (`20261221000100_your_data`): restore replaces only personal data, in one step, and never touches Split or Business. |
+| FR-I18N-01 | About 2,000 text keys | 2,032 in each language (21 Dec) |
+| BR-FMT-04 | The report CSV uses CRLF line ends | LF |
+| DR-05 | Realtime on all shared tables | `bpt_expense_payments`, `credit_tabs` and `app_notifications` are not in realtime |
+| §5.2 | (Table names were wrong; now fixed above.) | Business details are in `bpt_business`; `expenses` has no client-id column (the client picks the row id); admins can also read `credit_tabs` and `tab_payments` |
+| NFR-CI-02 | Old test counts | See `HANDOFF.md` §7 "Last full run (21 Dec)" |
+
+New gap found the same day: shop-tab purchases are counted under "Savings / bank" in the monthly
+report's "by what paid" (`BFRD.md` GAP-15).
+
 ---
 
-## 9. Planned: UI/UX revamp "F · Midnight Minimal"
+## 9. UI/UX revamp "F · Midnight Minimal" (built)
 
-**Status: approved, built on branch `redesign-f` (not merged yet).** Full detail is in the separate UI/UX document. Summary:
+**Status: built on branch `redesign-f` (20–21 Dec 2026) and applied by the owner on 21 Dec.** Full detail is in `UI_UX_SPEC.md` Part B; what was built and every ruling is in `HANDOFF.md` §17. Summary:
 
 | ID | Requirement |
 |---|---|
@@ -1015,7 +1047,7 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 | FR-UX-04 | Font: **Urbanist** (Malayalam keeps Noto Sans Malayalam). Line icons sit in soft rounded tiles. |
 | FR-UX-05 | A labelled bottom tab bar: **Home / Spend / Debts / Business / More**. Everything not on a tab is under More. |
 | FR-UX-06 | Home shows only three things: safe to spend, the debt-free date, and what is due now. Everything else moves one level down. |
-| FR-UX-07 | "Add spend" is one tap away from anywhere and opens a number keypad. |
+| FR-UX-07 | "Add spend" is one tap away from anywhere (the + button, the Spend tab, Home's lime button). The drawn number keypad was **not** built: the existing amount field and category chips (now with icons) are used, to keep the offline queue and every test path. |
 | FR-UX-08 | Money is shown with ₹ in Indian format using tabular (equal-width) digits. |
 | FR-UX-09 | **Revamp rules:** no feature is removed (every FR above stays reachable); all existing tests stay green; both languages fit at 320/360/1280 px; accessibility (section 6.5) is kept. |
 

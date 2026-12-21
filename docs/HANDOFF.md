@@ -1,23 +1,30 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **20 Dec 2026, evening**. Version 2.0 (shop tabs, business bills paid later or in
-parts, the bell inbox with evening and month-end reminders, business reports) is merged to `main`
-(`0602c64`), committed by the owner to the public repo, and **live** at
-**https://gptech-ctrl.github.io/debt-free-Tracker/**. Read-only checks confirmed the live site and
-all four v2 tables in production. **Not yet confirmed:** that `send-reminders` was redeployed after
-v2 (§12, item 0).
+Last updated **21 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
+F · Midnight Minimal redesign** (§17): navy and lime look, five tabs (Home, Spend, Debts,
+Business, More), a More page in place of the side menu, and Home in three blocks. The redesign
+was built on branch `redesign-f` on 20–21 Dec, passed every check in §7, and the owner applied it
+to the repos with the update packages on 21 Dec (§15). It is **live** at
+**https://gptech-ctrl.github.io/debt-free-Tracker/** once the public repo's Pages deploy has run.
+The redesign changed nothing in Supabase (no migrations, no function changes).
 
-**What's happening now:** a full UI/UX revamp. The owner approved design direction
-**F · Midnight Minimal** (§17). Its screens are drawn but **not built** yet. The next step is the
-design doc, the plan, and then rebuilding the app in that style on a branch.
+**In progress (21 Dec):** the backup / restore / erase fix is built and tested on branch
+`claude/data-erase-restore`, delivered as update packages (§15). It adds one migration: after
+applying the package, run `npx supabase@2 db push --linked` once (adds columns and functions;
+changes no rows). Next: the v2.1 addendum (Causes, then the Business + button, then Add/Edit
+parity), each designed and approved first. Other open items are in §12: redeploy
+`send-reminders` if it wasn't done after v2, and read the two old failed GitHub Actions runs.
 
 **Companion documents (all in `docs/`):**
 
 | Document | What it is |
 |---|---|
 | `HANDOFF.md` (this file) | How to continue: set-up, release, history, decisions, open items |
-| `REQUIREMENTS.md` | Every feature, rule, calculation, data and non-functional requirement |
-| `UI_UX_SPEC.md` | Every screen and interaction today, plus the full F · Midnight Minimal redesign spec |
+| `REQUIREMENTS.md` | Product requirements: every feature, rule, calculation, data and non-functional requirement, with IDs (FR, BR, DR, NFR, SS) |
+| `SRS.md` | Software Requirements Specification: interfaces, every functional requirement by module with how it's verified, data model, non-functional requirements, test inventory (uses the `REQUIREMENTS.md` IDs) |
+| `BFRD.md` | Business and Functional Requirements Document: business context, objectives, personas, business processes, business requirements traced to the functional requirements and tests, business rules with worked examples |
+| `UI_UX_SPEC.md` | Every screen and interaction (Part A, before the redesign), plus the F · Midnight Minimal redesign spec (Part B, now built) |
 | `PROJECT_ARCHIVE.md` | Everything in one file: status, design board sources, all docs, code inventory, the owner's messages |
 | `BUILD_SPEC.md`, `SCREEN_STATES.md`, `GITHUB_PAGES.md`, `REEL_LINKS.md`, `superpowers/` | Original spec, the 10 screen states, hosting, reel links, each feature's design and plan |
 
@@ -49,14 +56,14 @@ Read the first four sections before changing anything. The full technical refere
 7. [Testing](#7-testing)
 8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
 9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
-10. [Full history, 7–20 Dec 2026](#10-full-history-720-dec-2026)
+10. [Full history, 7–21 Dec 2026](#10-full-history-721-dec-2026)
 11. [Decisions and their reasons](#11-decisions-and-their-reasons)
 12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
 13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
 14. [Documents and demos made outside the repo](#14-documents-and-demos-made-outside-the-repo)
 15. [Appendix: how the update packages work](#15-appendix-how-the-update-packages-work)
 16. [Technical reference: stack, architecture, data model, routes, security, performance, CI](#16-technical-reference)
-17. [UI/UX revamp: F · Midnight Minimal (approved, not built)](#17-uiux-revamp-f--midnight-minimal-approved-not-built)
+17. [UI/UX revamp: F · Midnight Minimal (built and applied)](#17-uiux-revamp-f--midnight-minimal-built-and-applied)
 
 ---
 
@@ -103,7 +110,7 @@ pnpm dev                  # user app :5173, admin :5174
 |---|---|
 | Live user app | https://gptech-ctrl.github.io/debt-free-Tracker/ (links use `#/`, e.g. `…/#/debts`) |
 | Live admin app | https://gptech-ctrl.github.io/debt-free-Tracker/admin/ |
-| Public repo (hosts the site) | https://github.com/gptech-ctrl/debt-free-Tracker. On the Mac: `~/Documents/GitHub/debt-free-Tracker` |
+| Public repo (hosts the site) | https://github.com/gptech-ctrl/debt-free-Tracker. On the Mac: **`~/Github/debt-free-tracker`** (the owner ran the update script there on 21 Dec). The script's built-in default `~/Documents/GitHub/debt-free-Tracker` does not exist on this Mac, so always pass the folder: `bash ~/Downloads/debt-free-public/update-public.sh ~/Github/debt-free-tracker`. To find a repo folder, list each git folder's GitHub address: `for d in $(find ~ -maxdepth 4 -type d -name .git 2>/dev/null); do r="$(dirname "$d")"; echo "$r -> $(git -C "$r" remote get-url origin 2>/dev/null)"; done` |
 | Private repo (the original) | `gptech-ctrl/debt-free`. On the Mac its folder is a different one from the public folder. Note that macOS treats `debt-free-tracker` and `debt-free-Tracker` as the **same** folder, so the update script refuses to write the private copy into the public folder. |
 | Supabase project | ref `wphfrmrqoejwsitbgcfy` ("Debt-Free Tracker Project"), free tier. URL `https://wphfrmrqoejwsitbgcfy.supabase.co` |
 | Hosting | GitHub Pages, built by `.github/workflows/pages.yml` on every push to `main` (about 2 min) |
@@ -374,6 +381,21 @@ the centre after 2.5 s.
       writes) and the `bpt_notify` trigger (other partners hear about bill payments and
       payments received);
     - export and erase include the new tables.
+13. `20261221000100_your_data` (21 Dec, More › Your data):
+    - `split_groups.locked_at`, `bpt_projects.locked_at`: a group or project left **view-only**
+      when its owner erased their data while others were in it. Client writes are refused
+      (hints `group_locked`, `project_locked`; a locked project is also closed); nobody can set
+      or clear the lock; the owner hand-off triggers skip locked rows (they stay owner-less);
+    - `erase_my_data()` (security definer): everything of the caller's in one step. Groups and
+      projects nobody else joined are deleted; owned shared ones are locked, pending invites
+      cancelled, the caller unlinked; ones the caller only joined, the caller leaves (name kept
+      on past entries). `created_by` / `actor` / `updated_by` cleared. Settings go back to the
+      sign-up defaults. Kept: profile, sign-in, avatar, language, currency, push devices and the
+      security logs. The app deletes receipt files of the projects it will delete first;
+    - `restore_my_data(jsonb)` + `restore_rows` (security **invoker**, so row-level security
+      checks every row: a doctored file can't reach someone else's card, tab or debt): replaces
+      only the personal sections present in the file, all or nothing; never Split, Business,
+      notifications or the profile. An id that is another account's → hint `backup_conflict`.
 
 ### Access rules
 
@@ -421,7 +443,7 @@ Run all checks in this order (each must pass):
 ```bash
 pnpm -s format        # then:
 pnpm -s lint && pnpm -s typecheck && pnpm -s test && pnpm -s build
-pkill -f "vite preview"; (cd apps/user && npx playwright test --trace off)    # 206 tests
+pkill -f "vite preview"; (cd apps/user && npx playwright test --trace off)    # 286 tests (280 run, 6 skipped by design), about 12 min
 (cd apps/admin && npx playwright test --trace off)                            # 22 tests
 (cd apps/user && pkill -f serve-static.mjs; pnpm -s e2e:pages && pnpm -s e2e:crawl)  # 5 + 76
 pnpm -s db:test && pnpm -s db:types && git diff --stat   # needs Postgres 15+ binaries
@@ -430,23 +452,29 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (18 Dec, layout sweep)
+### Last full run (21 Dec, after the F redesign)
 
 Everything passed:
 
 | Suite | Result |
 |---|---|
-| Unit: core | 180 |
-| Unit: api | 108 |
-| Unit: user | 44 |
+| Format, lint (0 warnings allowed), typecheck | pass |
+| Unit: core | 204 |
+| Unit: api | 131 |
+| Unit: user | 53 |
 | Unit: ui | 16 |
-| Unit: i18n | 7 |
+| Unit: i18n | 11 (includes `help-copy.test.ts`) |
 | Unit: admin | 5 |
-| User app e2e | 236 (phone + desktop, incl. the 6-run layout sweep) |
+| User app e2e | 280 passed, 6 skipped by design (phone + desktop, incl. the layout sweep at 320/360/1280 in English and Malayalam) |
 | Admin e2e | 22 |
 | Pages build | 5 |
 | Click-everything crawl | 76 |
+| `db:test`, `db:types` (no diff) | pass |
+| `demo:build` | pass |
+| Deno check of the 3 Edge Functions | pass |
 | `pnpm audit` | no known vulnerabilities |
+
+Before that: 18 Dec (layout sweep) and 20 Dec (v2.0) runs, also all green.
 
 SQL tests (`pnpm db:test`) passed, including `97_business_phone_invite` (capitals in an invited
 email), `98_split_delete` and `99_app_deletes`. **`99_app_deletes` runs every delete the app
@@ -476,7 +504,14 @@ for any new delete.** Deno check of the Edge Functions passed.
   - Savings switched off;
   - Escape after a click outside the card.
 - To check the Edge Functions with Deno in a sandbox: install deno from npm
-  (`npm i deno`), copy the functions, then run `deno check */index.ts`.
+  (`npm i deno`), copy `supabase/functions` to a scratch folder, then run
+  `deno check --node-modules-dir=auto */index.ts` there (without the flag Deno looks for a
+  `node_modules` folder and fails on `npm:@supabase/supabase-js@2`).
+- Don't leave a `vite preview` running from an earlier, stopped test run: Playwright reuses it
+  and tests a stale build. `pkill -f "vite preview"` before each run.
+- `crawl.spec.ts` reloads every screen before it clicks on it. A hash-only `goto` keeps the
+  page, and a sheet opened by the previous link (for example `/spend?add=today`) would cover the
+  next screen.
 - To check the live site without signing in:
   - fetch `https://gptech-ctrl.github.io/debt-free-Tracker/` and grep its `assets/App-*.js` /
     `index-*.js` for a new string;
@@ -495,7 +530,7 @@ for any new delete.** Deno check of the Edge Functions passed.
      `debt-free-private.zip` (§15). The owner unzips them into Downloads and runs:
 
      ```bash
-     bash ~/Downloads/debt-free-public/update-public.sh
+     bash ~/Downloads/debt-free-public/update-public.sh ~/Github/debt-free-tracker
      ```
 
      ```bash
@@ -549,7 +584,7 @@ Values are never written here; only where they are set.
 
 ---
 
-## 10. Full history, 7–20 Dec 2026
+## 10. Full history, 7–21 Dec 2026
 
 This is every request, in order, with what was done.
 
@@ -862,6 +897,65 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 - Also made: `docs/PROJECT_ARCHIVE.md`, one file with everything, committed on branch
   `claude/project-archive`. The push wasn't allowed from the session, so the branch is local
   only. Then `REQUIREMENTS.md`, `UI_UX_SPEC.md` and this update.
+- Before approving, the owner asked: "there are many options under the side navigation bar where
+  will those be placed? where will the profile option be placed?" Answer, drawn as an extra
+  board page (F-More): a **More** tab holds every menu item in four groups, with the profile
+  card at the top; the avatar opens it. Then: "approved, go ahead and build it".
+
+### 20–21 Dec: building F · Midnight Minimal
+
+- Plan: `docs/superpowers/plans/2026-12-20-redesign-f-midnight-minimal.md` (rulings Q1–Q15).
+  Built by Claude in one session on branch `redesign-f`, on top of `claude/project-archive`.
+- Commits, in order:
+  1. tokens, Urbanist and the base components (`a504623`);
+  2. sample data: call every sample set directly (`8fa4e62`), a real bug: the Savings, Split
+     and Business sample loaders registered themselves only when their screen code had loaded,
+     so with the menu gone Business samples went missing;
+  3. five tabs, the More page and Home in three blocks (`1da95a0`);
+  4. sign-in, category icons, app icon and theme colour (`466ceaa`);
+  5. admin sign-in card and loading screen (`0f7457f`);
+  6. `usePlanSummary` in its own file (`be5c6ca`, lint);
+  7. readable text on lime in dark mode, help copy for the new Home, docs (`3593790`);
+  8. a busy state on "Load sample data", and the crawler reloads each screen (`2f70fc7`);
+  9. this documentation update, `SRS.md` and `BFRD.md`.
+- Problems met and fixed on the way:
+  - Malayalam layout sweep failures after the font change: stat numbers didn't wrap (the global
+    `.num` is `nowrap`; `.stat > b` now wraps), a long Malayalam word overflowed (body has
+    `overflow-wrap: break-word`), the card buttons row overflowed (now wraps);
+  - axe contrast failures: the light `--ok` green darkened to `#17663F`; spend jar labels moved
+    to ink text with a coloured dot;
+  - I briefly overwrote `apps/user/src/more/more.module.css`, which other screens use; it was
+    restored and the More page got its own `MorePage.module.css`;
+  - `pwa.spec.ts` expected the old theme colour `#1D2BD8`; now `#0A1233`.
+- A fresh reviewer read the whole branch. No critical findings; the important ones (white text
+  on lime in dark mode, stale Home help text) were fixed with tests first. The rest is in §17
+  "Left for later".
+- Before and after screenshots of 8 screens in dark and light were sent to the owner as
+  `redesign-f-before-after.zip` (not in the repo).
+- Pushing from the session was refused twice: once by the session's safety check, then because
+  the owner's GitHub account wasn't connected to Claude. The owner applied the update packages
+  instead: the public package to `~/Github/debt-free-tracker` on 21 Dec (the default path
+  didn't exist), then committed and pushed. No Supabase change was needed.
+- Then the owner asked for a complete handoff, an SRS and a BFRD before deleting the chat:
+  this update, `docs/SRS.md` and `docs/BFRD.md`.
+
+### 21 Dec: Your data (backup, restore, erase) fixed
+
+- A new session read the four documents, cloned the public repo and fixed GAP-01–04 and
+  GAP-04a. Design: `docs/superpowers/specs/2026-12-21-your-data-backup-restore-erase-design.md`;
+  plan: `docs/superpowers/plans/2026-12-21-your-data-backup-restore-erase.md`.
+- The owner's rules: "erase all" means everything related to the user. A group or project the
+  user owns that others joined stays for them **view-only** (they can see it, nobody can edit or
+  add). One the user only joined: "Asha simply leaves, others keep working". Done with database
+  functions (the owner chose this over many app calls or an Edge Function).
+- Screens were shown as real-app screenshots (dark and light) and approved before building; the
+  build uses only existing components and styles (the Business banner style for the view-only
+  note, `small muted` for the erase line).
+- Backup files are now version 2 (`{ app, version: 2, exported_at, data }`); version 1 files
+  still restore (debts, savings, goals and settings; spends stay as they are).
+- Restore runs as the user (row-level security applies), which is safer than the spec's first
+  idea of a security-definer function; the closed-tab and "Paid from" cases are handled.
+- The session still couldn't push (GitHub not linked), so the work went out as update packages.
 
 ---
 
@@ -894,6 +988,17 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 
 **Needs the owner:**
 
+00. **After the redesign (21 Dec):**
+    - Check the live site on a phone in dark and light: Home, each tab, More, and a sheet.
+    - If the private repo hasn't been updated yet: unzip `debt-free-private.zip` and run
+      `bash ~/Downloads/debt-free-private/update-private.sh <private repo folder>`, then commit
+      and push.
+    - If a later Claude session must push: connect GitHub at https://claude.ai/connect-github
+      and install the Claude GitHub App on the repo, then start the session with that repo
+      selected.
+    - Decide the redesign rulings in §17 you want changed (for example one banner at a time on
+      Home, or a badge on the Business tab).
+
 0. **Version 2 follow-ups (20 Dec):**
    - Redeploy `send-reminders` if it wasn't done after v2. On the Mac:
      ```bash
@@ -905,13 +1010,19 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
    - The GitHub Actions runs CI #12 and Deploy #15 failed on the "delete fixes" push. Their
      details were never read, because the session got 403 from GitHub. Open each failed run and
      screenshot the step shown in red. Later runs (v2) went live, so these may already be fixed.
-   - **Backup and Erase gaps** (found 20 Dec while writing `REQUIREMENTS.md` §8.2):
-     - The in-app backup covers only debts, investments, goals and settings.
-     - "Erase all data" leaves spends, shop tabs, incomes, business projects and notifications.
-     - The restore message says spending comes back, but it doesn't.
-
-     Only account deletion and the unused `export_my_data` function cover everything. This
-     needs a fix.
+   - **Backup and Erase gaps: fixed 21 Dec** (branch `claude/data-erase-restore`, migration
+     `20261221000100_your_data`; see §6 item 13 and §10 "21 Dec: Your data"). Run
+     `npx supabase@2 db push --linked` after applying the package.
+     - Left for the owner: **Delete my account** still hands an owned shared group or project to
+       the earliest joined member (unchanged, by decision). A view-only group whose remaining
+       members later delete their accounts stays in the database with nobody in it (harmless,
+       invisible to everyone).
+     - People left in a view-only group or project can't leave it (there is no "leave" feature
+       yet); erasing their data or deleting the account takes them out.
+     - Restore puts rows back one at a time: about 1.6 s for 5,000 spends locally. A file with
+       20,000+ rows could reach Supabase's 8 s statement limit; batch it if that ever happens.
+     - Receipt files of a view-only project can be read but not added or removed (storage
+       policies use `bpt_folder_writable`).
    - Decide on the redesign open questions in `UI_UX_SPEC.md`. For example: should a nearly
      empty salary jar show red, or amber?
 
@@ -965,6 +1076,13 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
   - a sheet open when the owner closes the project vanishes without a message.
 - Possible next features from the reels: more Learn modules, a share card for progress,
   income tracking beyond salary.
+- Redesign follow-ups: see §17 "Left for later" (aria-current on the More tab, sample loaders
+  that ignore feature flags, no badge on the Business tab, tour stop 5 wording, two contrast
+  ratios just under 4.5:1). Also: sheets opened from the header (+, add expense) stay open when
+  you press Back to another screen; that was so before the redesign too.
+- Not built from the F drawings (on purpose, to keep every feature): the Loans / Cards / Shop
+  tab layout on Debts, the Add spend number keypad, month arrows on the report. The screens use
+  the F look with their existing structure.
 
 ---
 
@@ -986,6 +1104,8 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 | GitHub Desktop "index.lock: File exists" | Quit GitHub Desktop, run `rm -f .git/index.lock` in the repo, and reopen. |
 | Port 5173/5174 in use | An old `pnpm dev` is still running. Stop it, or close that terminal. |
 | No install option for the PWA | Not available in `pnpm dev`. Use the hosted site (HTTPS). On iPhone: Share → Add to Home Screen. |
+| `update-public.sh: No such file or directory` | The zip wasn't unzipped, or macOS named the folder `debt-free-public 2` because an older copy was there. Check with `ls -d ~/Downloads/debt-free-public*` and use the newest folder (quote names with spaces). |
+| `Can't find a GitHub Desktop repo at: …/Documents/GitHub/debt-free-Tracker` | That folder doesn't exist on this Mac. Pass the repo folder after the script name: `~/Github/debt-free-tracker` (see §2). |
 | Never paste URLs with `access_token` / `refresh_token` | If it happens, revoke that user's sessions: `delete from auth.sessions where user_id = (select id from auth.users where email = '…');` |
 
 ---
@@ -1006,7 +1126,13 @@ another account can't open them; export or share them from the original account 
 - **Design board** (20 Dec): every redesign direction, A to F, as phone screens. It's a private
   artifact on the original account: https://claude.ai/artifact/2Jf1yqAodZLEuAtHvzt4xK. Its
   source files and screenshots are in the repo at `docs/design/redesign-board/`. The F screens are fully described in `UI_UX_SPEC.md` Part B.
-- **Project archive** (20 Dec): `docs/PROJECT_ARCHIVE.md`, in the repo.
+- The same board has the **F-More** page (20 Dec): where every menu item goes, and where the
+  profile is, in the five-tab layout.
+- **Before and after screenshots** (21 Dec): `redesign-f-before-after.zip`, 16 side-by-side
+  images (8 screens, dark and light), sent to the owner as a file. Not in the repo; to make new
+  ones, build the old commit in a git worktree and screenshot both at 390px.
+- **Project archive** (20 Dec): `docs/PROJECT_ARCHIVE.md`, in the repo. It describes the app
+  before the redesign; this handoff, `SRS.md` and `BFRD.md` describe it after.
 - Whole-chat export as Markdown (9 Dec). This handoff now supersedes it.
 
 ---
@@ -1168,6 +1294,7 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 | `/learn/basics`, `/learn/safety`, `/learn/quiz` (also signed in) | `/savings/investments`, `/goals`, `/retirement`, `/compare`, `/budget` |
 | `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/report`, `/money-date`, `/reminders`, `/data` |
 | `/dev/gallery` (dev only) | `/profile`, `/password`, `/emi`, `/prepay`, `/help/start`, `/help/guides[/:id]`, `/help/faq` |
+| | `/more` (the More page), `/business`, `/business/:id`, `/notifications` |
 
 **Admin app:** `/signin`, `/forgot`, `/` (dashboard), `/users`, `/users/:id`, `/features`.
 
@@ -1255,9 +1382,11 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
   - Light and dark come from `light-dark()`; dark is navy `#0A1233`.
   - Buttons are pills; `.primary` is lime with navy text, used once per screen.
 - **Components:**
-  - AppHeader (props: onAdd, onHelp)
-  - TabNav
-  - Drawer
+  - AppHeader (props: onAdd, onHelp, onAvatarClick, avatarOpensDialog; on phones only the
+    logo shows, not the name)
+  - TabNav (labelled tabs; the active one has a pill and a bar in `--fill`)
+  - Drawer: the side drawer itself is no longer opened; its `DrawerItem` (with `sub` and
+    `chevron`) and `DrawerRow` build the rows of the More page
   - Sheet
   - Toast
   - Button, ConfirmButton
@@ -1325,8 +1454,11 @@ User app extras: `e2e:pages`, `e2e:crawl`.
 ### 16.12 Test inventory
 
 - **User e2e** (`apps/user/e2e`):
-  - a11y, admin-own-data, auth, cards, debts, design-system, drawer, empty, habits, help,
-    home, layout, nav, pwa, reminders, report, savings, speed, split;
+  - a11y, admin-own-data, auth, business, business-bills, business-invoice, business-more,
+    business-reports, cards, debts, design-system, empty, fit-sweep, habits, help, home,
+    layout, more (the five tabs and the More page), more-items (every former menu item opens
+    from More; was `drawer.spec.ts`), nav, notifications, pwa, reminders, report, savings,
+    speed, split, tabs;
   - states-denied, states-dev, states-forms, states-loader, states-offline, states-session;
   - tools, tour;
   - plus the Pages test and the click-everything crawl.
@@ -1335,7 +1467,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
   - `packages/core/test`: one file per area. It includes the spec's §21 reference values, so
     the maths matches the spec.
   - `packages/api/test`: mappers, debts form rules, sample data, client.
-  - `packages/i18n`: key parity and that every used key exists.
+  - `packages/i18n`: key parity, that every used key exists, and that the Home and Debts
+    help copy matches the screens (`help-copy.test.ts`).
   - `apps/user`: help search, outbox, drafts, and similar.
 - **SQL** (`supabase/tests`):
   - auth and profiles;
@@ -1345,17 +1478,19 @@ User app extras: `e2e:pages`, `e2e:crawl`.
   - auth support;
   - admin support;
   - security audit;
-  - spending;
-  - cards.
+  - spending, shop tabs, notifications;
+  - cards;
+  - business, bill payments, product specs, phone invites;
+  - split delete, and every delete the app makes (`99_app_deletes`).
 
 ### 16.13 Size
 
-The repo has about 525 tracked files and about 35,000 lines of TypeScript, plus 22 SQL
-migrations, 3 Edge Functions and about 2,000 text keys in each language.
+The repo has about 570 tracked files and about 49,000 lines of TypeScript, plus 22 SQL
+migrations, 3 Edge Functions and about 2,030 text keys in each language (21 Dec).
 
 ---
 
-## 17. UI/UX revamp: F · Midnight Minimal (built on branch `redesign-f`)
+## 17. UI/UX revamp: F · Midnight Minimal (built and applied)
 
 **Status:** design approved by the owner on 20 Dec ("F seems good"), then built on branch
 `redesign-f` (plan: `docs/superpowers/plans/2026-12-20-redesign-f-midnight-minimal.md`). The

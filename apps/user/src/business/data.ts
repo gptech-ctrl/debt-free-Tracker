@@ -59,6 +59,7 @@ export function useRefreshBiz() {
 export function bizErrorKey(e: unknown): Key {
   const hint = (e as { hint?: string } | null)?.hint;
   if (hint === 'project_closed') return 'bz_closed_banner';
+  if (hint === 'project_locked') return 'bz_locked_banner';
   if (hint === 'number_taken') return 'bz_number_taken';
   if (hint === 'overpaid') return 'bl_overpaid';
   if (hint === 'below_paid') return 'bl_below_paid';

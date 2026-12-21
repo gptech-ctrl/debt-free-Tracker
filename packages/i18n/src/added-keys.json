@@ -1269,5 +1269,9 @@
   "hm_afternoon",
   "hm_evening",
   "hm_due",
-  "hm_pct"
+  "hm_pct",
+  "erase_note",
+  "err_backup_conflict",
+  "split_locked",
+  "bz_locked_banner"
 ]

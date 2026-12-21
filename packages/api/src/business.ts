@@ -134,6 +134,8 @@ export interface ProjectRecord {
   me: string | null;
   isOwner: boolean;
   closed: boolean;
+  /** View-only for good: its owner erased their data while others were in it. */
+  locked: boolean;
   core: BizProject;
   summary: BizSummary;
   stats: Record<string, { sold: number; margin: number | null }>;
@@ -288,6 +290,7 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     me: mine?.id ?? null,
     isOwner: mine?.role === 'owner',
     closed: r.project.status === 'closed',
+    locked: r.project.locked_at != null,
     core,
     summary: bizSummary(core),
     stats: productStats(core),

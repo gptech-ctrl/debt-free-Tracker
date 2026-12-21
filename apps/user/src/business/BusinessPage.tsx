@@ -286,7 +286,9 @@ function Project() {
           </NavLink>
         ))}
       </nav>
-      {p.closed && <p className={styles.banner}>{t('bz_closed_banner')}</p>}
+      {p.closed && (
+        <p className={styles.banner}>{t(p.locked ? 'bz_locked_banner' : 'bz_closed_banner')}</p>
+      )}
       <Routes>
         <Route index element={<Overview p={p} />} />
         <Route path="expenses" element={<Expenses p={p} />} />
