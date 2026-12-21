@@ -9,11 +9,11 @@ import {
   type Fund,
   type Jar,
 } from '@dft/core';
-import { Chip, Field, FieldGrid, useToast } from '@dft/ui';
+import { Chip, Field, FieldGrid, Icon, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import { useSpendActions } from './data';
-import { JAR_COLORS, useCategoryName } from './categories';
+import { CATEGORY_ICON, JAR_COLORS, useCategoryName } from './categories';
 import { cardLabel, useOpenCards, usePaidFrom } from './paidFrom';
 import { useOpenTabs } from './tabsData';
 import styles from './spend.module.css';
@@ -161,7 +161,8 @@ export function SpendForm({
       </p>
       {JAR_KEYS.map((jar) => (
         <div key={jar} className={styles.chipRow}>
-          <span className={styles.jarTag} style={{ color: JAR_COLORS[jar] }}>
+          <span className={styles.jarTag}>
+            <i style={{ background: JAR_COLORS[jar] }} aria-hidden="true" />
             {t(`jar_${jar}`)}
           </span>
           <div role="group" aria-label={t(`jar_${jar}`)} className={styles.chips}>
@@ -169,11 +170,13 @@ export function SpendForm({
               .filter((f) => f.jar === jar)
               .map((f) => (
                 <Chip key={f.id} disabled={busy} onClick={() => void log(jar, fundCategory(f.id))}>
+                  <Icon name="c_saved" size={16} />
                   {f.name}
                 </Chip>
               ))}
             {SPEND_CATEGORIES.filter((c) => c.jar === jar).map((c) => (
               <Chip key={c.key} disabled={busy} onClick={() => void log(jar, c.key)}>
+                <Icon name={CATEGORY_ICON[c.key]} size={16} />
                 {t(`spc_${c.key}`)}
               </Chip>
             ))}

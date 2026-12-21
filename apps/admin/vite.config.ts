@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => ({
           name: 'Debt-Free Tracker Admin',
           short_name: 'DFT Admin',
           theme_color: '#14110f',
-          background_color: '#ffffff',
+          background_color: '#0a1233',
           display: 'standalone',
           start_url: mode === 'pages' ? './' : '/',
           scope: mode === 'pages' ? './' : '/',

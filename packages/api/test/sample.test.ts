@@ -15,3 +15,50 @@ describe('sampleDebts', () => {
     expect(s.find((x) => x.row.type === 'paylater')!.row.due_date).toBe('2026-12-15');
   });
 });
+
+/** A stand-in client that answers every call with rows that have ids, and records each table. */
+function recordingClient() {
+  const tables: string[] = [];
+  let n = 0;
+  const rows = () => {
+    const a = Array.from({ length: 30 }, () => ({ id: `id-${++n}` })) as unknown[] & {
+      id?: string;
+      user?: { id: string };
+    };
+    a.id = `id-${++n}`;
+    a.user = { id: 'me' };
+    return a;
+  };
+  const chain = (): unknown =>
+    new Proxy(function () {}, {
+      get: (_t, k) =>
+        k === 'then'
+          ? (ok: (v: unknown) => void) => ok({ data: rows(), error: null })
+          : () => chain(),
+      apply: () => chain(),
+    });
+  const client = new Proxy(
+    {},
+    {
+      get: (_t, k) =>
+        k === 'from'
+          ? (t: string) => {
+              tables.push(t);
+              return chain();
+            }
+          : chain(),
+    },
+  );
+  return { client, tables };
+}
+
+describe('loadSample', () => {
+  it('fills every sample set, even if no screen code has loaded (imports sample.ts alone)', async () => {
+    const { loadSample } = await import('../src/sample');
+    const { client, tables } = recordingClient();
+    await loadSample(client as never, new Date(2026, 11, 7));
+    expect(tables).toEqual(expect.arrayContaining(['debts', 'investments', 'goals']));
+    expect(tables).toContain('split_groups');
+    expect(tables).toContain('bpt_projects');
+  });
+});

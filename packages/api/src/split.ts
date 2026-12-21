@@ -13,7 +13,6 @@ import {
 import type { DftClient } from './client';
 import type { Tables, TablesInsert } from './database.types';
 import { shareRows, splitGroupFromRows } from './mappers';
-import { registerSampleClearer, registerSampleLoader } from './sample';
 
 export type MemberRow = Tables<'split_members'>;
 export type ExpenseRow = Tables<'split_expenses'>;
@@ -303,7 +302,7 @@ export async function trackInDebts(
 }
 
 // ---------------------------------------------------------------- sample groups (§7.15)
-async function loadSampleSplit(client: DftClient, today: Date): Promise<void> {
+export async function loadSampleSplit(client: DftClient, today: Date): Promise<void> {
   const uid = (await client.auth.getUser()).data.user?.id;
   if (!uid) return;
   const y = today.getFullYear();
@@ -375,7 +374,6 @@ async function loadSampleSplit(client: DftClient, today: Date): Promise<void> {
       await saveSettlement(client, gid, { from: ids[f]!, to: ids[to]!, amount, date: d(k, dd) });
   }
 }
-registerSampleLoader(loadSampleSplit);
-registerSampleClearer(async (client) => {
+export async function clearSampleSplit(client: DftClient): Promise<void> {
   must(await client.from('split_groups').delete().eq('is_sample', true));
-});
+}

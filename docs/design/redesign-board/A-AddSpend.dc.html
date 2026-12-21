@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledger add spend</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #6B6F6D; font-family: Geist, system-ui, sans-serif; color: #111312; position: relative; overflow: hidden; font-variant-numeric: tabular-nums">
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 790px; background: #FFFFFF; border-radius: 20px 20px 0 0; box-sizing: border-box; padding: 8px 20px 24px; display: flex; flex-direction: column; gap: 14px">
+    <div style="width: 40px; height: 4px; border-radius: 2px; background: #D9DCDA; align-self: center"></div>
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <h1 style="margin: 0; font-size: 17px; font-weight: 600">Add spend</h1>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <button style="height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid #D9DCDA; background: #FFFFFF; font-size: 13px; color: #111312">Today</button>
+        <a href="Main.dc.html" aria-label="Close" style="width: 44px; height: 44px; display: grid; place-items: center; color: #111312"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 2px">
+      <div style="display: flex; align-items: baseline; gap: 4px"><span style="font-size: 32px; color: #5F6662; font-weight: 500">₹</span><span style="font-size: 64px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">450</span><span style="width: 2px; height: 52px; background: #111312; margin-left: 2px; align-self: center"></span></div>
+      <span style="font-size: 13px; color: #5F6662">₹1,480 still safe to spend today</span>
+    </div>
+
+    <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #5F6662">What for (optional)
+      <input value="Tea and snacks with team" style="height: 44px; border: 0; border-bottom: 1px solid #D9DCDA; font: inherit; font-size: 15px; color: #111312; padding: 0; outline: none">
+    </label>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #5F6662">Category</span>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button aria-pressed="true" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #111312; background: #111312; color: #FFFFFF; font-size: 13px; font-weight: 500">Food</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; color: #111312; font-size: 13px">Travel</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; color: #111312; font-size: 13px">Groceries</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; color: #111312; font-size: 13px">Bills</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; color: #111312; font-size: 13px">Home</button>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; color: #111312; font-size: 13px">Other</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <span style="font-size: 12px; color: #5F6662">Paid with</span>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #D9DCDA; border-radius: 10px; overflow: hidden">
+        <button style="height: 40px; border: 0; border-right: 1px solid #D9DCDA; background: #FFFFFF; font-size: 13px; color: #111312">Cash</button>
+        <button aria-pressed="true" style="height: 40px; border: 0; border-right: 1px solid #D9DCDA; background: #F1F2F1; font-size: 13px; font-weight: 600; color: #111312">UPI</button>
+        <button style="height: 40px; border: 0; border-right: 1px solid #D9DCDA; background: #FFFFFF; font-size: 13px; color: #111312">Card</button>
+        <button style="height: 40px; border: 0; background: #FFFFFF; font-size: 13px; color: #111312">Shop tab</button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: auto">
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">1</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">2</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">3</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">4</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">5</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">6</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">7</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">8</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">9</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">00</button>
+      <button style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; font-size: 22px; font-weight: 500; color: #111312">0</button>
+      <button aria-label="Delete digit" style="height: 48px; border: 0; border-radius: 10px; background: #F4F5F4; color: #111312; display: grid; place-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z"/><path d="M12 9l5 6M17 9l-5 6"/></svg></button>
+    </div>
+    <a href="Main.dc.html" style="height: 52px; border-radius: 26px; background: #111312; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; text-decoration: none">Save ₹450</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

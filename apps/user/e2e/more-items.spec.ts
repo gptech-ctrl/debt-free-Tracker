@@ -16,10 +16,15 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
 }
 
-const drawer = (page: Page) => page.getByRole('dialog', { name: 'Menu' });
+const drawer = (page: Page) => page.getByRole('region', { name: 'More' });
 async function openItem(page: Page, name: string) {
   await page.getByRole('button', { name: 'Menu' }).first().click();
-  await drawer(page).getByRole('button', { name, exact: true }).click();
+  // Profile is the card at the top of More; everything else is a row.
+  if (name === 'Profile')
+    await drawer(page)
+      .getByRole('link', { name: /asha@example\.com/ })
+      .click();
+  else await drawer(page).getByRole('button', { name, exact: true }).click();
 }
 
 test.beforeEach(async ({ page }) => {

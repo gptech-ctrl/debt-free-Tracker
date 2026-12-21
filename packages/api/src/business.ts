@@ -17,7 +17,6 @@ import {
 } from '@dft/core';
 import type { DftClient } from './client';
 import type { Json, Tables, TablesUpdate } from './database.types';
-import { registerSampleClearer, registerSampleLoader } from './sample';
 
 export type ProjectRow = Tables<'bpt_projects'>;
 export type PartnerRow = Tables<'bpt_partners'>;
@@ -1016,7 +1015,7 @@ export function plumCakeSample(today: Date): PlumCake {
   };
 }
 
-async function loadSampleBusiness(client: DftClient, today: Date): Promise<void> {
+export async function loadSampleBusiness(client: DftClient, today: Date): Promise<void> {
   const uid = (await client.auth.getUser()).data.user?.id;
   if (!uid) return;
   const s = plumCakeSample(today);
@@ -1095,7 +1094,6 @@ async function loadSampleBusiness(client: DftClient, today: Date): Promise<void>
       });
   }
 }
-registerSampleLoader(loadSampleBusiness);
-registerSampleClearer(async (client) => {
+export async function clearSampleBusiness(client: DftClient): Promise<void> {
   must(await client.from('bpt_projects').delete().eq('is_sample', true));
-});
+}

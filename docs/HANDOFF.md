@@ -1,13 +1,25 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **20 Dec 2026**, at the merge of `v2-tabs-bills` (version 2.0: shop tabs, business
-bills paid later or in parts, the bell inbox with evening and month-end reminders, business
-reports). Everything up to `ccef442` ("Merge help-tour") is live at
-**https://gptech-ctrl.github.io/debt-free-Tracker/**.
-The Business tracker migration (`20261218000100`) is applied in production. Newer migrations
-(`…18000200` to `…18000500`, and the v2 migration `20261220000100_v2_tabs_bills`) are on `main`
-and **not yet pushed**: run `npx supabase@2 db push --linked`, then **redeploy
-`send-reminders`** (§8 step 4: v2 changed it), then publish as usual (§8).
+Last updated **20 Dec 2026, evening**. Version 2.0 (shop tabs, business bills paid later or in
+parts, the bell inbox with evening and month-end reminders, business reports) is merged to `main`
+(`0602c64`), committed by the owner to the public repo, and **live** at
+**https://gptech-ctrl.github.io/debt-free-Tracker/**. Read-only checks confirmed the live site and
+all four v2 tables in production. **Not yet confirmed:** that `send-reminders` was redeployed after
+v2 (§12, item 0).
+
+**What's happening now:** a full UI/UX revamp. The owner approved design direction
+**F · Midnight Minimal** (§17). Its screens are drawn but **not built** yet. The next step is the
+design doc, the plan, and then rebuilding the app in that style on a branch.
+
+**Companion documents (all in `docs/`):**
+
+| Document | What it is |
+|---|---|
+| `HANDOFF.md` (this file) | How to continue: set-up, release, history, decisions, open items |
+| `REQUIREMENTS.md` | Every feature, rule, calculation, data and non-functional requirement |
+| `UI_UX_SPEC.md` | Every screen and interaction today, plus the full F · Midnight Minimal redesign spec |
+| `PROJECT_ARCHIVE.md` | Everything in one file: status, design board sources, all docs, code inventory, the owner's messages |
+| `BUILD_SPEC.md`, `SCREEN_STATES.md`, `GITHUB_PAGES.md`, `REEL_LINKS.md`, `superpowers/` | Original spec, the 10 screen states, hosting, reel links, each feature's design and plan |
 
 This document is for anyone continuing the work: you, a developer, or a Claude session on
 another account. It covers:
@@ -37,13 +49,14 @@ Read the first four sections before changing anything. The full technical refere
 7. [Testing](#7-testing)
 8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
 9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
-10. [Full history, 7–18 Dec 2026](#10-full-history-718-dec-2026)
+10. [Full history, 7–20 Dec 2026](#10-full-history-720-dec-2026)
 11. [Decisions and their reasons](#11-decisions-and-their-reasons)
 12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
 13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
 14. [Documents and demos made outside the repo](#14-documents-and-demos-made-outside-the-repo)
 15. [Appendix: how the update packages work](#15-appendix-how-the-update-packages-work)
 16. [Technical reference: stack, architecture, data model, routes, security, performance, CI](#16-technical-reference)
+17. [UI/UX revamp: F · Midnight Minimal (approved, not built)](#17-uiux-revamp-f--midnight-minimal-approved-not-built)
 
 ---
 
@@ -123,25 +136,26 @@ default).
 - Privacy and Terms pages.
 - The free money tools and Learn work without an account (below).
 
-**Signed in.** Bottom tabs on phones, top tabs on wide screens. The profile drawer opens from
-the avatar.
+**Signed in.** Five labelled tabs (bottom on phones, top on wide screens): Home, Spend, Debts,
+Business (only when its flag is on) and More. The avatar opens More. (Before the F redesign
+these lived in a profile drawer.)
 
 | Area | What it does |
 |---|---|
-| Home | Debt-free date (hero), payoff chart against minimum-only payments, four stat tiles, "safe to spend today", progress and streak, card bill prompts, habit banners, money tools, sample data load and clear |
+| Home | Three blocks: "safe to spend today" with a lime Add an expense button; the debt-free month card (opens Debts) with a thin bar; **Due now** (card bill prompts, open shop tabs, then each debt and investment due once, with Mark paid). Above them: greeting, announcement, sample-data note, habit and evening banners. The empty Home keeps the money tools and sample data load. The payoff chart, the four stat tiles, progress and the monthly summary are on **Debts**. |
 | Debts | My debts: loans, gold loans, credit cards, chitty/kuri, Pay Later, money lent and borrowed. Payments with undo. Payoff plan (avalanche or snowball, plus extra each month). Breakdown. **Credit cards**: limit, issuing bank, statement day; asks for the bill the day after each statement date. **A new card asks for its details first; the current bill comes later.** |
 | Savings | Investments and insurance (SIP, RD, FD, PPF, NPS, policies; dues with Mark paid), Goals (timeline, "need it by"), Retirement planner, Compare (NPV), Budget rules (**Salary jars 50/30/20** by default) |
 | Split | Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
 | Calendar | Every EMI, bill, SIP and goal deposit by month, plus business order delivery dates |
-| **Business tracker** (`/business`, drawer item just above the EMI calculator) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Partners are invited by email or mobile number (a number links an account that already has it; email also links at sign-up). Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), a **Products** tab (name, specification, rate, cost, margin), orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
+| **Business tracker** (`/business`, its own tab, plus a row in More › Money) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Partners are invited by email or mobile number (a number links an account that already has it; email also links at sign-up). Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), a **Products** tab (name, specification, rate, cost, margin), orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
 | Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). |
 | Monthly report (`/report`) | Income, spent, saved, debts paid (card bills left out, because their spends are already in Spent), left over, by category, by what paid. CSV and print. |
 | Money Date | A monthly 15-minute checklist with a reminder |
 | Reminders | Web push before due dates, or add due dates to the phone calendar (.ics) |
 | Your data | Backup, restore, sample data, erase everything |
-| Profile, change password, language, currency, EMI calculator, prepayment calculator, install the app, delete my account | in the drawer |
-| **Help** (`/help`) | Getting started (5 steps), a guide for each of 20 features (`/help/guides/<id>`; guides for switched-off features are hidden), and an FAQ of 20 questions with typo-tolerant search. The **?** button in the header opens the guide for the current screen. |
-| **Guided tour** | Offered right after sign-up, before the "install the app" prompt. It loads sample data only if the account has none of its own. 6 stops (5 if Savings is switched off), with Back, Next and Skip, and Escape to end. At the end, "Clear samples and start mine" or "Keep exploring". It can be replayed from Help. Done or skipped is stored per device in localStorage `dft.tour.<uid>`. |
+| **More** (`/more`) | Profile card (opens `/profile`), then groups: Money (Savings, Split, Calendar, Monthly report, Money Date, Business), Tools and learning (free money tools, EMI, prepayment, Learn), Settings (Reminders, Language, Currency, Your data, Change password, Install), Help (Help, Admin console for admins). Sign out and Delete my account at the bottom. Flagged items hide when their flag is off. |
+| **Help** (`/help`) | Getting started (5 steps), a guide for each of 25 features (`/help/guides/<id>`; guides for switched-off features are hidden), and an FAQ of 26 questions with typo-tolerant search. The **?** button in the header opens the guide for the current screen. |
+| **Guided tour** | Offered right after sign-up, before the "install the app" prompt. It loads sample data only if the account has none of its own. 6 stops (stop 5 is the More tab), with Back, Next and Skip, and Escape to end. At the end, "Clear samples and start mine" or "Keep exploring". It can be replayed from Help. Done or skipped is stored per device in localStorage `dft.tour.<uid>`. |
 | Free money tools (`/tools/rules`, `/loan`, `/small`, `/hike`) | No account needed. Numbers can be prefilled from the link (for reels and DMs). |
 | Learn (`/learn/basics`, `/safety`, `/quiz`) | 10 money rules, a safety-net module, a 60-second quiz with a shareable score card |
 
@@ -170,7 +184,7 @@ Stored in `app_config.features` and set in the admin app. All are on by default.
 | `split`, `calendar` | those tabs |
 | `emi`, `prepay` | the calculators |
 | `currency` | the currency picker |
-| `business` | the Business tracker (drawer item, route, calendar deliveries, help guide) |
+| `business` | the Business tracker (tab, More row, route, calendar deliveries, help guide) |
 
 Help hides guides for switched-off features, and the tour skips the Savings stop when Savings
 is off.
@@ -272,7 +286,8 @@ In dev and test builds only, `?state=<name>` previews each state.
 
 ```
 apps/user/src
-  app/        Shell (header, tabs, drawer, install/welcome, the ? button), install UI
+  app/        Shell (header, five tabs, install/welcome, the ? button), install UI
+  more/       the More page (every former drawer item)
   auth/       sign in/up, verify email, forgot/set password, Turnstile
   home/ debts/ savings/ split/ calendar/ spend/ report/ habits/ more/
   help/       HelpPage, guides.ts (feature map), search.ts (FAQ search + route→guide)
@@ -291,7 +306,7 @@ packages/api    Supabase queries per area, mappers, database.types.ts, timedFetc
 packages/ui     tokens, styles, components (AppHeader with onAdd/onHelp, Sheet, Drawer,
                 Form/FieldGrid with subgrid alignment, Stats, Charts, Skeleton, Toast…), icons
 packages/i18n   en.json, ml.json, added-keys.json, t()
-supabase/       migrations (16), tests (SQL), functions (3 + _shared), templates, config.toml
+supabase/       migrations (22), tests (SQL), functions (3 + _shared), templates, config.toml
 scripts/        db-test.sh, gen-db-types.mjs, copy-core-to-functions.mjs, pages-finish.mjs,
                 serve-static.mjs
 reference/      original prototype HTML
@@ -348,7 +363,7 @@ the centre after 2.5 s.
     luck of order). Removing one member who is in an expense is still refused.
 12. `20261220000100_v2_tabs_bills` (version 2.0, spec
     `docs/superpowers/specs/2026-12-20-v2-tabs-bills-reports-design.md`):
-    - `credit_tabs` and `tab_payments` (shop tabs; owner only, 50 open tabs at most, a closed
+    - `credit_tabs` and `tab_payments` (shop tabs; owner only, 30 open tabs at most, a closed
       tab takes no purchases: hint `tab_closed`), and `expenses.tab_id` (purchases on a tab are
       ordinary spends);
     - `bpt_expense_payments` (each payment towards a business bill and who paid it; never more
@@ -377,7 +392,7 @@ the centre after 2.5 s.
 - **`admin-user-action`:** every action is audited and the last-admin rule applies. Demo data
   only works when `ALLOW_DEMO` is set.
 - **`send-reminders`:**
-  - Runs every 15 minutes via pg_cron.
+  - Runs every 30 minutes via pg_cron.
   - Protected by the `x-cron-secret` header.
   - Sends web push in each user's chosen time window, each reminder once.
   - Also sends the card statement reminders.
@@ -534,7 +549,7 @@ Values are never written here; only where they are set.
 
 ---
 
-## 10. Full history, 7–18 Dec 2026
+## 10. Full history, 7–20 Dec 2026
 
 This is every request, in order, with what was done.
 
@@ -768,6 +783,86 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 - Invites: the email match for existing accounts was case-sensitive; fixed in migration
   `…000400` (§6), with SQL tests.
 
+### 19–20 Dec: version 2.0
+
+- The owner sent a v2 PRD: shop credit tabs (buy now, pay the shop later), business bills paid
+  later or in parts, reminders with an in-app bell inbox, and business reports. They explained
+  shop tabs in detail, then said "write the design and plan and show me the designs first and get
+  my approval".
+- Design with 17 mockups: `docs/superpowers/specs/2026-12-20-v2-tabs-bills-reports-design.md`
+  (mockups in `v2-mockups/`). Plan: `docs/superpowers/plans/2026-12-20-v2-tabs-bills-reports.md`,
+  11 tasks. The owner: "yes approved, go ahead and build it".
+- Built test-first on `v2-tabs-bills`:
+  - **core:** tab totals, and tab dues in net worth; bills paid in parts, with settle-up sharing
+    cash profit so balances add to zero; report periods (including the financial year), partner
+    matching, report totals and CSV; evening, month-end and business-bill reminder kinds.
+  - **database** (migration `20261220000100_v2_tabs_bills`):
+    - `credit_tabs` and `tab_payments`;
+    - business bill payments, with existing bills backfilled as paid;
+    - `app_notifications` (the bell);
+    - export.
+
+    SQL tests are `85_tabs`, `86_notifications` and `95b_bill_payments`.
+  - **api + FakeSupabase v2;** screens for shop tabs, bills to pay, the bell and its settings,
+    and business reports; Help guides for each.
+  - **`send-reminders`:**
+    - writes a bell row for every reminder, for every user, with or without push;
+    - adds evening and month-end reminders, and business bills due;
+    - removes bell rows older than 60 days;
+    - pages through every table and works 10 users at a time.
+- Rulings made during the build, with their cost if wrong:
+  - Add spend keeps one "Paid from" select, with open tabs in an "On a shop tab" group, instead
+    of a three-way segment. If the owner wants the segment, it's a small UI change.
+  - Opening a tab stays on Spending. The cost is one extra tap.
+  - Editing a fully paid single-payment bill moves that payment. A bill with several payments
+    can't go below what's already paid.
+  - Every reminder writes a bell row and counts as sent even if the push fails.
+  - On phones at or under 380px, the header buttons are 34–38px.
+  - Business reports use one responsive project list; the PDF carries the full table.
+- Final review: no Critical findings. Fixes, each with a test:
+  - report keys had overwritten the Monthly report's text (now `br_*`);
+  - one person across projects in reports;
+  - the 1,000-row cap in reminders;
+  - the on-the-day business bill reminder;
+  - users without a saved time zone (now IST, and the phone's time zone is saved);
+  - work runs 10 users at a time;
+  - a bill form check before sending;
+  - a failed bell write was logged as sent.
+
+  Deferred minor: editing a single-payment bill makes two calls, so a network failure leaves a
+  half change; retrying heals it.
+- Merged as `0602c64`. The owner committed it to the public repo, and the site went live. Read-only
+  probes confirmed the four v2 tables in production. Redeploying `send-reminders` is still
+  unconfirmed (§12).
+- In the same days, the owner's update script failed with "No such file" because the zip hadn't
+  been unzipped. The fix was to unzip first (`unzip -o`).
+
+### 20 Dec: UI/UX revamp (design stage)
+
+- The owner: "The UI is very poor, on a first glance any one could say its ai generated one…
+  act as a UI/UX specialist like a UI/UX head and revamp the application".
+- What was wrong: a generic blue hero, a grid of 10 grey tool cards on Home, Home about 4,679px
+  long, dues shown three times, every card the same weight, and a toast covering content.
+- A design board (a private Claude artifact, see §14) was made with directions A Ledger,
+  B Momentum and C Neighbourhood. Then:
+  - from the owner's Dribbble reference (navy, lime, white card, pill tab bar) and the note
+    "need way to show the credit cards": D Midnight, with an interactive Credit cards screen;
+  - the owner tried a Figma Community kit ("FinWise"). Claude can't open Community links. The
+    owner then sent a 28 MB SVG paste (too long to read) and two zips of PNGs (77 screens, light
+    and dark). Analysis: borrow its structure, not its look. It repeats the balance block on
+    every screen, has poor contrast (blue on green is about 1.5:1), buries Add expense, has an
+    icon-only tab bar, and has nothing for debts, cards or business;
+  - E Mint (FinWise-inspired, fixed): the owner felt "something's not feeling good". They named
+    the problems as too much green, looks like a template, too busy, and colours clash. "D seems
+    oky but… icons are there in E that I like; I like a simple minimalist design that doesn't make
+    the user feel like over complicated."
+  - **F · Midnight Minimal**: D's look, E's icons, much less on each screen. Home, Credit cards,
+    Add spend and Debts, then Spending, Business project, Monthly report and Sign in, each in dark
+    and light. The owner: "F seems good". Details in §17 and `UI_UX_SPEC.md`.
+- Also made: `docs/PROJECT_ARCHIVE.md`, one file with everything, committed on branch
+  `claude/project-archive`. The push wasn't allowed from the session, so the branch is local
+  only. Then `REQUIREMENTS.md`, `UI_UX_SPEC.md` and this update.
+
 ---
 
 ## 11. Decisions and their reasons
@@ -798,6 +893,27 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 ## 12. Known gaps, open items, ideas
 
 **Needs the owner:**
+
+0. **Version 2 follow-ups (20 Dec):**
+   - Redeploy `send-reminders` if it wasn't done after v2. On the Mac:
+     ```bash
+     cd ~/github/debt-free-tracker
+     ```
+     ```bash
+     node scripts/copy-core-to-functions.mjs && npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy
+     ```
+   - The GitHub Actions runs CI #12 and Deploy #15 failed on the "delete fixes" push. Their
+     details were never read, because the session got 403 from GitHub. Open each failed run and
+     screenshot the step shown in red. Later runs (v2) went live, so these may already be fixed.
+   - **Backup and Erase gaps** (found 20 Dec while writing `REQUIREMENTS.md` §8.2):
+     - The in-app backup covers only debts, investments, goals and settings.
+     - "Erase all data" leaves spends, shop tabs, incomes, business projects and notifications.
+     - The restore message says spending comes back, but it doesn't.
+
+     Only account deletion and the unused `export_my_data` function cover everything. This
+     needs a fix.
+   - Decide on the redesign open questions in `UI_UX_SPEC.md`. For example: should a nearly
+     empty salary jar show red, or amber?
 
 1. **Confirm production migrations** `…000400_admin_users_paged`,
    `…20261217000100_cards_paid_with` and the new `…20261218000100_business_tracker` are
@@ -887,6 +1003,10 @@ another account can't open them; export or share them from the original account 
 - HTML browser demo (9 Dec): the same as `pnpm demo:build`.
 - Test report (10 Dec): 460 checks, all passing, 11 defects fixed. The test counts have grown
   since (§7).
+- **Design board** (20 Dec): every redesign direction, A to F, as phone screens. It's a private
+  artifact on the original account: https://claude.ai/artifact/2Jf1yqAodZLEuAtHvzt4xK. Its
+  source files and screenshots are in the repo at `docs/design/redesign-board/`. The F screens are fully described in `UI_UX_SPEC.md` Part B.
+- **Project archive** (20 Dec): `docs/PROJECT_ARCHIVE.md`, in the repo.
 - Whole-chat export as Markdown (9 Dec). This handoff now supersedes it.
 
 ---
@@ -934,7 +1054,7 @@ If the next session has push access, skip packages and push a branch instead.
 | Bundler / dev server | Vite + @vitejs/plugin-react | ^6.4 / ^4.3 | dev on :5173/:5174; modes `e2e`, `pages`, `demo` |
 | PWA | vite-plugin-pwa, Workbox (precaching, routing, strategies, expiration) | ^1.3 / ^7.4 | service worker, manifest, install |
 | Backend | Supabase: Postgres 15+, Auth, Realtime, Storage, Edge Functions (Deno) | supabase-js ^2.120 | data, sign-in, split realtime, avatars, server jobs |
-| Scheduled jobs | pg_cron + pg_net (in Postgres), Vault secrets | – | calls `send-reminders` every 15 min |
+| Scheduled jobs | pg_cron + pg_net (in Postgres), Vault secrets | – | calls `send-reminders` every 30 min |
 | Push | Web Push (VAPID) | – | reminders |
 | Fonts | @fontsource Inter, Spectral, Noto Sans Malayalam, Noto Serif Malayalam | ^5.1 | self-hosted, cached on first use |
 | Bot check (optional) | Cloudflare Turnstile | – | sign-up and sign-in |
@@ -971,7 +1091,7 @@ and the form layout are written in-house in `packages/ui`, which keeps the bundl
             │ Realtime (split groups)   Storage (avatars, own folder)   │
             │ Edge Functions (Deno, service role, own auth checks):     │
             │   admin-user-action · delete-account · send-reminders     │
-            │ pg_cron ─every 15 min─► pg_net ─► send-reminders ─► Web Push
+            │ pg_cron ─every 30 min─► pg_net ─► send-reminders ─► Web Push
             └───────────────────────────────────────────────────────────┘
    GitHub: push to main ─► Actions pages.yml ─► pnpm pages:build ─► GitHub Pages
 ```
@@ -1125,11 +1245,15 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 
 ### 16.9 Design system (`packages/ui`)
 
-- **Tokens** (`tokens.css`): `--bg`, `--ink`, `--mute`, `--line`, `--panel`, `--blue`,
-  `--red`, `--amber`, `--ok`, one colour per debt type, radius, content width 1180px,
-  gutter.
-  - Fonts: Spectral (display) and Inter (text), with the Noto Malayalam fonts.
-  - Light and dark come from `light-dark()`.
+- **Tokens** (`tokens.css`, F · Midnight Minimal): `--bg`, `--surf`, `--surf2`, `--ink`,
+  `--muted`, `--line`, `--field-line`, `--acc` (lime `#C6F24E`) with `--acc-ink`, `--fill`
+  (navy in light, lime in dark: meters and the tab indicator), `--late`, `--warn`, `--ok`,
+  mid-tone chart colours `--c-*`, radius 16 / 22, tab bar 80px, content width 1180px, gutter.
+  - The old names (`--mute`, `--panel`, `--blue`, `--on-blue`, `--blue-soft`, `--red`,
+    `--amber`, `--input-line`) stay as aliases so older CSS keeps working.
+  - Font: Urbanist, with Noto Sans Malayalam.
+  - Light and dark come from `light-dark()`; dark is navy `#0A1233`.
+  - Buttons are pills; `.primary` is lime with navy text, used once per screen.
 - **Components:**
   - AppHeader (props: onAdd, onHelp)
   - TabNav
@@ -1226,5 +1350,119 @@ User app extras: `e2e:pages`, `e2e:crawl`.
 
 ### 16.13 Size
 
-The repo has about 425 tracked files and about 35,000 lines of TypeScript, plus 16 SQL
-migrations, 3 Edge Functions and about 1,420 text keys in each language.
+The repo has about 525 tracked files and about 35,000 lines of TypeScript, plus 22 SQL
+migrations, 3 Edge Functions and about 2,000 text keys in each language.
+
+---
+
+## 17. UI/UX revamp: F · Midnight Minimal (built on branch `redesign-f`)
+
+**Status:** design approved by the owner on 20 Dec ("F seems good"), then built on branch
+`redesign-f` (plan: `docs/superpowers/plans/2026-12-20-redesign-f-midnight-minimal.md`). The
+owner merges. See "What was built" at the end of this section.
+The full specification is in `UI_UX_SPEC.md` Part B. The requirement is in `REQUIREMENTS.md`.
+
+**The look, in short:**
+
+| | Dark (default look) | Light (follows the phone) |
+|---|---|---|
+| Background | `#0A1233` navy | `#F5F6FA` |
+| Surface / raised | `#121B45` / `#1A2558` | `#FFFFFF` / `#ECEEF5` |
+| Text / muted | `#FFFFFF` / `#A9B3DB` | `#0A1233` / `#5A6386` |
+| Lines and tracks | `#232F66` | `#E2E5EF` |
+| Accent (main action only) | lime `#C6F24E` with navy text | the same |
+| Late | `#FF8C7A` | `#C0392B` |
+| Credit cards | `#2B3A8F`, `#1B5E6B` | `#0A1233`, `#1B5E6B` |
+
+- **Font:** Urbanist. Hero numbers are 40–56px, extra bold, with tabular digits and ₹ in Indian
+  format.
+- **Rules:**
+  - each screen has one big number, a short list, and one lime button for its main action;
+  - red only for late;
+  - line icons in soft tiles, with no emoji and no random colours;
+  - shadow only on the credit card;
+  - labelled tab bar: Home, Spend, Debts, Business, More.
+- **Home** shows only three things:
+  - safe to spend today, with a full-width Add spend button;
+  - the debt-free date, with a thin bar;
+  - Due now, with each payment shown once, including card bills.
+
+  The tools grid moves to More › Tools, and card details move to Debts › Cards.
+- **Drawn screens** (dark and light): Home, Credit cards, Add spend (keypad, categories, Paid
+  with), Debts (Loans / Cards / Shop tabs), Spending (salary jars, Shop tabs, where the money
+  went), Business project (Overview / Orders / Expenses / Settle up), Monthly report (month
+  arrows, totals, Spent on, CSV and PDF), Sign in.
+
+**How to build it (agreed process):**
+
+1. Design doc and plan in `docs/superpowers/`.
+2. A branch. Change `packages/ui/src/tokens.css` and the shared components first, then each
+   screen.
+3. Keep every feature. Update e2e tests only where text or structure moves. Run the full checks
+   in §7, including the fit sweep in both languages.
+4. The owner reviews on the demo build, then merges.
+
+Screens not drawn yet (Savings, Split, Calendar, Habits, Tools, Help, More, the bell inbox, the
+shop tab page, the invoice builder, the admin app) follow the same patterns. `UI_UX_SPEC.md`
+maps each one.
+
+### What was built (20 Dec, branch `redesign-f`)
+
+Commits on top of `claude/project-archive`: plan, tokens and base components, sample-data
+fix, five tabs + More + Home in three blocks, sign-in/category icons/app icon, admin sign-in.
+
+- **Foundation:** new tokens (old names kept as aliases), Urbanist, pill buttons, lime main
+  button, line icons in soft tiles (`TypeIcon` no longer paints the debt colour), calmer chart
+  colours, surfaces with a thin line instead of shadows.
+- **Navigation:** the drawer is gone. Five tabs (Business hides with its flag). The new
+  `/more` page holds every drawer item, grouped, with a sub-line and chevron per row. The avatar
+  opens More. The ? button and the + button stay in the header.
+- **Home:** greeting, then safe to spend (navy hero card, lime Add an expense), the debt-free
+  month card (opens Debts), and Due now. The plan chart, stat tiles, progress and monthly summary
+  moved to Debts (`debts/PlanOverview.tsx`).
+- **Other screens:** sign-in card, category icons on the spend chips, jar labels in ink with a
+  colour dot, app icon (navy with a lime arrow), theme colour and loading screen in navy, share
+  image in navy and Urbanist, logo-only header on phones. Admin: sign-in card and loading screen.
+- **Bug found and fixed on the way:** sample data relied on screen code having loaded to
+  register the Savings, Split and Business sample sets; with the drawer gone, Business samples
+  went missing. `packages/api/src/sample.ts` now calls every loader directly (unit test added).
+- **Rulings made during the build** (the owner can ask for any of them to change):
+  - the avatar stays in the header (it opens More) rather than beside the greeting;
+  - card bill prompts and open shop tabs sit inside Due now;
+  - the tour always has 6 stops; stop 5 is the More tab;
+  - the money tools grid shows only on the empty Home (otherwise More › Tools and learning);
+  - on Debts the Total owed tile is the "You owe" hero; no separate hero was added;
+  - the selected chip/tile is navy (ink), not lime, so lime stays for the one main action;
+  - warnings use amber (`--warn`), red only for late;
+  - the Loans / Cards / Shop tab layout on Debts and the Add spend keypad from the drawings
+    were not built: the existing Debts sub-tabs and spend form were restyled instead, to keep
+    every feature and test path;
+  - Admin console row on More can't be covered in e2e (needs `VITE_ADMIN_APP_URL`).
+
+  - Home keeps its existing banners (announcement, sample note, habit and evening banners) and
+    can show more than one at a time; the plan's "one strip by priority" was not built. Cost:
+    Home can feel busier in sample mode.
+  - The avatar button and the tab bar keep the accessible name "Menu" (the plan kept it so the
+    tests stay stable), although the avatar now opens the More page.
+- **Final review** (a fresh reviewer, whole branch): no critical findings. Fixed: white text on
+  lime in dark mode (language switch, currency symbol, Business "new" badge, install button),
+  now `var(--on-blue)` with an e2e test; the Home and Debts help copy rewritten for the new Home
+  (unit test `help-copy.test.ts`). Left for later (minor):
+  - the More tab gets `aria-current="page"` on pages under More (Savings, Help…), and the page
+    fade doesn't replay between them;
+  - the sample loaders run even when Savings, Split or Business are switched off;
+  - the Business tab has no "new activity" badge (the More row has it); the Currency and
+    Install rows don't say they open a sheet; Learn reuses the Help icon;
+  - the Home debt-free card reads "% paid" twice to screen readers;
+  - Debts runs the payoff calculation twice per render;
+  - tour stop 5 names savings, split and calendar even when they're switched off;
+  - light `--warn` on `--surf2` is 4.33:1; the armed red confirm button is 2.26:1 in dark;
+  - "Record payment" from the old Next-due panel is now in the debt detail sheet; there's no
+    link from Debts to shop tabs.
+- **Found by the crawl after the review:**
+  - "Load sample data" on Your data now refills every sample set (Business included), which
+    takes a moment; the button now says "Loading…" and is disabled until it's done (e2e test).
+  - The crawler returned to a screen with a hash-only `goto`, which keeps the page, so a sheet
+    opened by the previous link (the evening banner's `/spend?add=today`) covered Home. It now
+    reloads each screen. The app itself keeps shell sheets open across a route change (for
+    example pressing Back with the add-expense sheet open); that was already so before F.

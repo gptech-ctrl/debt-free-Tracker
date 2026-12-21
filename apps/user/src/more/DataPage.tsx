@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { eraseMyData, exportData, importData, parseBackup } from '@dft/api';
@@ -22,6 +22,8 @@ export function DataPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const sample = useSample();
+  // Loading clears and refills every sample set, which takes a moment: say so on the button.
+  const [loading, setLoading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const uid = session?.user.id;
   if (!uid || !supabase) return null;
@@ -85,7 +87,16 @@ export function DataPage() {
           />
         </ButtonRow>
         <ButtonRow>
-          <Button onClick={() => void sample.load()}>{t('load_sample')}</Button>
+          <Button
+            aria-busy={loading}
+            disabled={loading}
+            onClick={() => {
+              setLoading(true);
+              void sample.load().finally(() => setLoading(false));
+            }}
+          >
+            {loading ? t('loading') : t('load_sample')}
+          </Button>
           <ConfirmButton confirmLabel={t('erase_sure')} onConfirm={() => void erase()}>
             {t('erase')}
           </ConfirmButton>

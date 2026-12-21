@@ -214,7 +214,7 @@ function renderPanel(sb: FakeSupabase) {
 #dft-demo .pill{background:#f0a93b;color:#1a1a2e;border:0;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 #dft-demo .pill[aria-expanded='false']{opacity:.55}#dft-demo .pill:hover,#dft-demo .pill:focus-visible{opacity:1}
 #dft-demo .box{margin-top:8px;width:290px;background:#fffdf7;border:2px solid #f0a93b;border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.2)}
-#dft-demo a{color:#1d2bd8;font-weight:600}#dft-demo h4{margin:0 0 6px;font-size:14px}#dft-demo p{margin:4px 0}#dft-demo code{background:#f4efe2;padding:1px 4px;border-radius:4px}
+#dft-demo a{color:#0a1233;font-weight:600}#dft-demo h4{margin:0 0 6px;font-size:14px}#dft-demo p{margin:4px 0}#dft-demo code{background:#f4efe2;padding:1px 4px;border-radius:4px}
 #dft-demo .reset{margin-top:8px;background:#fff;border:1px solid #c4261c;color:#c4261c;border-radius:8px;padding:4px 10px;cursor:pointer}
 @media (min-width:900px){#dft-demo{bottom:16px}}`;
     document.head.appendChild(css);

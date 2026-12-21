@@ -12,6 +12,8 @@ export function BusinessDrawerItem({ onClick }: { onClick: () => void }) {
     <DrawerItem
       icon="business"
       label={t('f_business')}
+      sub={t('mo_biz_s')}
+      chevron
       right={n > 0 ? <span className={styles.dot}>{t('bz_new_n', { n })}</span> : undefined}
       onClick={onClick}
     />

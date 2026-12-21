@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midnight minimal credit cards light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: Urbanist, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; padding: 16px 22px 0; --bg:#F5F6FA;--surf:#FFFFFF;--surf2:#ECEEF5;--ink:#0A1233;--muted:#5A6386;--line:#E2E5EF;--acc:#C6F24E;--accInk:#0A1233;--late:#C0392B;--track:#E2E5EF;--tileInk:#0A1233;--cardA:#0A1233;--cardB:#1B5E6B;--cardRing:rgba(255,255,255,0.07);--shadow:rgba(10,18,51,0.18); gap: 18px">
+  <header style="display: flex; align-items: center; justify-content: space-between"><a href="F-Home-Light.dc.html" aria-label="Back" style="width: 42px; height: 42px; border-radius: 21px; background: var(--surf); display: grid; place-items: center; color: var(--ink)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><h1 style="margin: 0; font-size: 18px; font-weight: 700">Credit cards</h1><span style="width: 42px"></span></header>
+  <section style="display: flex; flex-direction: column; gap: 12px">
+    <div style="height: 196px; box-sizing: border-box; border-radius: 24px; background: {{card.color}}; color: #FFFFFF; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; box-shadow: 0 16px 32px var(--shadow)">
+      <span style="position: absolute; right: -60px; bottom: -80px; width: 220px; height: 220px; border-radius: 110px; background: var(--cardRing)" aria-hidden="true"></span>
+      <div style="display: flex; justify-content: space-between; position: relative"><span style="display: flex; flex-direction: column"><span style="font-size: 13px; opacity: 0.8; font-weight: 500">{{card.bank}}</span><span style="font-size: 18px; font-weight: 700">{{card.name}}</span></span><span style="font-size: 13px; font-weight: 600; opacity: 0.8">•••• {{card.last4}}</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: flex-end; position: relative"><span style="display: flex; flex-direction: column"><span style="font-size: 13px; opacity: 0.8">Bill</span><span style="font-size: 34px; font-weight: 800; letter-spacing: -0.02em">{{card.due}}</span></span><span style="font-size: 13px; font-weight: 700; color: {{card.noteInk}}">{{card.dueNote}}</span></div>
+    </div>
+    <div style="display: flex; justify-content: center; gap: 6px">
+      <sc-for list="{{ dots }}" as="d" hint-placeholder-count="2"><button onClick="{{ d.pick }}" aria-label="{{d.label}}" style="width: {{d.w}}; height: 6px; border-radius: 3px; border: 0; padding: 0; background: {{d.bg}}"></button></sc-for>
+    </div>
+  </section>
+  <section style="border-radius: 22px; background: var(--surf); padding: 16px 18px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: var(--muted); font-weight: 600">Limit used</span><span style="font-weight: 700">{{card.pct}} <span style="color: var(--muted); font-weight: 500">of {{card.limit}}</span></span></div>
+      <div style="position: relative; height: 6px; border-radius: 3px; background: var(--track)"><div style="width: {{card.pct}}; height: 100%; border-radius: 3px; background: {{card.bar}}"></div><span style="position: absolute; left: 30%; top: -4px; width: 2px; height: 14px; background: var(--muted)" aria-hidden="true"></span></div>
+      <span style="font-size: 13px; color: var(--muted)">{{card.tip}}</span>
+    </div>
+    <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px">
+      <span style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: var(--muted)">Minimum</span><span style="font-size: 16px; font-weight: 700">{{card.min}}</span></span>
+      <span style="display: flex; flex-direction: column; gap: 2px; align-items: flex-end"><span style="font-size: 12px; color: var(--muted)">Due on</span><span style="font-size: 16px; font-weight: 700; color: {{card.dateInk}}">{{card.date}}</span></span>
+    </div>
+  </section>
+  <div style="display: flex; gap: 10px">
+    <button style="flex: 1.3; height: 52px; border-radius: 26px; border: 0; background: var(--acc); color: var(--accInk); font-size: 16px; font-weight: 700">Pay {{card.due}}</button>
+    <button style="flex: 1; height: 52px; border-radius: 26px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-size: 16px; font-weight: 600">Pay minimum</button>
+  </div>
+  <section style="display: flex; flex-direction: column">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 700">Recent on this card</h2>
+    <sc-for list="{{ card.recent }}" as="r" hint-placeholder-count="2">
+      <div style="display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line)">
+        <span style="width: 38px; height: 38px; border-radius: 12px; background: var(--surf2); color: var(--tileInk); display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"/></svg></span>
+        <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">{{r.name}}</span><span style="font-size: 12px; color: var(--muted)">{{r.sub}}</span></span>
+        <span style="font-size: 15px; font-weight: 700">{{r.amt}}</span>
+      </div>
+    </sc-for>
+  </section>
+  <nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; box-sizing: border-box; padding: 12px 10px 0; background: var(--surf); border-top: 1px solid var(--line); display: flex; align-items: flex-start"><a href="F-Home-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-11"/></svg>Spend<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-Debts-Light.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); font-size: 11px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-5 4 4 7-8"/><path d="M15 9h5v5"/></svg>Debts<span style="width: 4px; height: 4px; border-radius: 2px; background: var(--acc)"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg>Business<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-More-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { i: 0 }; }
+  renderVals() {
+    const bag = 'M5 8h14l-1 12H6z M9 8V6a3 3 0 016 0v2', food = 'M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10 M16 3c-2 2-2 6 0 8v10', fuel = 'M5 20V5a1 1 0 011-1h7a1 1 0 011 1v15 M4 20h11 M14 9h2l2 2v6a1.5 1.5 0 003 0V9l-3-3', cart = 'M3 4h2l2 11h11l2-8H6';
+    const cards = [
+      { bank: 'HDFC Bank', name: 'Millennia', last4: '4021', color: '#0A1233', due: '₹48,200', min: '₹2,410', date: '18 Dec', dateInk: '#C0392B', dueNote: '2 days late', noteInk: '#FFB4A8', limit: '₹1,50,000', pct: '32%', bar: '#C0392B', tip: 'Over 30% of your limit. Bringing it under the line helps your CIBIL score.',
+        recent: [{ icon: bag, name: 'Amazon', sub: 'Shopping · 17 Dec', amt: '₹3,499' }, { icon: food, name: 'Swiggy', sub: 'Food · 16 Dec', amt: '₹640' }] },
+      { bank: 'SBI Card', name: 'SimplySave', last4: '7730', color: '#1B5E6B', due: '₹9,800', min: '₹490', date: '22 Dec', dateInk: '#0A1233', dueNote: 'Due in 2 days', noteInk: '#C6F24E', limit: '₹60,000', pct: '16%', bar: '#C6F24E', tip: 'Under 30% of your limit. Good for your CIBIL score.',
+        recent: [{ icon: fuel, name: 'BPCL petrol', sub: 'Travel · 14 Dec', amt: '₹2,000' }, { icon: cart, name: 'Reliance Smart', sub: 'Groceries · 12 Dec', amt: '₹1,860' }] },
+    ];
+    const i = this.state.i;
+    return {
+      card: cards[i],
+      dots: cards.map((c, n) => ({ label: 'Show ' + c.bank + ' ' + c.name, w: n === i ? '22px' : '6px', bg: n === i ? '#0A1233' : '#E2E5EF', pick: () => this.setState({ i: n }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

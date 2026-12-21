@@ -1,43 +1,52 @@
+.greet {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 14px;
+}
+/* The debt-free card: a surface card that opens Debts. */
 .hero {
-  margin: 4px 0 8px;
+  display: grid;
+  gap: 2px;
+  margin: 0 0 22px;
+  padding: 20px clamp(18px, 3vw, 24px);
+  border-radius: var(--radius-lg);
+  background: var(--surf);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.hero:hover {
+  border-color: var(--field-line);
 }
 .lbl {
   display: block;
   color: var(--mute);
-  font-size: 17px;
+  font-size: 15px;
   min-height: 1em;
 }
 .big {
   font-family: var(--disp);
-  font-size: clamp(38px, 8vw, 64px);
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: clamp(32px, 7vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.01em;
   line-height: 1.05;
-  margin: 2px 0 6px;
+  margin: 2px 0 4px;
 }
-.tileLink {
-  color: inherit;
-  text-decoration: none;
-  display: contents;
-}
-.over {
-  border-color: var(--red);
-  background: var(--red-soft);
-}
-.nextHead {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.amt {
-  font-family: var(--disp);
-  font-size: 34px;
-  font-weight: 600;
-}
-.when {
+.heroSub {
   color: var(--mute);
-  margin-bottom: 4px;
+  font-size: 14px;
+}
+.heroSub b {
+  color: var(--ink);
+}
+.pct {
+  margin-top: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.due > h2 {
+  font-size: 22px;
+  margin: 0 0 8px;
 }
 .right {
   display: flex;
@@ -51,11 +60,6 @@
     align-items: flex-end;
     gap: 6px;
   }
-}
-.habits {
-  margin: 18px 0;
-  display: grid;
-  gap: 4px;
 }
 .tools {
   margin: 22px 0 8px;

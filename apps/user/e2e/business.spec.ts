@@ -22,19 +22,20 @@ test.beforeEach(async ({ page }) => {
 
 async function openMenu(page: Page) {
   await page.getByRole('button', { name: 'Menu' }).click();
-  return page.getByRole('dialog', { name: 'Menu' });
+  return page.getByRole('region', { name: 'More' });
 }
 
-test('menu: Business tracker sits directly above EMI calculator', async ({ page }) => {
+test('Business has its own tab, and a row on More', async ({ page }) => {
   await signIn(page);
-  const menu = await openMenu(page);
-  const labels = (await menu.locator('a, button').allInnerTexts()).map((s) => s.trim());
-  const bi = labels.findIndex((s) => s.startsWith('Business tracker'));
-  expect(bi).toBeGreaterThan(-1);
-  expect(labels[bi + 1]).toBe('EMI calculator');
-  await menu.getByRole('button', { name: /^Business tracker/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Menu' })
+    .getByRole('link', { name: 'Business' })
+    .click();
   await expect(page).toHaveURL(/#?\/business$/);
   await expect(page.getByRole('heading', { name: 'No business projects yet' })).toBeVisible();
+  const menu = await openMenu(page);
+  await menu.getByRole('button', { name: /^Business tracker/ }).click();
+  await expect(page).toHaveURL(/#?\/business$/);
 });
 
 async function fillExpense(page: Page, title: string, amount: string, cat: string, by: string) {
@@ -242,7 +243,7 @@ test('a partner invited by mobile number who already has an account gets the pro
   await expect(page.getByRole('heading', { level: 1, name: 'Plum store' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page.getByText('Meena Raj')).toBeVisible();
+  await expect(page.getByText('Meena Raj', { exact: true })).toBeVisible();
   await expect(page.getByText('Joined')).toBeVisible();
   await expect(
     page.getByText('Waiting for joy@example.com: no account with this yet'),
@@ -251,7 +252,7 @@ test('a partner invited by mobile number who already has an account gets the pro
   // Meena signs in and finds the project.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page
-    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Sign out' })
     .click();
   await expect(page).toHaveURL(/\/signin$/);

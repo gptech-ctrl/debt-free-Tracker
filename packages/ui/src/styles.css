@@ -1,13 +1,12 @@
 /* Global base styles for both apps: fonts, tokens, element defaults, form controls and
    motion keyframes. Component styles live in CSS Modules next to each component. */
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/spectral/500.css';
-@import '@fontsource/spectral/600.css';
+@import '@fontsource/urbanist/400.css';
+@import '@fontsource/urbanist/500.css';
+@import '@fontsource/urbanist/600.css';
+@import '@fontsource/urbanist/700.css';
+@import '@fontsource/urbanist/800.css';
 @import '@fontsource/noto-sans-malayalam/400.css';
 @import '@fontsource/noto-sans-malayalam/600.css';
-@import '@fontsource/noto-serif-malayalam/600.css';
 @import './tokens.css';
 
 *,
@@ -25,6 +24,8 @@ body {
   color: var(--ink);
   font: 16px/1.5 var(--text);
   overflow-x: clip;
+  /* A long Malayalam word breaks inside its box on a small phone instead of running out. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -39,14 +40,15 @@ h1,
 h2,
 h3 {
   font-family: var(--disp);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   line-height: 1.1;
   margin: 0;
   text-wrap: balance;
 }
 a {
-  color: var(--blue);
+  color: var(--ink);
+  text-underline-offset: 3px;
 }
 [hidden] {
   display: none !important;
@@ -105,11 +107,11 @@ input[type='tel'],
 input[type='password'],
 input[type='search'],
 textarea {
-  min-height: 44px;
-  border: 1px solid var(--input-line);
+  min-height: 52px;
+  border: 1.5px solid var(--input-line);
   border-radius: var(--radius);
-  padding: 8px 12px;
-  background: var(--bg);
+  padding: 8px 14px;
+  background: var(--surf);
   font-size: 16px;
   width: 100%;
 }

@@ -5,24 +5,24 @@
   gap: 14px;
 }
 .art {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: var(--blue);
-  color: var(--on-blue);
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  background: var(--surf2);
+  color: var(--ink);
   display: grid;
   place-items: center;
   margin: 0 auto;
 }
 .card {
-  background: var(--bg);
+  background: var(--surf);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: clamp(18px, 4vw, 28px);
-  box-shadow: 0 2px 0 var(--line);
+  border-radius: var(--radius-lg);
+  padding: clamp(20px, 4vw, 30px);
 }
 .card h1 {
-  font-size: clamp(26px, 5vw, 32px);
+  font-size: clamp(28px, 6vw, 34px);
+  font-weight: 800;
   margin: 0;
 }
 .lead {
@@ -71,7 +71,7 @@
 .link {
   background: none;
   border: 0;
-  color: var(--blue);
+  color: var(--ink);
   font-weight: 600;
   cursor: pointer;
   padding: 6px 2px;

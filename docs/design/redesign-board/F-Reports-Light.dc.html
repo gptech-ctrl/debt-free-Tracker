@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midnight minimal reports light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: Urbanist, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; padding: 16px 22px 0; --bg:#F5F6FA;--surf:#FFFFFF;--surf2:#ECEEF5;--ink:#0A1233;--muted:#5A6386;--line:#E2E5EF;--acc:#C6F24E;--accInk:#0A1233;--late:#C0392B;--track:#E2E5EF;--tileInk:#0A1233;--cardA:#0A1233;--cardB:#1B5E6B;--cardRing:rgba(255,255,255,0.07);--shadow:rgba(10,18,51,0.18); gap: 18px">
+  <header style="display: flex; align-items: center; justify-content: space-between"><h1 style="margin: 0; font-size: 24px; font-weight: 700">Monthly report</h1><button aria-label="Notifications, 2 unread" style="width: 42px; height: 42px; border-radius: 21px; border: 0; background: var(--surf); color: var(--ink); display: grid; place-items: center; position: relative"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/></svg><span style="position: absolute; top: 10px; right: 11px; width: 7px; height: 7px; border-radius: 4px; background: var(--acc)"></span></button></header>
+  <div style="display: flex; align-items: center; justify-content: space-between; border-radius: 22px; background: var(--surf); padding: 6px">
+    <button onClick="{{ prev }}" aria-label="Previous month" style="width: 38px; height: 38px; border-radius: 19px; border: 0; background: transparent; color: {{prevInk}}; display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span style="font-size: 15px; font-weight: 700">{{ m.name }}</span>
+    <button onClick="{{ next }}" aria-label="Next month" style="width: 38px; height: 38px; border-radius: 19px; border: 0; background: transparent; color: {{nextInk}}; display: grid; place-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <section style="display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 14px; color: var(--muted); font-weight: 600">Left over</span>
+    <span style="font-size: 44px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05">{{ m.left }}</span>
+    <span style="font-size: 13px; color: var(--muted)">{{ m.leftNote }}</span>
+  </section>
+  <section style="border-radius: 22px; background: var(--surf); padding: 4px 18px">
+    <sc-for list="{{ m.lines }}" as="l" hint-placeholder-count="4">
+      <div style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px"><span style="color: var(--muted); font-weight: 500">{{l.k}}</span><span style="font-weight: 700">{{l.v}}</span></div>
+    </sc-for>
+  </section>
+  <section style="display: flex; flex-direction: column; gap: 10px">
+    <h2 style="margin: 0; font-size: 17px; font-weight: 700">Spent on</h2>
+    <sc-for list="{{ m.cats }}" as="c" hint-placeholder-count="4">
+      <div style="display: grid; grid-template-columns: 86px 1fr 72px; align-items: center; gap: 10px; font-size: 14px">
+        <span style="font-weight: 600">{{c.name}}</span>
+        <span style="height: 8px; border-radius: 4px; background: var(--track)"><span style="display: block; width: {{c.pct}}; height: 100%; border-radius: 4px; background: {{c.col}}"></span></span>
+        <span style="text-align: right; font-weight: 700">{{c.amt}}</span>
+      </div>
+    </sc-for>
+  </section>
+  <div style="display: flex; gap: 10px">
+    <button style="flex: 1; height: 48px; border-radius: 24px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>CSV</button>
+    <button style="flex: 1; height: 48px; border-radius: 24px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></svg>PDF</button>
+  </div>
+  <nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; box-sizing: border-box; padding: 12px 10px 0; background: var(--surf); border-top: 1px solid var(--line); display: flex; align-items: flex-start"><a href="F-Home-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-11"/></svg>Spend<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-Debts-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-5 4 4 7-8"/><path d="M15 9h5v5"/></svg>Debts<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg>Business<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-More-Light.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); font-size: 11px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More<span style="width: 4px; height: 4px; border-radius: 2px; background: var(--acc)"></span></a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { m: 1 }; }
+  renderVals() {
+    const a = '#C6F24E', mu = '#5A6386';
+    const months = [
+      { name: 'November 2026', left: '₹8,450', leftNote: 'Better than October by ₹2,100',
+        lines: [{ k: 'Income', v: '₹62,000' }, { k: 'Spent (needs + wants)', v: '₹38,250' }, { k: 'Saved', v: '₹6,000' }, { k: 'Debt payments', v: '₹9,300' }],
+        cats: [{ name: 'Food', amt: '₹11,200', pct: '100%', col: a }, { name: 'Groceries', amt: '₹8,900', pct: '79%', col: mu }, { name: 'Travel', amt: '₹5,100', pct: '46%', col: mu }, { name: 'Bills', amt: '₹4,600', pct: '41%', col: mu }] },
+      { name: 'December 2026', left: '₹2,300', leftNote: 'So far · 11 days to go',
+        lines: [{ k: 'Income', v: '₹62,000' }, { k: 'Spent (needs + wants)', v: '₹42,100' }, { k: 'Saved', v: '₹9,000' }, { k: 'Debt payments', v: '₹8,600' }],
+        cats: [{ name: 'Food', amt: '₹12,400', pct: '100%', col: a }, { name: 'Groceries', amt: '₹9,860', pct: '80%', col: mu }, { name: 'Travel', amt: '₹6,300', pct: '51%', col: mu }, { name: 'Gifts', amt: '₹5,200', pct: '42%', col: mu }] },
+    ];
+    const i = this.state.m;
+    return {
+      m: months[i],
+      prev: () => this.setState({ m: Math.max(0, i - 1) }), next: () => this.setState({ m: Math.min(1, i + 1) }),
+      prevInk: i === 0 ? '#E2E5EF' : '#0A1233', nextInk: i === 1 ? '#E2E5EF' : '#0A1233',
+    };
+  }
+}
+</script>
+</body>
+</html>

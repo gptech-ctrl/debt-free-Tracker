@@ -53,7 +53,7 @@ test('profit share goes into income and the monthly report', async ({ page }) =>
   // Through the menu, as a person would (no reload).
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await page
-    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Monthly report' })
     .click();
   await expect(page.getByTestId('rp-summary')).toContainText('Other income');

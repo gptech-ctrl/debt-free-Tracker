@@ -1,7 +1,6 @@
 /** Stroke icons (1.8px) ported from the prototype (§5.5). */
 import type { SVGProps } from 'react';
 import type { DebtType } from '@dft/core';
-import { DEBT_COLORS, GROUP_COLORS } from './colors';
 import styles from './icons.module.css';
 
 const PATHS = {
@@ -41,6 +40,24 @@ const PATHS = {
     '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 12l3-3 2 2 4-4"/>',
   signout: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
   del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  // spending categories
+  c_rent: '<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-6h4v6"/>',
+  c_groceries: '<path d="M4 9h16l-2 11H6z"/><path d="M9 9l3-5 3 5"/>',
+  c_petrol:
+    '<path d="M5 20V5a1 1 0 011-1h7a1 1 0 011 1v15M4 20h11M5 10h9"/><path d="M14 8l3 3v6a1.5 1.5 0 003 0V9l-3-3"/>',
+  c_bills: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  c_health: '<path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"/>',
+  c_tea:
+    '<path d="M5 9h11v5a5 5 0 01-5 5h-1a5 5 0 01-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 010 5H16M9 3v3M12 3v3"/>',
+  c_eat_out: '<path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M16 3c-2 0-3 3-3 6s1 3 3 3v9"/>',
+  c_shopping: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/>',
+  c_fun: '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>',
+  c_saved:
+    '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M8 7V5h8v2M12 11v4M10 13h4"/>',
+  c_other:
+    '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
+  spend: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
+  more: '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>',
   // misc
   brand: '<path d="M3 5l6 6 4-4 8 9"/><path d="M15 16h6v-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -102,12 +119,8 @@ const TILE_ICON: Record<TileKind, IconName> = {
   business: 'business',
 };
 
-const tileColor = (k: TileKind): string =>
-  (DEBT_COLORS as Record<string, string>)[k] ??
-  (GROUP_COLORS as Record<string, string>)[k] ??
-  '#6b6f80';
-
-/** The coloured 40px tile used at the start of list rows. */
+/** The 40px tile at the start of list rows: a calm surface tile with a line icon. The type's
+    colour stays in the charts; `color` paints the tile when a screen needs to single one out. */
 export function TypeIcon({
   kind,
   size = 40,
@@ -120,7 +133,7 @@ export function TypeIcon({
   return (
     <span
       className={styles.tile}
-      style={{ background: color ?? tileColor(kind), width: size, height: size }}
+      style={{ background: color, width: size, height: size }}
       aria-hidden="true"
     >
       <Icon name={TILE_ICON[kind]} size={Math.round(size * 0.52)} />

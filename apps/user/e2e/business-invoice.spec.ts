@@ -95,7 +95,7 @@ test('invoice: fill from order, save with a number, save PDF, receipt, remind, p
   row.user_id = riya.id;
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await page
-    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Sign out' })
     .click();
   await expect(page).toHaveURL(/\/signin$/);

@@ -1,24 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
-import {
-  avatarUrl,
-  insertSpend,
-  logScreen,
-  markInstallPromptSeen,
-  savingsTabVisible,
-  screenForPath,
-} from '@dft/api';
+import { avatarUrl, insertSpend, logScreen, markInstallPromptSeen, screenForPath } from '@dft/api';
 import {
   AppHeader,
   AppMain,
-  Avatar,
-  Drawer,
-  DrawerItem,
-  DrawerRow,
-  DrawerSeparator,
   Page,
   Skeleton,
-  Tag,
   useToast,
   TabNav,
   type TabItem,
@@ -30,7 +17,6 @@ import { useSaveTimeZone } from '../notifications/data';
 import { useI18n } from '../lib/i18n';
 import { SheetsProvider, useSheets } from '../debts/sheets';
 import { DebtSheets } from '../debts/DebtSheets';
-import { CurrencySheet, DeleteAccountSheet, LangSwitch } from '../more/DrawerSheets';
 import { supabase } from '../lib/supabase';
 import { useOnline } from '../lib/online';
 import { outbox, useOutbox } from '../lib/outbox';
@@ -45,7 +31,6 @@ import { TourProvider } from '../tour/TourProvider';
 import { tourDone } from '../tour/context';
 import { guideForPath } from '../help/search';
 import styles from './install.module.css';
-import { BusinessDrawerItem } from '../business/DrawerItem';
 
 // Their forms download right after the app shows, not before.
 const SavingsSheets = lazy(() =>
@@ -59,7 +44,8 @@ function RouterLink({ href, ...rest }: TabLinkProps) {
   return <Link to={href} {...(rest as Omit<LinkProps, 'to'>)} />;
 }
 
-/** Signed-in frame: header, tabs (features switched off are hidden, §6), drawer. Screens arrive in Phases 5–9. */
+/** Signed-in frame: header and the five tabs (UI_UX_SPEC B4.1). Business is hidden when its
+    feature is off; everything the old side menu held is on the More tab. */
 export function Shell() {
   return (
     <SheetsProvider>
@@ -71,49 +57,43 @@ export function Shell() {
 function ShellFrame() {
   const sheets = useSheets();
   useSaveTimeZone();
-  const { t, currency } = useI18n();
-  const { profile, features, signOut, refreshProfile, session } = useAuth();
+  const { t } = useI18n();
+  const { profile, features, refreshProfile, session } = useAuth();
   const online = useOnline();
   const toast = useToast();
   const qc = useQueryClient();
   const uid = session?.user.id;
   const queued = useOutbox(uid);
   const waiting = queued.filter((q) => !q.failed).length;
-  const [installOpen, setInstallOpen] = useState(false);
   const [welcome, setWelcome] = useState(false);
-  const [curOpen, setCurOpen] = useState(false);
-  const [delOpen, setDelOpen] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
-  const [drawer, setDrawer] = useState(false);
 
   const tabs = useMemo<TabItem[]>(() => {
     const all: (TabItem & { show: boolean })[] = [
       { key: 'home', label: t('nav_home'), icon: 'home', href: '/', show: true },
+      { key: 'spend', label: t('nav_spend'), icon: 'spend', href: '/spend', show: true },
       { key: 'debts', label: t('nav_debts'), icon: 'debts', href: '/debts', show: true },
       {
-        key: 'savings',
-        label: t('nav_wealth'),
-        icon: 'savings',
-        href: '/savings',
-        show: savingsTabVisible(features),
+        key: 'business',
+        label: t('nav_biz'),
+        icon: 'business',
+        href: '/business',
+        show: features.business,
       },
-      { key: 'split', label: t('nav_split'), icon: 'split', href: '/split', show: features.split },
-      {
-        key: 'calendar',
-        label: t('nav_cal'),
-        icon: 'calendar',
-        href: '/calendar',
-        show: features.calendar,
-      },
+      { key: 'more', label: t('nav_more'), icon: 'more', href: '/more', show: true },
     ];
     return all
       .filter((x) => x.show)
       .map(({ key, label, icon, href }) => ({ key, label, icon, href }));
   }, [t, features]);
+  // Home, Spend, Debts and Business own their paths; every other page (Savings, Split, Calendar,
+  // reports, tools, settings, help) lives under More.
   const active =
-    tabs.find((x) => x.href !== '/' && loc.pathname.startsWith(x.href))?.key ??
-    (loc.pathname === '/' ? 'home' : null);
+    loc.pathname === '/'
+      ? 'home'
+      : (tabs.find((x) => x.key !== 'more' && x.href !== '/' && loc.pathname.startsWith(x.href))
+          ?.key ?? 'more');
   const name = profile?.fullName ?? '';
   // Remember where the user is, to come back here if the session ends; once back, forget it.
   useEffect(() => {
@@ -202,11 +182,6 @@ function ShellFrame() {
     return () => document.removeEventListener('submit', stop, true);
   }, [online, toast, t]);
   const photo = supabase && profile ? avatarUrl(supabase, profile.avatarPath) : null;
-  const go = (to: string) => {
-    setDrawer(false);
-    nav(to);
-  };
-  const adminUrl = import.meta.env.VITE_ADMIN_APP_URL as string | undefined;
 
   return (
     <TourProvider
@@ -223,7 +198,8 @@ function ShellFrame() {
         linkComponent={RouterLink}
         user={{ name, avatarUrl: photo }}
         menuLabel={t('dr_menu')}
-        onAvatarClick={() => setDrawer(true)}
+        avatarOpensDialog={false}
+        onAvatarClick={() => nav('/more')}
         onAdd={() => sheets.open({ kind: online ? 'addMenu' : 'spendAdd' })}
         addLabel={t('add')}
         onHelp={() => nav(`/help/guides/${guideForPath(loc.pathname)}`)}
@@ -259,93 +235,6 @@ function ShellFrame() {
         <SavingsSheets />
         {features.split && <SplitSheets />}
       </Suspense>
-      <Drawer
-        open={drawer}
-        onClose={() => setDrawer(false)}
-        label={t('dr_menu')}
-        closeLabel={t('close')}
-        header={
-          <>
-            <Avatar name={name} src={photo} size={56} />
-            <div style={{ minWidth: 0 }}>
-              <b>{name}</b>
-              <div className="small muted" style={{ overflowWrap: 'anywhere' }}>
-                {profile?.email}
-              </div>
-              <Tag>{t(profile?.role === 'admin' ? 'role_admin' : 'role_user')}</Tag>
-            </div>
-          </>
-        }
-      >
-        <DrawerItem icon="profile" label={t('pr_h')} onClick={() => go('/profile')} />
-        <DrawerItem icon="password" label={t('pr_cpw')} onClick={() => go('/password')} />
-        <DrawerRow icon="lang" label={t('dr_lang')}>
-          <LangSwitch />
-        </DrawerRow>
-        {features.currency && (
-          <DrawerItem
-            icon="currency"
-            label={t('dr_cur')}
-            right={currency}
-            onClick={() => {
-              setDrawer(false);
-              setCurOpen(true);
-            }}
-          />
-        )}
-        <DrawerSeparator />
-        {features.business && <BusinessDrawerItem onClick={() => go('/business')} />}
-        {features.emi && <DrawerItem icon="emi" label={t('emi_calc')} onClick={() => go('/emi')} />}
-        {features.prepay && (
-          <DrawerItem icon="prepay" label={t('prepay')} onClick={() => go('/prepay')} />
-        )}
-        <DrawerItem icon="invest" label={t('sp_h')} onClick={() => go('/spend')} />
-        <DrawerItem icon="data" label={t('rp_h')} onClick={() => go('/report')} />
-        <DrawerItem icon="calendar" label={t('md_h')} onClick={() => go('/money-date')} />
-        <DrawerItem icon="goal" label={t('lr_h')} onClick={() => go('/learn')} />
-        <DrawerItem icon="savings" label={t('tl_title')} onClick={() => go('/tools/rules')} />
-        <DrawerItem icon="data" label={t('data')} onClick={() => go('/data')} />
-        <DrawerItem icon="reminders" label={t('dr_rem')} onClick={() => go('/reminders')} />
-        <DrawerItem icon="help" label={t('hp_h')} onClick={() => go('/help')} />
-        {!isStandalone() && (
-          <DrawerItem
-            icon="install"
-            label={t('in_title')}
-            onClick={() => {
-              setDrawer(false);
-              setInstallOpen(true);
-            }}
-          />
-        )}
-        {profile?.role === 'admin' && adminUrl && (
-          <>
-            <DrawerSeparator />
-            <DrawerItem icon="admin" label={t('dr_admin')} href={adminUrl} external />
-          </>
-        )}
-        <DrawerSeparator />
-        <DrawerItem
-          icon="signout"
-          label={t('signout')}
-          danger
-          onClick={() => {
-            setDrawer(false);
-            void signOut().then(() => nav('/signin', { replace: true }));
-          }}
-        />
-        <DrawerItem
-          icon="del"
-          label={t('del_acc')}
-          danger
-          onClick={() => {
-            setDrawer(false);
-            setDelOpen(true);
-          }}
-        />
-      </Drawer>
-      <CurrencySheet open={curOpen} onClose={() => setCurOpen(false)} />
-      <DeleteAccountSheet open={delOpen} onClose={() => setDelOpen(false)} />
-      <InstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />
       <InstallSheet open={welcome} onClose={closeWelcome} welcome />
     </TourProvider>
   );

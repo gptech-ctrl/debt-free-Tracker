@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midnight minimal debts light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: Urbanist, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; padding: 16px 22px 0; --bg:#F5F6FA;--surf:#FFFFFF;--surf2:#ECEEF5;--ink:#0A1233;--muted:#5A6386;--line:#E2E5EF;--acc:#C6F24E;--accInk:#0A1233;--late:#C0392B;--track:#E2E5EF;--tileInk:#0A1233;--cardA:#0A1233;--cardB:#1B5E6B;--cardRing:rgba(255,255,255,0.07);--shadow:rgba(10,18,51,0.18); gap: 22px">
+  <header style="display: flex; align-items: center; justify-content: space-between"><h1 style="margin: 0; font-size: 24px; font-weight: 700">Debts</h1><button aria-label="Notifications, 2 unread" style="width: 42px; height: 42px; border-radius: 21px; border: 0; background: var(--surf); color: var(--ink); display: grid; place-items: center; position: relative"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/></svg><span style="position: absolute; top: 10px; right: 11px; width: 7px; height: 7px; border-radius: 4px; background: var(--acc)"></span></button></header>
+  <section style="display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 14px; color: var(--muted); font-weight: 600">You owe</span>
+    <span style="font-size: 48px; font-weight: 800; letter-spacing: -0.03em; line-height: 1">₹22.7L</span>
+    <span style="font-size: 14px; color: var(--muted)">Debt-free by <span style="color: var(--ink); font-weight: 700">March 2033</span> · 23% paid</span>
+    <div style="height: 6px; border-radius: 3px; background: var(--track); overflow: hidden"><div style="width: 23%; height: 100%; border-radius: 3px; background: var(--acc)"></div></div>
+  </section>
+  <div role="tablist" aria-label="Debt type" style="display: flex; padding: 4px; border-radius: 22px; background: var(--surf)">
+    <sc-for list="{{ segs }}" as="s" hint-placeholder-count="3">
+      <button role="tab" aria-selected="{{s.on}}" onClick="{{ s.pick }}" style="flex: 1; height: 38px; border-radius: 19px; border: 0; background: {{s.bg}}; color: {{s.fg}}; font-size: 14px; font-weight: 600">{{s.name}}</button>
+    </sc-for>
+  </div>
+  <section style="display: flex; flex-direction: column; margin-top: -8px">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+      <a href="{{r.href}}" style="display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink)">
+        <span style="width: 42px; height: 42px; flex: 0 0 42px; border-radius: 14px; background: var(--surf2); color: var(--tileInk); display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.icon}}"/></svg></span>
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 16px; font-weight: 600">{{r.name}}</span><span style="font-size: 13px; color: {{r.noteInk}}; font-weight: 500">{{r.note}}</span></span>
+        <span style="font-size: 16px; font-weight: 700">{{r.amt}}</span>
+      </a>
+    </sc-for>
+    <button style="margin-top: 14px; height: 46px; border-radius: 23px; border: 1.5px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600">+ {{ addLabel }}</button>
+  </section>
+  <nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; box-sizing: border-box; padding: 12px 10px 0; background: var(--surf); border-top: 1px solid var(--line); display: flex; align-items: flex-start"><a href="F-Home-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-11"/></svg>Spend<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-Debts-Light.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--ink); font-size: 11px; font-weight: 700"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-5 4 4 7-8"/><path d="M15 9h5v5"/></svg>Debts<span style="width: 4px; height: 4px; border-radius: 2px; background: var(--acc)"></span></a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg>Business<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a><a href="F-More-Light.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More<span style="width: 4px; height: 4px; border-radius: 2px; background: transparent"></span></a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { s: 0 }; }
+  renderVals() {
+    const late = '#C0392B', mu = '#5A6386', cardsHref = 'F-Cards-Light.dc.html';
+    const ic = { loan: 'M4 18l5-5 4 4 7-8 M15 9h5v5', car: 'M5 16V12l2-5h10l2 5v4 M4 16h16v3H4z', house: 'M4 11l8-7 8 7 M6 10v10h12V10 M10 20v-5h4v5', phone: 'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1z M11 18h2', clock: 'M12 4a8 8 0 100 16 8 8 0 000-16z M12 8v4l3 2', card: 'M3 6h18v13H3z M3 10h18 M7 15h3', shop: 'M4 9l1-5h14l1 5 M4 9h16v11H4z M9 20v-6h6v6' };
+    const sets = [
+      { name: 'Loans', add: 'Add a loan', rows: [
+        { icon: ic.loan, name: 'Personal loan', amt: '₹1,40,000', note: '14% · pay extra here first', noteInk: mu, href: '#' },
+        { icon: ic.car, name: 'Car loan', amt: '₹2,90,000', note: '₹11,400 on 8 Jan', noteInk: mu, href: '#' },
+        { icon: ic.house, name: 'Home loan', amt: '₹18,40,000', note: '₹19,800 on 5 Jan', noteInk: mu, href: '#' },
+        { icon: ic.phone, name: 'Phone EMI', amt: '₹21,000', note: '5 days late', noteInk: late, href: '#' },
+        { icon: ic.clock, name: 'KSFE chitty', amt: '₹60,000', note: '10 days late', noteInk: late, href: '#' },
+      ] },
+      { name: 'Cards', add: 'Add a card', rows: [
+        { icon: ic.card, name: 'HDFC Millennia', amt: '₹48,200', note: 'Bill 2 days late', noteInk: late, href: cardsHref },
+        { icon: ic.card, name: 'SBI SimplySave', amt: '₹9,800', note: 'Due 22 Dec', noteInk: mu, href: cardsHref },
+      ] },
+      { name: 'Shop tabs', add: 'Start a shop tab', rows: [
+        { icon: ic.shop, name: 'Ravi Stores', amt: '₹2,340', note: '6 items since 2 Dec', noteInk: mu, href: '#' },
+        { icon: ic.shop, name: 'Lakshmi Dairy', amt: '₹1,150', note: 'Milk · 23 days', noteInk: mu, href: '#' },
+        { icon: ic.shop, name: 'Care Pharmacy', amt: '₹860', note: 'Half paid', noteInk: mu, href: '#' },
+      ] },
+    ];
+    const s = this.state.s, set = sets[s];
+    return {
+      rows: set.rows, addLabel: set.add,
+      segs: sets.map((x, i) => ({ name: x.name, on: String(i === s), bg: i === s ? '#0A1233' : 'transparent', fg: i === s ? '#F5F6FA' : '#5A6386', pick: () => this.setState({ s: i }) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

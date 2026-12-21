@@ -2,6 +2,9 @@
 import { dueOn, toLocalISODate } from '@dft/core';
 import type { DftClient } from './client';
 import type { TablesInsert } from './database.types';
+import { clearSampleBusiness, loadSampleBusiness } from './business';
+import { loadSampleWealth } from './savings';
+import { clearSampleSplit, loadSampleSplit } from './split';
 
 type DebtIns = Omit<TablesInsert<'debts'>, 'user_id'>;
 export interface SampleDebt {
@@ -123,11 +126,13 @@ const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
   return r.data as NonNullable<T>;
 };
 
-/** Extra sample sets registered by later features (investments, goals, split). */
-const extraLoaders: ((client: DftClient, today: Date) => Promise<void>)[] = [];
-export function registerSampleLoader(fn: (client: DftClient, today: Date) => Promise<void>): void {
-  extraLoaders.push(fn);
-}
+/**
+ * The other sample sets, called directly. They used to register themselves when their module
+ * loaded, so a set was missed whenever its screen's code had not been downloaded yet (the
+ * package is side-effect free, and screens load on demand).
+ */
+const extraLoaders = [loadSampleWealth, loadSampleSplit, loadSampleBusiness];
+const extraClearers = [clearSampleSplit, clearSampleBusiness];
 
 export async function loadSample(client: DftClient, today: Date): Promise<void> {
   const set = sampleDebts(today);
@@ -143,11 +148,6 @@ export async function loadSample(client: DftClient, today: Date): Promise<void> 
 }
 
 /** Delete only the rows marked as sample (payments cascade). */
-const extraClearers: ((client: DftClient) => Promise<void>)[] = [];
-export function registerSampleClearer(fn: (client: DftClient) => Promise<void>): void {
-  extraClearers.push(fn);
-}
-
 export async function clearSample(client: DftClient): Promise<void> {
   for (const fn of extraClearers) await fn(client);
   must(await client.from('debts').delete().eq('is_sample', true));

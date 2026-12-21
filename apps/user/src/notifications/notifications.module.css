@@ -1,16 +1,16 @@
 .bell {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex: none;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: var(--mute);
+  background: var(--surf2);
+  color: var(--ink);
 }
 .bell:hover {
-  background: var(--panel);
-  color: var(--ink);
+  background: var(--line);
 }
 .bell:focus-visible {
   outline: 2px solid var(--blue);
@@ -24,10 +24,11 @@
   height: 17px;
   padding: 0 4px;
   border-radius: 9px;
-  background: var(--red);
-  color: #fff;
+  /* Unread: a small lime badge (red is kept for late). */
+  background: var(--acc);
+  color: var(--acc-ink);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 17px;
   text-align: center;
 }

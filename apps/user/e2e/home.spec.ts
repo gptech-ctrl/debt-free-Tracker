@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   await sb.install(page);
 });
 
-test('home: announcement, sample data, hero, dues, summary, clear', async ({ page }) => {
+test('home: announcement, sample data, three blocks, due now, clear', async ({ page }) => {
   sb.announcement = 'Maintenance on Sunday night.';
   await signIn(page);
   await expect(page.getByText('Maintenance on Sunday night.')).toBeVisible();
@@ -28,11 +28,23 @@ test('home: announcement, sample data, hero, dues, summary, clear', async ({ pag
   expect(sb.rows('debts')).toHaveLength(10);
   expect(sb.rows('debt_payments')).toHaveLength(4);
   await expect(page.getByText(/This is sample data/)).toBeVisible();
+  await expect(page.getByText(/^Good (morning|afternoon|evening), Asha$/)).toBeVisible();
+  // One list of everything due; the overdue scooter loan is in it.
+  const due = page.getByRole('region', { name: 'Due now' });
+  await expect(due.getByRole('heading', { name: 'Due now' })).toBeVisible();
+  await expect(due.getByText('Activa scooter loan')).toBeVisible();
+  // The plan, totals and the monthly summary live on Debts now.
+  await expect(page.getByRole('img', { name: 'Your plan' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /Monthly summary/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Next payment' })).toHaveCount(0);
+  // The debt-free card opens Debts, which has them.
+  await page.getByRole('link', { name: /You can be debt-free by/ }).click();
+  await expect(page).toHaveURL(/\/debts$/);
+  await expect(page.getByRole('img', { name: 'Your plan' })).toBeVisible();
   await expect(page.getByText('Total owed').first()).toBeVisible();
-  await expect(page.getByRole('heading', { name: "This month's dues" })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Monthly summary/ })).toBeVisible();
-  // The scooter loan is overdue in the sample set.
-  await expect(page.getByRole('heading', { name: 'Next payment' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy summary' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await page.getByRole('button', { name: 'Clear samples' }).click();
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(0);

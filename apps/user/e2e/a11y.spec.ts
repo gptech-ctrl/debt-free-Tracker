@@ -67,7 +67,9 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     await audit(page, `business ${tab}`);
   }
   await page.getByRole('button', { name: 'Menu' }).first().click();
-  await audit(page, 'drawer');
+  await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
+  await page.waitForTimeout(800);
+  await audit(page, 'more');
   for (const path of ['/tools/rules', '/tools/loan', '/learn/basics', '/learn/quiz']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();

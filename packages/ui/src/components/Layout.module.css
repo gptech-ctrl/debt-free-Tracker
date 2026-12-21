@@ -41,9 +41,10 @@
   font-size: 26px;
 }
 .panel {
-  background: var(--panel);
+  background: var(--surf);
+  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 18px;
+  padding: 20px;
   margin-bottom: 16px;
 }
 .panel > h2 {

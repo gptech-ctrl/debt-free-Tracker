@@ -98,8 +98,10 @@ async function signIn(page: Page, sb: FakeSupabase) {
 
 async function open(page: Page, path: string) {
   const url = `${BASE}#${path}`;
-  if (page.url().endsWith(url)) await page.reload();
-  else await page.goto(url);
+  // A hash-only goto keeps the page, so a sheet opened by the last action (some open a moment
+  // later, from an effect) would cover this screen: always start from a fresh page.
+  if (!page.url().endsWith(url)) await page.goto(url);
+  await page.reload();
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 8000 });
   await page.waitForTimeout(300);
 }

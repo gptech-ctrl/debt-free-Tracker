@@ -70,9 +70,10 @@ test('Home → Monthly report shows the month’s figures and what paid for them
   spend('e2', 500, 'wants', 'eating_out');
   spend('e3', 2000, 'savings', 'savings');
   await signIn(page);
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'More' }).click();
   await page
-    .getByTestId('home-tools')
-    .getByRole('link', { name: /Monthly report/ })
+    .getByRole('region', { name: 'More' })
+    .getByRole('button', { name: 'Monthly report' })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'Monthly report' })).toBeVisible();
   const sum = page.getByTestId('rp-summary');

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mint home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--head); color: var(--headInk); font-family: Poppins, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; --head:#00D09E;--headInk:#052224;--headSoft:#052224;--sheet:#F1FFF3;--ink:#052224;--muted:#40615C;--field:#DFF7E2;--line:#CDEBD3;--accent:#00D09E;--accentInk:#052224;--btn:#00D09E;--btnInk:#052224;--act:#052224;--actInk:#F1FFF3;--late:#B42318;--lateBg:#FDE4E0;--blue:#0057D9;--bar:#DFF7E2;--track:#CDEBD3;--hTrack:#F1FFF3;--hFill:#052224;--hFillInk:#F1FFF3;--bell:#F1FFF3;--tile:#3299FF;--okBg:#D6F5E8;--okInk:#05603A;">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 16px 22px 0">
+    <div style="display: flex; flex-direction: column"><span style="font-size: 21px; font-weight: 600">Hi Asha, good evening</span><span style="font-size: 13px; color: var(--headSoft)">Saturday, 20 December</span></div>
+    <button aria-label="Notifications, 2 unread" style="width: 42px; height: 42px; border-radius: 21px; border: 0; background: var(--bell); color: var(--ink); display: grid; place-items: center; position: relative"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/></svg><span style="position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 4px; background: var(--late)"></span></button>
+  </header>
+  <section style="padding: 18px 22px 26px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em">SAFE TO SPEND TODAY</span><span style="font-size: 44px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15">₹1,930</span></div>
+      <a href="E-AddSpend.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; font-size: 11px; font-weight: 600"><span style="width: 54px; height: 54px; border-radius: 27px; background: var(--act); color: var(--actInk); display: grid; place-items: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Add spend</a>
+    </div>
+    <div role="img" aria-label="62% used of ₹62,000 budget" style="height: 28px; border-radius: 14px; background: var(--hTrack); position: relative; overflow: hidden; display: flex; align-items: center">
+      <div style="width: 62%; height: 100%; border-radius: 14px; background: var(--hFill); color: var(--hFillInk); font-size: 12px; font-weight: 600; display: flex; align-items: center; padding-left: 12px; box-sizing: border-box">62% used</div>
+      <span style="position: absolute; right: 12px; font-size: 12px; font-weight: 600; color: var(--ink); font-style: italic">₹62,000 budget</span>
+    </div>
+    <span style="font-size: 13px; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>₹23,160 left for 12 days, until salary.</span>
+  </section>
+  <main style="flex: 1; background: var(--sheet); color: var(--ink); border-radius: 40px 40px 0 0; padding: 22px 22px 0; display: flex; flex-direction: column; gap: 14px">
+    <a href="E-Debts.dc.html" style="border-radius: 28px; background: var(--accent); color: var(--accentInk); padding: 14px 18px; display: flex; align-items: center; gap: 16px; text-decoration: none">
+      <span style="display: flex; flex-direction: column; align-items: center; gap: 2px"><span style="position: relative; width: 78px; height: 78px"><svg width="78" height="78" viewBox="0 0 78 78" aria-hidden="true" style="transform: rotate(-90deg)"><circle cx="39.0" cy="39.0" r="35.0" fill="none" stroke="rgba(5,34,36,0.18)" stroke-width="8"/><circle cx="39.0" cy="39.0" r="35.0" fill="none" stroke="var(--accentInk)" stroke-width="8" stroke-linecap="round" stroke-dasharray="50.6 219.9"/></svg><span style="position: absolute; inset: 0; display: grid; place-items: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4"/><path d="M6 4h11l-2 4 2 4H6"/></svg></span></span><span style="font-size: 12px; font-weight: 600">23% paid</span></span>
+      <span style="width: 2px; align-self: stretch; background: rgba(5,34,36,0.25)" aria-hidden="true"></span>
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em">DEBT-FREE BY</span><span style="font-size: 24px; font-weight: 700">March 2033</span><span style="font-size: 12px; font-weight: 500">₹22.7L still owed</span><span style="font-size: 12px; font-weight: 500">8 yrs 11 mo sooner than minimums</span></span>
+    </a>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 17px; font-weight: 600">Your cards</h2><a href="E-Cards.dc.html" style="font-size: 13px; color: var(--blue); font-weight: 600">See all</a></div>
+      <div style="display: flex; gap: 10px; margin-right: -22px; overflow: hidden">
+      <a href="E-Cards.dc.html" style="flex: 0 0 148px; height: 92px; box-sizing: border-box; border-radius: 18px; background: #4B33B5; color: #FFFFFF; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; position: relative; overflow: hidden"><span style="position: absolute; right: -24px; top: -24px; width: 80px; height: 80px; border-radius: 40px; background: #5C45C8" aria-hidden="true"></span><span style="font-size: 12px; font-weight: 600; position: relative">HDFC Millennia</span><span style="display: flex; flex-direction: column; position: relative"><span style="font-size: 18px; font-weight: 700">₹48,200</span><span style="font-size: 11px; color: #FFD2CA; font-weight: 600">2 days late</span></span></a>
+      <a href="E-Cards.dc.html" style="flex: 0 0 148px; height: 92px; box-sizing: border-box; border-radius: 18px; background: #0C7489; color: #FFFFFF; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; position: relative; overflow: hidden"><span style="position: absolute; right: -24px; top: -24px; width: 80px; height: 80px; border-radius: 40px; background: #1A879C" aria-hidden="true"></span><span style="font-size: 12px; font-weight: 600; position: relative">SBI SimplySave</span><span style="display: flex; flex-direction: column; position: relative"><span style="font-size: 18px; font-weight: 700">₹9,800</span><span style="font-size: 11px; color: #D4F3F8; font-weight: 600">due 22 Dec</span></span></a>
+      <a href="#" style="flex: 0 0 86px; height: 92px; box-sizing: border-box; border-radius: 18px; border: 1.5px dashed var(--muted); color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 500; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add card</a>
+      </div>
+    </section>
+    <section style="display: flex; flex-direction: column">
+      <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 17px; font-weight: 600">Due now</h2><span style="font-size: 13px; color: var(--late); font-weight: 600">2 late</span></div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 8px 0">
+      <span style="width: 44px; height: 44px; border-radius: 15px; background: var(--tile); color: #FFFFFF; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">KSFE chitty</span><span style="font-size: 12px; color: var(--late); font-weight: 500">10 days late</span></span>
+      <span style="font-size: 15px; font-weight: 600">₹5,000</span>
+      <button style="height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--btn); color: var(--btnInk); font-size: 13px; font-weight: 600">Pay</button>
+    </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 8px 0">
+      <span style="width: 44px; height: 44px; border-radius: 15px; background: var(--tile); color: #FFFFFF; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></span>
+      <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Phone EMI</span><span style="font-size: 12px; color: var(--late); font-weight: 500">5 days late</span></span>
+      <span style="font-size: 15px; font-weight: 600">₹3,000</span>
+      <button style="height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--btn); color: var(--btnInk); font-size: 13px; font-weight: 600">Pay</button>
+    </div>
+    </section>
+  </main>
+  <nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 78px; box-sizing: border-box; padding: 8px 8px 14px; border-radius: 28px 28px 0 0; background: var(--bar); display: flex; align-items: flex-start"><a href="E-Home.dc.html" aria-current="page" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--ink); font-size: 11px; font-weight: 600"><span style="width: 52px; height: 32px; border-radius: 16px; display: grid; place-items: center; background: var(--accent); color: var(--accentInk);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></span>Home</a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><span style="width: 52px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-7M20 20v-11"/></svg></span>Spend</a><a href="E-Debts.dc.html" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><span style="width: 52px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-5 4 4 7-8"/><path d="M15 9h5v5"/></svg></span>Debts</a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><span style="width: 52px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg></span>Business</a><a href="#" style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 500"><span style="width: 52px; height: 32px; border-radius: 16px; display: grid; place-items: center; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></span>More</a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

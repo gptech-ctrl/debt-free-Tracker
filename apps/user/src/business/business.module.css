@@ -91,7 +91,7 @@
   padding: 0 7px;
   border-radius: 999px;
   background: var(--blue);
-  color: #fff;
+  color: var(--on-blue);
   font-size: 12px;
   font-weight: 600;
 }

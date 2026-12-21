@@ -26,7 +26,7 @@ test('reminder settings, push fallback and calendar export', async ({ page }) =>
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('button', { name: 'Menu' }).first().click();
   await page
-    .getByRole('dialog', { name: 'Menu' })
+    .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Reminders' })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: 'Reminders' })).toBeVisible();

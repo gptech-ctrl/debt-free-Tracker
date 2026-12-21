@@ -79,8 +79,9 @@ test('tabs and the profile menu stay on every signed-in screen', async ({ page }
 test('from a free tool, the tabs and profile menu work', async ({ page }) => {
   await page.goto('/tools/loan');
   await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('dialog').getByText('asha@example.com')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('region', { name: 'More' }).getByText('asha@example.com'),
+  ).toBeVisible();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Debts' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /debts/i })).toBeVisible();
 });
@@ -121,10 +122,8 @@ test('Savings opens even when the settings request fails', async ({ page }) => {
       ? r.fulfill({ status: 500, body: '{"message":"boom"}' })
       : r.fallback(),
   );
-  await page
-    .getByRole('navigation', { name: 'Menu' })
-    .getByRole('link', { name: 'Savings' })
-    .click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'More' }).click();
+  await page.getByRole('region', { name: 'More' }).getByRole('button', { name: 'Savings' }).click();
   await expect(page).toHaveURL(/\/savings\/investments$/, { timeout: 15_000 });
   await expect(page.getByText('Nothing added yet')).toBeVisible();
 });

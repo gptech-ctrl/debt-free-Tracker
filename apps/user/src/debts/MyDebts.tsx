@@ -9,6 +9,10 @@ import { useDebts } from './data';
 import { useSample } from '../lib/sample';
 import { useSheets } from './sheets';
 import { DebtsSubnav } from './DebtsPage';
+import { MonthSummary, PlanOverview } from './PlanOverview';
+import { usePlanSummary } from './usePlanSummary';
+import { ProgressCard } from '../habits/Progress';
+import { useSpendBudget } from '../spend/data';
 import { cardLevel, useDebtMeta, typeKey } from './text';
 import styles from './debts.module.css';
 
@@ -47,6 +51,8 @@ export function MyDebts() {
   const [filter, setFilter] = useState<DebtType | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('due');
   const today = startOfDay();
+  const plan = usePlanSummary(debts ?? []);
+  const spendBudget = useSpendBudget();
 
   const { list, closed, present } = useMemo(() => {
     const all = debts ?? [];
@@ -88,6 +94,7 @@ export function MyDebts() {
           </select>
         </label>
       </div>
+      <PlanOverview debts={debts} />
       <div className={styles.chips} role="group" aria-label={t('all')}>
         {(['all', ...present] as const).map((k) => (
           <Chip key={k} pressed={filter === k} onClick={() => setFilter(k)}>
@@ -160,6 +167,13 @@ export function MyDebts() {
           </List>
         </Section>
       )}
+      <ProgressCard
+        debts={debts}
+        freeBy={plan.freeBy}
+        sooner={plan.sooner}
+        salaryDay={spendBudget?.salaryDay ?? null}
+      />
+      <MonthSummary debts={debts} />
     </>
   );
 }

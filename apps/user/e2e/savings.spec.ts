@@ -30,6 +30,9 @@ test.beforeEach(async ({ page }) => {
 test('investments and goals with sample data, add and mark paid', async ({ page }) => {
   await signIn(page);
   await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect(page.getByText('You can be debt-free by')).toBeVisible();
+  // Savings and net worth sit with the totals on Debts now.
+  await page.goto('/debts');
   await expect(page.getByText('Saved and invested')).toBeVisible();
   expect(sb.rows('investments')).toHaveLength(9);
   expect(sb.rows('goals')).toHaveLength(5);

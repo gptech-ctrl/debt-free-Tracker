@@ -129,7 +129,9 @@ test('if the samples cannot load, the tour does not start', async ({ page }) => 
   await expect(page.getByRole('dialog', { name: /Tour ·/ })).toHaveCount(0);
 });
 
-test('with Savings switched off the tour has five stops', async ({ page }) => {
+test('with Savings switched off the tour still has six stops (More stands for it)', async ({
+  page,
+}) => {
   sb.features = {
     ...sb.features,
     invest: false,
@@ -141,7 +143,7 @@ test('with Savings switched off the tour has five stops', async ({ page }) => {
   await signIn(page);
   await page.goto('/help/start');
   await page.getByRole('button', { name: 'Take the tour' }).click();
-  await expect(page.getByRole('dialog', { name: 'Tour · 1 of 5' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Tour · 1 of 6' })).toBeVisible();
 });
 
 test('after a click on the dimmed page, Escape still ends the tour', async ({ page }) => {

@@ -46,3 +46,17 @@ test('toast offers undo', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status')).toContainText('Saved');
 });
+
+test('Midnight Minimal: Urbanist type, lime main button, navy dark background', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/dev/gallery');
+  const body = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+  expect(body.toLowerCase()).toMatch(/^"?urbanist/);
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe('rgb(10, 18, 51)');
+  const main = page.getByRole('button', { name: 'Add first debt' });
+  await expect(main).toHaveCSS('background-color', 'rgb(198, 242, 78)');
+  await expect(main).toHaveCSS('color', 'rgb(10, 18, 51)');
+});

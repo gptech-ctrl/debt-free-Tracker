@@ -10,6 +10,8 @@ export interface AppHeaderProps {
   user?: { name: string; avatarUrl?: string | null } | null;
   onAvatarClick?: () => void;
   menuLabel?: string;
+  /** The avatar opens a dialog (the drawer). False when it goes to a page (the More tab). */
+  avatarOpensDialog?: boolean;
   /** "+" button (opens the Add menu). */
   onAdd?: () => void;
   addLabel?: string;
@@ -34,6 +36,7 @@ export function AppHeader({
   user,
   onAvatarClick,
   menuLabel = 'Menu',
+  avatarOpensDialog = true,
   onAdd,
   addLabel = 'Add',
   onHelp,
@@ -58,7 +61,7 @@ export function AppHeader({
             type="button"
             className={styles.avbtn}
             onClick={onAvatarClick}
-            aria-haspopup="dialog"
+            aria-haspopup={avatarOpensDialog ? 'dialog' : undefined}
           >
             <Avatar name={user.name} src={user.avatarUrl} size={34} />
             <span className="sr-only">{menuLabel}</span>

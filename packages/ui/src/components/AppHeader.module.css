@@ -15,7 +15,7 @@
 }
 .brand {
   font-family: var(--disp);
-  font-weight: 600;
+  font-weight: 800;
   font-size: 21px;
   letter-spacing: -0.02em;
   margin-right: auto;
@@ -59,15 +59,15 @@
   transform: scale(0.92);
 }
 .add {
-  min-height: 36px;
+  min-height: 44px;
   min-width: 44px;
-  padding: 0 12px;
+  padding: 0 14px;
   font-size: 14px;
-  border-radius: var(--radius);
-  border: 1px solid var(--blue);
-  background: var(--blue);
-  color: var(--on-blue);
-  font-weight: 500;
+  border-radius: 999px;
+  border: 0;
+  background: var(--surf2);
+  color: var(--ink);
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -90,8 +90,20 @@
   .brand {
     font-size: 18px;
   }
+  /* Phones: the logo alone (Home's greeting says hello); the name stays for screen readers. */
+  .brand span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
   .addLabel {
     display: none;
+  }
+  .add {
+    padding: 0;
   }
 }
 @media (max-width: 420px) {
@@ -105,20 +117,19 @@
 }
 
 .help {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex: none;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: none;
-  color: var(--mute);
+  background: var(--surf2);
+  color: var(--ink);
   cursor: pointer;
 }
 .help:hover {
-  background: var(--panel);
-  color: var(--ink);
+  background: var(--line);
 }
 .help:focus-visible {
   outline: 2px solid var(--blue);

@@ -1,11 +1,12 @@
 .btn {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--bg);
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: var(--ink);
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -34,16 +35,18 @@
   transform: none;
 }
 .primary {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: var(--on-blue);
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--acc-ink);
+  font-weight: 700;
 }
 .primary:hover {
-  border-color: var(--blue);
+  border-color: var(--acc);
+  box-shadow: 0 6px 18px -8px rgb(198 242 78 / 0.7);
 }
 .sm {
-  min-height: 36px;
-  padding: 0 12px;
+  min-height: 38px;
+  padding: 0 14px;
   font-size: 14px;
 }
 .danger {
@@ -58,7 +61,7 @@
 .link {
   background: none;
   border: 0;
-  color: var(--blue);
+  color: var(--ink);
   font-weight: 600;
   cursor: pointer;
   padding: 6px 2px;
@@ -71,7 +74,8 @@
   height: 44px;
   border-radius: 50%;
   border: 0;
-  background: var(--panel);
+  background: var(--surf2);
+  color: var(--ink);
   cursor: pointer;
   display: grid;
   place-items: center;

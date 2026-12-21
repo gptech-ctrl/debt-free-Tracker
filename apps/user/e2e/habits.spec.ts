@@ -196,7 +196,8 @@ test('progress card shares an image without amounts; habit reminder switches', a
     paid_on: iso(new Date(today.getFullYear(), today.getMonth(), 1)),
     amount: 1809,
   });
-  await page.reload();
+  // The progress card moved from Home to Debts in the F redesign.
+  await page.goto('/debts');
   await expect(page.getByRole('heading', { name: 'Your progress' })).toBeVisible();
   await expect(page.getByText('Payments made').locator('..')).toContainText('1');
   await expect(page.getByText('Paid on salary day').locator('..')).toContainText('1 mo in a row');

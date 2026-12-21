@@ -1,0 +1,455 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-20T14:10:00Z"
+ },
+ "title": "Debt-Free Tracker redesign directions",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A · Ledger — Home"
+  },
+  "A-AddSpend.dc.html": {
+   "x": 470,
+   "y": 300,
+   "w": 390,
+   "h": 844,
+   "title": "A · Ledger — Add spend"
+  },
+  "B-Home.dc.html": {
+   "x": 0,
+   "y": 1590,
+   "w": 390,
+   "h": 844,
+   "title": "B · Momentum — Home"
+  },
+  "B-AddSpend.dc.html": {
+   "x": 470,
+   "y": 1590,
+   "w": 390,
+   "h": 844,
+   "title": "B · Momentum — Add spend"
+  },
+  "C-Home.dc.html": {
+   "x": 0,
+   "y": 2880,
+   "w": 390,
+   "h": 844,
+   "title": "C · Neighbourhood — Home"
+  },
+  "C-AddSpend.dc.html": {
+   "x": 470,
+   "y": 2880,
+   "w": 390,
+   "h": 844,
+   "title": "C · Neighbourhood — Add spend"
+  },
+  "D-Home.dc.html": {
+   "x": 0,
+   "y": 4170,
+   "w": 390,
+   "h": 844,
+   "title": "D · Midnight — Home"
+  },
+  "D-Cards.dc.html": {
+   "x": 470,
+   "y": 4170,
+   "w": 390,
+   "h": 844,
+   "title": "D · Midnight — Credit cards",
+   "is_interactive": true
+  },
+  "E-Home.dc.html": {
+   "x": 0,
+   "y": 5760,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Home (light)"
+  },
+  "E-Cards.dc.html": {
+   "x": 470,
+   "y": 5760,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Credit cards (light)",
+   "is_interactive": true
+  },
+  "E-AddSpend.dc.html": {
+   "x": 940,
+   "y": 5760,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Add spend (light)",
+   "is_interactive": true
+  },
+  "E-Debts.dc.html": {
+   "x": 1410,
+   "y": 5760,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Debts (light)",
+   "is_interactive": true
+  },
+  "E-Home-Dark.dc.html": {
+   "x": 0,
+   "y": 6900,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Home (dark)"
+  },
+  "E-Cards-Dark.dc.html": {
+   "x": 470,
+   "y": 6900,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Credit cards (dark)",
+   "is_interactive": true
+  },
+  "E-AddSpend-Dark.dc.html": {
+   "x": 940,
+   "y": 6900,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Add spend (dark)",
+   "is_interactive": true
+  },
+  "E-Debts-Dark.dc.html": {
+   "x": 1410,
+   "y": 6900,
+   "w": 390,
+   "h": 844,
+   "title": "E · Mint — Debts (dark)",
+   "is_interactive": true
+  },
+  "F-Home.dc.html": {
+   "x": 0,
+   "y": 8340,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Home (dark)"
+  },
+  "F-Cards.dc.html": {
+   "x": 470,
+   "y": 8340,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Credit cards (dark)",
+   "is_interactive": true
+  },
+  "F-AddSpend.dc.html": {
+   "x": 940,
+   "y": 8340,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Add spend (dark)",
+   "is_interactive": true
+  },
+  "F-Debts.dc.html": {
+   "x": 1410,
+   "y": 8340,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Debts (dark)",
+   "is_interactive": true
+  },
+  "F-Home-Light.dc.html": {
+   "x": 0,
+   "y": 9480,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Home (light)"
+  },
+  "F-Cards-Light.dc.html": {
+   "x": 470,
+   "y": 9480,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Credit cards (light)",
+   "is_interactive": true
+  },
+  "F-AddSpend-Light.dc.html": {
+   "x": 940,
+   "y": 9480,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Add spend (light)",
+   "is_interactive": true
+  },
+  "F-Debts-Light.dc.html": {
+   "x": 1410,
+   "y": 9480,
+   "w": 390,
+   "h": 844,
+   "title": "F · Midnight Minimal — Debts (light)",
+   "is_interactive": true
+  },
+  "F-Spending.dc.html": {
+   "x": 0,
+   "y": 10620,
+   "w": 390,
+   "h": 844,
+   "title": "F · Spending (dark)"
+  },
+  "F-Business.dc.html": {
+   "x": 470,
+   "y": 10620,
+   "w": 390,
+   "h": 844,
+   "title": "F · Business project (dark)",
+   "is_interactive": true
+  },
+  "F-Reports.dc.html": {
+   "x": 940,
+   "y": 10620,
+   "w": 390,
+   "h": 844,
+   "title": "F · Monthly report (dark)",
+   "is_interactive": true
+  },
+  "F-SignIn.dc.html": {
+   "x": 1410,
+   "y": 10620,
+   "w": 390,
+   "h": 844,
+   "title": "F · Sign in (dark)"
+  },
+  "F-Spending-Light.dc.html": {
+   "x": 0,
+   "y": 11760,
+   "w": 390,
+   "h": 844,
+   "title": "F · Spending (light)"
+  },
+  "F-Business-Light.dc.html": {
+   "x": 470,
+   "y": 11760,
+   "w": 390,
+   "h": 844,
+   "title": "F · Business project (light)",
+   "is_interactive": true
+  },
+  "F-Reports-Light.dc.html": {
+   "x": 940,
+   "y": 11760,
+   "w": 390,
+   "h": 844,
+   "title": "F · Monthly report (light)",
+   "is_interactive": true
+  },
+  "F-SignIn-Light.dc.html": {
+   "x": 1410,
+   "y": 11760,
+   "w": 390,
+   "h": 844,
+   "title": "F · Sign in (light)"
+  },
+  "F-More.dc.html": {
+   "x": 0,
+   "y": 12960,
+   "w": 390,
+   "h": 1680,
+   "title": "F · More: menu and profile (dark)"
+  },
+  "F-More-Light.dc.html": {
+   "x": 470,
+   "y": 12960,
+   "w": 390,
+   "h": 1680,
+   "title": "F · More: menu and profile (light)"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A-AddSpend.dc.html",
+  "B-Home.dc.html",
+  "B-AddSpend.dc.html",
+  "C-Home.dc.html",
+  "C-AddSpend.dc.html",
+  "D-Home.dc.html",
+  "D-Cards.dc.html",
+  "E-Home.dc.html",
+  "E-Cards.dc.html",
+  "E-AddSpend.dc.html",
+  "E-Debts.dc.html",
+  "E-Home-Dark.dc.html",
+  "E-Cards-Dark.dc.html",
+  "E-AddSpend-Dark.dc.html",
+  "E-Debts-Dark.dc.html",
+  "F-Home.dc.html",
+  "F-Cards.dc.html",
+  "F-AddSpend.dc.html",
+  "F-Debts.dc.html",
+  "F-Home-Light.dc.html",
+  "F-Cards-Light.dc.html",
+  "F-AddSpend-Light.dc.html",
+  "F-Debts-Light.dc.html",
+  "F-Spending.dc.html",
+  "F-Business.dc.html",
+  "F-Reports.dc.html",
+  "F-SignIn.dc.html",
+  "F-Spending-Light.dc.html",
+  "F-Business-Light.dc.html",
+  "F-Reports-Light.dc.html",
+  "F-SignIn-Light.dc.html",
+  "F-More.dc.html",
+  "F-More-Light.dc.html"
+ ],
+ "notes": {
+  "tA": {
+   "x": 0,
+   "y": 0,
+   "text": "A · Ledger: calm, numbers first",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "tB": {
+   "x": 0,
+   "y": 1290,
+   "text": "B · Momentum: dark, progress you can feel",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "tC": {
+   "x": 0,
+   "y": 2580,
+   "text": "C · Neighbourhood: warm, local, talks like a person",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nA": {
+   "x": 960,
+   "y": 300,
+   "w": 440,
+   "fill": "gray",
+   "text": "Ledger reads like a good bank statement: black ink on white, one green for money and one red for late payments. No coloured boxes and no shadows; hairlines and type size do the work. Numbers line up in columns. Add spend has its own keypad, so a ₹450 tea-and-snacks spend takes three taps and Save.\n\nFeels: trustworthy, grown-up, fast. Risk: can feel plain to first-time users."
+  },
+  "nB": {
+   "x": 960,
+   "y": 1590,
+   "w": 440,
+   "fill": "green",
+   "text": "Momentum makes the goal visible: a ring that fills as you pay debt down, with your debt-free date in the middle. Dark by default, with one lime accent for anything you can act on. Dues sit in a row of cards you swipe through.\n\nFeels: motivating, modern, a bit like a fitness app for money. Risk: dark-first may not suit everyone; light mode would still follow the phone setting."
+  },
+  "nC": {
+   "x": 960,
+   "y": 2880,
+   "w": 440,
+   "fill": "orange",
+   "text": "Neighbourhood talks like a person and is built for Kerala: deep teal and marigold, rounded and friendly, with Malayalam next to the main labels. Late and this-week payments are grouped so you know what to do first. Add spend asks three plain questions: How much? On what? Paid how?\n\nFeels: warm, local, easy for parents too. Risk: more words on screen than A or B."
+  },
+  "nAll": {
+   "x": 1480,
+   "y": 300,
+   "w": 440,
+   "fill": "yellow",
+   "text": "Same in all three (the UX fixes):\n1. Home answers three questions: what can I spend today, what is due now, when am I debt-free. Everything else moves out of Home.\n2. Each payment appears once on Home (today it shows up to three times).\n3. One main action, Add spend, always one tap away.\n4. Bottom tabs: Home, Spend, Debts, Business, More. Calculators move to More › Tools.\n5. Amounts use the Indian format (₹22.7L, ₹1,930) in lined-up digits."
+  },
+  "tD": {
+   "x": 0,
+   "y": 3870,
+   "text": "D · Midnight: inspired by your Dribbble reference",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nD": {
+   "x": 960,
+   "y": 4170,
+   "w": 440,
+   "fill": "blue",
+   "text": "Midnight takes the mood of your reference: deep navy, one lime accent, a bright white card against dark ones, and a floating pill tab bar. It's adapted to this app, not copied.\n\nCredit cards get their own home: each card is drawn as a card, with how much of the limit you've used, the bill, the minimum and the due date. Pay full or Pay minimum is one tap. Home shows your cards in a row you can swipe.\n\nThe 30% line on the limit bar is a nudge for your CIBIL score. Card limits here are sample numbers."
+  },
+  "tE": {
+   "x": 0,
+   "y": 5460,
+   "text": "E · Mint: inspired by the FinWise kit, fixed for this app",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "tEd": {
+   "x": 0,
+   "y": 6680,
+   "text": "E · Mint in dark mode (follows the phone setting)",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nE": {
+   "x": 1880,
+   "y": 5760,
+   "w": 460,
+   "fill": "green",
+   "text": "Mint keeps what works in the FinWise kit: a green header with a big rounded mint sheet on top, quiet input fields, pill buttons, a goal ring, and light and dark designed together.\n\nWhat's fixed for this app:\n• Text on the green is dark ink, not white or blue, so it reads outdoors (FinWise's blue on green is about 1.5:1).\n• The balance block is on Home only, not on every screen.\n• Late payments are red; amounts are ₹ in Indian format.\n• Tabs have labels: Home, Spend, Debts, Business, More.\n• Add spend is one tap from Home, with its own keypad (try it).\n• Debts has Loans, Cards and Shop tabs in one place (tap the tabs).\n\nFont: Poppins. Card limits and names are sample data."
+  },
+  "nE2": {
+   "x": 1880,
+   "y": 6900,
+   "w": 460,
+   "fill": "gray",
+   "text": "Dark uses the kit's deep green-black (#052224 / #093030) with the same green for actions. Late payments turn coral so they stay readable on dark.\n\nTo compare: Mint (E) vs Midnight (D). Both show credit cards as real cards with the 30% CIBIL line; Mint is lighter and friendlier, Midnight is bolder."
+  },
+  "tF": {
+   "x": 0,
+   "y": 8040,
+   "text": "F · Midnight Minimal: Midnight, simpler, with Mint's icons",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "tFl": {
+   "x": 0,
+   "y": 9260,
+   "text": "F · Midnight Minimal in light mode (follows the phone setting)",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nF": {
+   "x": 1880,
+   "y": 8340,
+   "w": 460,
+   "fill": "blue",
+   "text": "Built from your feedback: Midnight's look, Mint's icons, and much less on each screen.\n\n• One accent colour (lime), used only for the main action on each screen: Add spend, Pay, Save.\n• Calm navy (or near-white in light mode) everywhere else; red only for late.\n• Line icons in soft tiles, all one style; no emoji, no random colours.\n• Home answers only three things: safe to spend today, debt-free date, what's due now. Cards due show up in Due now; the full card view is under Debts › Cards.\n• No progress bar on every row, no pills inside cards, no shadows except the credit card itself.\n• Labelled tabs.\n\nTry it: switch cards, type on the keypad, tap Loans / Cards / Shop tabs."
+  },
+  "tF2": {
+   "x": 0,
+   "y": 10320,
+   "text": "F · the rest of the app: Spending, Business, Reports, Sign in",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "tF2l": {
+   "x": 0,
+   "y": 11540,
+   "text": "F · the rest of the app in light mode",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nF2": {
+   "x": 1880,
+   "y": 10620,
+   "w": 460,
+   "fill": "blue",
+   "text": "Same rules on every screen: one big number at the top, a short list under it, one lime button for the main action.\n\n• Spending: safe to spend, your three salary jars (a jar turns red when it's nearly empty), Shop tabs, and where the money went.\n• Business project: Overview, Orders, Expenses and Settle up in one bar (tap them). Part paid and pay-later bills show plainly.\n• Monthly report: left over for the month, the four totals, what you spent on, and CSV / PDF. Tap the arrows to change month.\n• Sign in: just the two fields, Keep me signed in, and one button.\n\nNames and amounts are sample data."
+  },
+  "tF3": {
+   "x": 0,
+   "y": 12720,
+   "text": "F · Where the side menu goes: the More tab",
+   "kind": "title1",
+   "maxW": 1400
+  },
+  "nF3": {
+   "x": 960,
+   "y": 12960,
+   "w": 520,
+   "fill": "yellow",
+   "text": "The side menu goes away. Everything in it moves to the More tab (last tab), shown here as one long scrolling page.\n\nProfile: your photo is now on Home, next to 'Good evening'; tap it to open More. Your profile card is at the top of More; tap it to edit photo, name, mobile, date of birth.\n\nWhere each menu item went:\n• Business tracker → its own tab (with the 'new' dot)\n• Spending → Spend tab\n• Savings, Split, Calendar (old bottom tabs) → More › Money\n• Monthly report, Money Date → More › Money\n• Free money tools, EMI and Prepayment calculators, Learn → More › Tools and learning\n• Reminders, Language (switch right in the row), Currency, Your data, Change password, Install the app → More › Settings\n• Help → More › Help (plus a small ? on screens that have a guide)\n• Admin console → only admins see it\n• Sign out, Delete my account → bottom of More, kept apart so they can't be tapped by mistake"
+  }
+ },
+ "designSystems": []
+}

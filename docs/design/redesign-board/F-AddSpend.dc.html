@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midnight minimal add spend</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: Urbanist, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; padding: 16px 22px 0; --bg:#0A1233;--surf:#121B45;--surf2:#1A2558;--ink:#FFFFFF;--muted:#A9B3DB;--line:#232F66;--acc:#C6F24E;--accInk:#0A1233;--late:#FF8C7A;--track:#232F66;--tileInk:#FFFFFF;--cardA:#2B3A8F;--cardB:#1B5E6B;--cardRing:rgba(255,255,255,0.08);--shadow:rgba(0,0,0,0.35); gap: 18px">
+  <header style="display: flex; align-items: center; justify-content: space-between"><a href="F-Home.dc.html" aria-label="Close" style="width: 42px; height: 42px; border-radius: 21px; background: var(--surf); display: grid; place-items: center; color: var(--ink)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a><h1 style="margin: 0; font-size: 18px; font-weight: 700">Add spend</h1><span style="width: 42px"></span></header>
+  <section style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 4px">
+    <span aria-live="polite" style="font-size: 56px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05">₹{{ amount }}</span>
+    <span style="font-size: 14px; color: var(--muted); font-weight: 500">Today · {{ catName }} · {{ payName }}</span>
+  </section>
+  <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 4px">
+    <sc-for list="{{ cats }}" as="c" hint-placeholder-count="8">
+      <button onClick="{{ c.pick }}" aria-pressed="{{c.on}}" style="border: 0; background: transparent; color: var(--ink); padding: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 12px; font-weight: {{c.w}}">
+        <span style="width: 52px; height: 48px; border-radius: 16px; background: {{c.bg}}; color: {{c.fg}}; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.icon}}"/></svg></span>{{c.name}}
+      </button>
+    </sc-for>
+  </div>
+  <div role="radiogroup" aria-label="Paid with" style="display: flex; padding: 4px; border-radius: 22px; background: var(--surf)">
+    <sc-for list="{{ pays }}" as="p" hint-placeholder-count="4">
+      <button role="radio" aria-checked="{{p.on}}" onClick="{{ p.pick }}" style="flex: 1; height: 36px; border-radius: 18px; border: 0; background: {{p.bg}}; color: {{p.fg}}; font-size: 13px; font-weight: 600">{{p.name}}</button>
+    </sc-for>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px">
+    <sc-for list="{{ keys }}" as="k" hint-placeholder-count="12">
+      <button onClick="{{ k.press }}" aria-label="{{k.label}}" style="height: 50px; border-radius: 14px; border: 0; background: transparent; color: var(--ink); font-size: 24px; font-weight: 600">{{k.t}}</button>
+    </sc-for>
+  </div>
+  <button style="height: 54px; border-radius: 27px; border: 0; background: var(--acc); color: var(--accInk); font-size: 16px; font-weight: 700">Save</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { amt: '450', cat: 0, pay: 1 }; }
+  fmt(s) {
+    const n = s.replace(/^0+(?=\d)/, '');
+    if (n.length <= 3) return n;
+    const last = n.slice(-3); let rest = n.slice(0, -3); const parts = [];
+    while (rest.length > 2) { parts.unshift(rest.slice(-2)); rest = rest.slice(0, -2); }
+    if (rest) parts.unshift(rest);
+    return parts.join(',') + ',' + last;
+  }
+  renderVals() {
+    const cats = [
+      ['Food', 'M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10 M16 3c-2 2-2 6 0 8v10'],
+      ['Travel', 'M5 16V12l2-5h10l2 5v4 M4 16h16v3H4z'],
+      ['Groceries', 'M3 4h2l2 11h11l2-8H6 M9 19h.01 M17 19h.01'],
+      ['Bills', 'M13 3L5 14h6l-1 7 8-11h-6z'],
+      ['Health', 'M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z'],
+      ['Shopping', 'M5 8h14l-1 12H6z M9 8V6a3 3 0 016 0v2'],
+      ['Family', 'M8 11a3 3 0 100-6 3 3 0 000 6z M3 20a5 5 0 0110 0 M17 11.5a2.4 2.4 0 100-4.8 2.4 2.4 0 000 4.8z M13 20a4 4 0 018 0'],
+      ['Other', 'M6 12h.01 M12 12h.01 M18 12h.01'],
+    ];
+    const pays = ['Cash', 'UPI', 'Card', 'Shop tab'];
+    const press = (t) => () => {
+      let a = this.state.amt;
+      if (t === 'del') a = a.slice(0, -1) || '0';
+      else if (a.length < 7) a = (a === '0' ? '' : a) + t;
+      this.setState({ amt: a });
+    };
+    const on = '#C6F24E', onInk = '#0A1233', off = '#121B45', offInk = '#FFFFFF';
+    return {
+      amount: this.fmt(this.state.amt),
+      catName: cats[this.state.cat][0], payName: pays[this.state.pay],
+      cats: cats.map((c, i) => ({ name: c[0], icon: c[1], on: String(i === this.state.cat), w: i === this.state.cat ? 700 : 500, bg: i === this.state.cat ? on : off, fg: i === this.state.cat ? onInk : offInk, pick: () => this.setState({ cat: i }) })),
+      pays: pays.map((p, i) => ({ name: p, on: String(i === this.state.pay), bg: i === this.state.pay ? '#FFFFFF' : 'transparent', fg: i === this.state.pay ? '#0A1233' : '#A9B3DB', pick: () => this.setState({ pay: i }) })),
+      keys: ['1','2','3','4','5','6','7','8','9','00','0','del'].map((t) => ({ t: t === 'del' ? '⌫' : t, label: t === 'del' ? 'Delete digit' : t, press: press(t) })),
+    };
+  }
+}
+</script>
+</body>
+</html>

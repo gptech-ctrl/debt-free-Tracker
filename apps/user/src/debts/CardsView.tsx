@@ -121,7 +121,7 @@ export function CardsView() {
                   ],
                 ]}
               />
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
                 {d.balance > 0 && (
                   <Button
                     size="sm"

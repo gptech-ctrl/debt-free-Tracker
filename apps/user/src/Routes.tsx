@@ -44,6 +44,7 @@ const ProfilePage = lazy(() =>
 const PasswordPage = lazy(() =>
   import('./more/PasswordPage').then((m) => ({ default: m.PasswordPage })),
 );
+const MorePage = lazy(() => import('./more/MorePage').then((m) => ({ default: m.MorePage })));
 const DataPage = lazy(() => import('./more/DataPage').then((m) => ({ default: m.DataPage })));
 const RemindersPage = lazy(() =>
   import('./more/RemindersPage').then((m) => ({ default: m.RemindersPage })),
@@ -148,6 +149,7 @@ export function AppRoutes() {
             {features.business && <Route path="/business/*" element={<BusinessPage />} />}
             {features.emi && <Route path="/emi" element={<EmiPage />} />}
             {features.prepay && <Route path="/prepay" element={<PrepayPage />} />}
+            <Route path="/more" element={<MorePage />} />
             <Route path="/data" element={<DataPage />} />
             <Route path="/reminders" element={<RemindersPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />

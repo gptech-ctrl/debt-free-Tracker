@@ -1,31 +1,32 @@
-/** Category colours (spec §5.1). The CSS variables in tokens.css hold the same values. */
+/** Category colours for charts (UI_UX_SPEC Part B): mid-tones that read on both the navy and
+    the light background. The CSS variables in tokens.css hold the same values. */
 import type { Bucket, DebtType, InvestmentGroup } from '@dft/core';
 
 export const DEBT_COLORS: Record<DebtType, string> = {
-  loan: '#1d2bd8',
-  gold: '#b07a00',
-  card: '#7a3fb8',
-  chitty: '#0b8b88',
-  paylater: '#d4561b',
-  lent: '#2f8a4e',
-  borrowed: '#6b6f80',
+  loan: '#5468ff',
+  gold: '#c98a12',
+  card: '#8a63e6',
+  chitty: '#1f9e92',
+  paylater: '#e06a35',
+  lent: '#3ea96b',
+  borrowed: '#7c86a8',
 };
 
 export const GROUP_COLORS: Record<InvestmentGroup | 'goal' | 'split' | 'business', string> = {
-  invest: '#1b7447',
-  savings: '#0b8b88',
-  insure: '#7a3fb8',
-  goal: '#b07a00',
-  split: '#0b6e99',
-  business: '#7a2e1f',
+  invest: '#3ea96b',
+  savings: '#1f9e92',
+  insure: '#8a63e6',
+  goal: '#c98a12',
+  split: '#2f8fc4',
+  business: '#a5583f',
 };
 
 export const BUCKET_COLORS: Record<Bucket, string> = {
-  ess: '#1d2bd8',
-  fun: '#c2185b',
-  debt: '#d4561b',
-  goals: '#b07a00',
-  inv: '#1b7447',
+  ess: '#5468ff',
+  fun: '#d9508a',
+  debt: '#e06a35',
+  goals: '#c98a12',
+  inv: '#3ea96b',
 };
 
 export const GOAL_CATEGORY_COLORS = {

@@ -33,7 +33,7 @@
 }
 .go {
   background: var(--blue);
-  color: #fff;
+  color: var(--on-blue);
   border-radius: 999px;
   padding: 8px 14px;
   font-weight: 600;

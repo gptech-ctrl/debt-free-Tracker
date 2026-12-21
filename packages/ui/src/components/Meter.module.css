@@ -9,7 +9,7 @@
 .meter i {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--blue);
+  background: var(--fill);
   border-radius: 4px;
   transform-origin: left center;
 }

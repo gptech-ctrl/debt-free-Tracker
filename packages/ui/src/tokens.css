@@ -1,43 +1,59 @@
-/* Design tokens (spec §5.1). Theme follows the device; there is no in-app switch. */
+/* Design tokens: F · Midnight Minimal (docs/UI_UX_SPEC.md Part B). Theme follows the device;
+   there is no in-app switch. Dark is navy, light is near-white; one lime accent for the main
+   action on each screen; red only for late or danger. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #0d0e18);
-  --ink: light-dark(#14110f, #ecebf2);
-  --mute: light-dark(#5d5a66, #a4a3b6);
-  --line: light-dark(#e4e4ea, #252838);
-  --panel: light-dark(#f4f5f9, #151827);
-  --blue: light-dark(#1d2bd8, #8d96ff);
-  --blue-soft: light-dark(#e3e6fd, #1c2150);
-  --red: light-dark(#c4261c, #ff7d72);
-  --red-soft: light-dark(#fde8e6, #3a1618);
-  --amber: light-dark(#a86400, #f2b450);
-  --ok: light-dark(#1b7447, #5fd39a);
-  --input-line: light-dark(#c9c9d3, #3a3d52);
-  --on-blue: light-dark(#ffffff, #0d0e18);
+  --bg: light-dark(#f5f6fa, #0a1233);
+  --surf: light-dark(#ffffff, #121b45);
+  --surf2: light-dark(#eceef5, #1a2558);
+  --ink: light-dark(#0a1233, #ffffff);
+  --muted: light-dark(#5a6386, #a9b3db);
+  --line: light-dark(#e2e5ef, #232f66);
+  --field-line: light-dark(#7c86a8, #6170b0);
+  --acc: #c6f24e;
+  --acc-ink: #0a1233;
+  /* Progress fills: lime on navy, navy on light (lime on a light track is invisible). */
+  --fill: light-dark(#0a1233, #c6f24e);
+  --late: light-dark(#c0392b, #ff8c7a);
+  --late-soft: light-dark(#fbe7e4, #3a1e2e);
+  --warn: light-dark(#b45309, #f2b450);
 
-  /* Category colours */
-  --c-loan: #1d2bd8;
-  --c-gold: #b07a00;
-  --c-card: #7a3fb8;
-  --c-chitty: #0b8b88;
-  --c-paylater: #d4561b;
-  --c-lent: #2f8a4e;
-  --c-borrowed: #6b6f80;
-  --c-invest: #1b7447;
-  --c-savings: #0b8b88;
-  --c-insure: #7a3fb8;
-  --c-goal: #b07a00;
-  --c-split: #0b6e99;
+  /* Older names, kept so every screen picks up the new look. */
+  --mute: var(--muted);
+  --panel: var(--surf);
+  /* "Interactive" colour for links, focus and selected states: navy on light, lime on dark. */
+  --blue: light-dark(#0a1233, #c6f24e);
+  --blue-soft: var(--surf2);
+  --on-blue: light-dark(#ffffff, #0a1233);
+  --red: var(--late);
+  --red-soft: var(--late-soft);
+  --amber: var(--warn);
+  --ok: light-dark(#17663f, #7ee0b5);
+  --input-line: var(--field-line);
 
-  --disp: Spectral, 'Noto Serif Malayalam', Georgia, serif;
-  --text: Inter, 'Noto Sans Malayalam', system-ui, sans-serif;
+  /* Category colours (charts only; icon tiles are calm surf2 tiles). */
+  --c-loan: #5468ff;
+  --c-gold: #c98a12;
+  --c-card: #8a63e6;
+  --c-chitty: #1f9e92;
+  --c-paylater: #e06a35;
+  --c-lent: #3ea96b;
+  --c-borrowed: #7c86a8;
+  --c-invest: #3ea96b;
+  --c-savings: #1f9e92;
+  --c-insure: #8a63e6;
+  --c-goal: #c98a12;
+  --c-split: #2f8fc4;
 
-  --radius: 10px;
-  --radius-lg: 14px;
+  --disp: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;
+  --text: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;
+
+  --radius: 16px;
+  --radius-lg: 22px;
   --content: 1180px;
-  --gutter: max(4vw, 16px);
+  --gutter: max(4vw, 18px);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-nav: cubic-bezier(0.2, 0.9, 0.25, 1);
   --header-h: 64px;
-  --tabbar-h: 64px;
+  --tabbar-h: 80px;
 }

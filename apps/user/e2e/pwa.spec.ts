@@ -11,7 +11,8 @@ test('manifest, service worker file and install sheet', async ({ page, request }
     id: '/',
     name: 'Debt-Free Tracker',
     short_name: 'Debt-Free',
-    theme_color: '#1d2bd8',
+    theme_color: '#0a1233',
+    background_color: '#0a1233',
     display: 'standalone',
     start_url: '/',
   });

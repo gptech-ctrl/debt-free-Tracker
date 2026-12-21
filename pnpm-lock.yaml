@@ -187,17 +187,11 @@ importers:
       '@dft/core':
         specifier: workspace:*
         version: link:../core
-      '@fontsource/inter':
-        specifier: ^5.1.0
-        version: 5.3.1
       '@fontsource/noto-sans-malayalam':
         specifier: ^5.1.0
         version: 5.3.1
-      '@fontsource/noto-serif-malayalam':
-        specifier: ^5.1.0
-        version: 5.3.1
-      '@fontsource/spectral':
-        specifier: ^5.1.0
+      '@fontsource/urbanist':
+        specifier: ^5.3.1
         version: 5.3.1
     devDependencies:
       '@testing-library/dom':
@@ -986,17 +980,11 @@ packages:
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@fontsource/inter@5.3.1':
-    resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
-
   '@fontsource/noto-sans-malayalam@5.3.1':
     resolution: {integrity: sha512-4paRxgjDv77NMeDuT4/5PPh7cxRMVU3dkT9GQo0MOKWNf8t7keF721vDEsxwV6HjP2kPstmsLJOYeaxJ3H83Zw==}
 
-  '@fontsource/noto-serif-malayalam@5.3.1':
-    resolution: {integrity: sha512-l+UwKeTK+iUpMWh14flZFlyp/fvfYH7ZB2ezpeGbHlzm7pMpMGQ1c+Ka5IeY2biIAbOkXtJeQldAdUJTBuQ9Tg==}
-
-  '@fontsource/spectral@5.3.1':
-    resolution: {integrity: sha512-WPB3I9NPvcM3JtgF7n06qC5G1xjC7DzeWHjVNSiTLZcgiO40ukGPupVPAerTYYTEM6/lPpKSD+8ate4TKsJHNw==}
+  '@fontsource/urbanist@5.3.1':
+    resolution: {integrity: sha512-ioaS2BfGzkM2x+La4ndn0PFRNEZ661bYyA+ekAeg1Nz+4AF87mRImxSKHljqsAle8dIhAqMA0G1z+ABGUEB56g==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2314,10 +2302,6 @@ packages:
   min-indent@1.0.1:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
-
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
-    engines: {node: 20 || >=22}
 
   minimatch@11.0.13:
     resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
@@ -3897,13 +3881,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@fontsource/inter@5.3.1': {}
-
   '@fontsource/noto-sans-malayalam@5.3.1': {}
 
-  '@fontsource/noto-serif-malayalam@5.3.1': {}
-
-  '@fontsource/spectral@5.3.1': {}
+  '@fontsource/urbanist@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -4971,7 +4951,7 @@ snapshots:
 
   glob@14.0.9:
     dependencies:
-      minimatch: 11.0.10
+      minimatch: 11.0.13
       minipass: 7.1.3
       path-scurry: 3.0.3
 
@@ -5287,11 +5267,6 @@ snapshots:
       mime-db: 1.52.0
 
   min-indent@1.0.1: {}
-
-  minimatch@11.0.10:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.4
 
   minimatch@11.0.13:
     dependencies:

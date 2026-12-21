@@ -15,10 +15,10 @@ export async function progressImage(
   c.height = 1350;
   const g = c.getContext('2d');
   if (!g) return null;
-  g.fillStyle = '#1d2bd8';
+  g.fillStyle = '#0a1233'; // Midnight navy, as the app
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#ffffff';
-  g.font = '600 64px Georgia, serif';
+  g.font = '800 64px Urbanist, system-ui, sans-serif';
   wrap(g, title, 90, 190, 900, 76);
   let y = 420;
   for (const l of lines) {

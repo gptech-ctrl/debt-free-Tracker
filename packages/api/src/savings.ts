@@ -11,7 +11,6 @@ import {
 import type { DftClient } from './client';
 import type { Tables, TablesInsert } from './database.types';
 import { goalFromRow, goalMonthsToRow, investmentFromRow } from './mappers';
-import { registerSampleLoader } from './sample';
 import {
   BUDGET_DEFAULTS,
   NPV_DEFAULTS,
@@ -521,8 +520,9 @@ export function sampleWealth(today: Date): { investments: InvIns[]; goals: GoalI
   };
 }
 
-registerSampleLoader(async (client, today) => {
+/** The sample investments and goals (part of loadSample). */
+export async function loadSampleWealth(client: DftClient, today: Date): Promise<void> {
   const s = sampleWealth(today);
   must(await client.from('investments').insert(s.investments));
   must(await client.from('goals').insert(s.goals));
-});
+}

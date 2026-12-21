@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { savingsTabVisible } from '@dft/api';
 import { Button, useToast } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -26,7 +25,7 @@ const STOPS: Stop[] = [
   { n: 2, to: '/', sel: '[data-tour="add"]' },
   { n: 3, to: '/debts', sel: '[data-tour="debts"]' },
   { n: 4, to: '/spend', sel: '[data-tour="spend"]' },
-  { n: 5, to: null, sel: 'nav a[href$="/savings"]' },
+  { n: 5, to: null, sel: 'nav a[href$="/more"]' },
   { n: 6, to: null, sel: '[data-tour="help"]' },
 ];
 const FIND_MS = 2500;
@@ -47,18 +46,15 @@ export function TourProvider({
   const [phase, setPhase] = useState<Phase>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const { session, features } = useAuth();
+  const { session } = useAuth();
   const uid = session?.user.id;
   const debtsQ = useDebts();
   const sample = useSample();
   const toast = useToast();
   const { t } = useI18n();
   const nav = useNavigate();
-  // The Savings stop only when the Savings tab is there.
-  const stops = useMemo(
-    () => STOPS.filter((s) => s.n !== 5 || savingsTabVisible(features)),
-    [features],
-  );
+  // Every stop is always there: stop 5 is the More tab, which every account has.
+  const stops = STOPS;
   const running = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
 

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledger home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #FFFFFF; color: #111312; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; position: relative; overflow: hidden">
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 6px">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <span style="font-size: 13px; color: #5F6662">Saturday, 20 Dec</span>
+      <span style="font-size: 17px; font-weight: 600">Good evening, Asha</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 4px">
+      <button aria-label="Notifications, 2 unread" style="width: 44px; height: 44px; border: 0; background: none; position: relative; color: #111312; display: grid; place-items: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/></svg>
+        <span style="position: absolute; top: 10px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: #B4371F"></span>
+      </button>
+      <button aria-label="Account" style="width: 36px; height: 36px; border-radius: 50%; border: 1px solid #D9DCDA; background: #F4F5F4; font-size: 13px; font-weight: 600; color: #111312">AM</button>
+    </div>
+  </header>
+
+  <section style="padding: 22px 20px 20px; display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 13px; color: #5F6662; font-weight: 500">Safe to spend today</span>
+    <span style="font-size: 60px; line-height: 1; font-weight: 600; letter-spacing: -0.03em">₹1,930</span>
+    <span style="font-size: 14px; color: #5F6662; margin-top: 6px">₹23,160 left for 12 days · salary on 1 Jan</span>
+    <div style="height: 4px; background: #ECEEED; border-radius: 2px; margin-top: 12px; overflow: hidden"><div style="width: 61%; height: 100%; background: #111312"></div></div>
+    <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5F6662"><span>Dec spent ₹36,840</span><span>of ₹60,000</span></div>
+  </section>
+
+  <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid #E7E9E8; border-bottom: 1px solid #E7E9E8">
+    <div style="padding: 14px 20px; display: flex; flex-direction: column; gap: 3px; border-right: 1px solid #E7E9E8">
+      <span style="font-size: 12px; color: #5F6662">Debt-free by</span>
+      <span style="font-size: 20px; font-weight: 600">Mar 2033</span>
+      <span style="font-size: 12px; color: #0B6B4F; font-weight: 500">8 yrs 11 mo sooner</span>
+    </div>
+    <div style="padding: 14px 20px; display: flex; flex-direction: column; gap: 3px">
+      <span style="font-size: 12px; color: #5F6662">Still owed</span>
+      <span style="font-size: 20px; font-weight: 600">₹22.7L</span>
+      <span style="font-size: 12px; color: #0B6B4F; font-weight: 500">₹67,950 paid so far</span>
+    </div>
+  </section>
+
+  <section style="padding: 20px 20px 0; display: flex; flex-direction: column; flex: 1; min-height: 0">
+    <div style="display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 600">Due now</h2>
+      <a href="#" style="font-size: 13px; color: #111312; font-weight: 500">All 13 dues</a>
+    </div>
+    <div style="display: flex; flex-direction: column">
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ECEEED">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 500">HDFC Millennia card</span><span style="font-size: 12px; color: #B4371F">2 days late</span></div>
+        <span style="font-size: 15px; font-weight: 600">₹48,200</span>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #111312; background: #FFFFFF; font-size: 13px; font-weight: 600; color: #111312">Pay</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ECEEED">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 500">KSFE chitty</span><span style="font-size: 12px; color: #B4371F">10 days late</span></div>
+        <span style="font-size: 15px; font-weight: 600">₹5,000</span>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #111312; background: #FFFFFF; font-size: 13px; font-weight: 600; color: #111312">Pay</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ECEEED">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 500">Phone EMI</span><span style="font-size: 12px; color: #B4371F">5 days late</span></div>
+        <span style="font-size: 15px; font-weight: 600">₹3,000</span>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #111312; background: #FFFFFF; font-size: 13px; font-weight: 600; color: #111312">Pay</button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px 0">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 500">SBI SimplySave card</span><span style="font-size: 12px; color: #5F6662">Due 22 Dec · in 2 days</span></div>
+        <span style="font-size: 15px; font-weight: 600">₹9,800</span>
+        <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9DCDA; background: #FFFFFF; font-size: 13px; font-weight: 600; color: #111312">Pay</button>
+      </div>
+    </div>
+  </section>
+
+  <nav style="height: 84px; border-top: 1px solid #E7E9E8; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; padding-top: 8px; background: #FFFFFF">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #111312; text-decoration: none; font-size: 11px; font-weight: 600"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #5F6662; text-decoration: none; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>Debts</a>
+    <a href="A-AddSpend.dc.html" aria-label="Add spend" style="justify-self: center; width: 52px; height: 52px; border-radius: 26px; background: #111312; color: #FFFFFF; display: grid; place-items: center; margin-top: -4px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #5F6662; text-decoration: none; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2"/></svg>Business</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #5F6662; text-decoration: none; font-size: 11px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>More</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midnight minimal sign in light</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+a{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: Urbanist, system-ui, sans-serif; display: flex; flex-direction: column; position: relative; overflow: hidden; font-variant-numeric: tabular-nums; padding: 16px 22px 0; --bg:#F5F6FA;--surf:#FFFFFF;--surf2:#ECEEF5;--ink:#0A1233;--muted:#5A6386;--line:#E2E5EF;--acc:#C6F24E;--accInk:#0A1233;--late:#C0392B;--track:#E2E5EF;--tileInk:#0A1233;--cardA:#0A1233;--cardB:#1B5E6B;--cardRing:rgba(255,255,255,0.07);--shadow:rgba(10,18,51,0.18); padding: 24px 26px 28px; gap: 0; justify-content: space-between">
+  <div style="display: flex; flex-direction: column; gap: 30px; padding-top: 40px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="width: 44px; height: 44px; border-radius: 14px; background: var(--acc); color: var(--accInk); display: grid; place-items: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18l5-5 4 4 7-8"/><path d="M15 9h5v5"/></svg></span>
+      <span style="font-size: 17px; font-weight: 700">Debt-Free Tracker</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h1 style="margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1">Welcome back</h1>
+      <span style="font-size: 15px; color: var(--muted); line-height: 1.45">Track debts, savings and shared expenses in one place.</span>
+    </div>
+    <form style="display: flex; flex-direction: column; gap: 14px" onsubmit="return false">
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted)">Email or mobile number<span style="height: 52px; box-sizing: border-box; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surf); padding: 0 16px; display: flex; align-items: center; font-size: 15px; color: var(--ink); font-weight: 500">asha@demo.in</span></label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted)">Password<span style="height: 52px; box-sizing: border-box; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surf); padding: 0 16px; display: flex; align-items: center; font-size: 15px; justify-content: space-between; color: var(--ink); font-weight: 600; letter-spacing: 0.2em">••••••••<span style="font-size: 13px; letter-spacing: 0; font-weight: 600; color: var(--muted)">Show</span></span></label>
+      <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px">
+        <span style="display: flex; align-items: center; gap: 8px; font-weight: 500"><span style="width: 20px; height: 20px; border-radius: 6px; background: var(--ink); color: var(--bg); display: grid; place-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>Keep me signed in</span>
+        <a href="#" style="font-weight: 600; text-decoration: underline">Forgot password?</a>
+      </div>
+      <button style="margin-top: 6px; height: 54px; border-radius: 27px; border: 0; background: var(--acc); color: var(--accInk); font-size: 16px; font-weight: 700">Sign in</button>
+    </form>
+  </div>
+  <span style="text-align: center; font-size: 14px; color: var(--muted)">New here? <a href="#" style="color: var(--ink); font-weight: 700; text-decoration: underline">Create an account</a></span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
