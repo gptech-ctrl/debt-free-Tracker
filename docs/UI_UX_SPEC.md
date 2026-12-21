@@ -1,6 +1,6 @@
 # Debt-Free Tracker: UI/UX and functionality specification
 
-Last written: 20 December 2026. Written from the code in this repo (`apps/user`, `apps/admin`,
+Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5). Written from the code in this repo (`apps/user`, `apps/admin`,
 `packages/ui`, `packages/i18n`, `packages/api`, `packages/core`) and the "F · Midnight Minimal"
 design board.
 
@@ -95,10 +95,12 @@ All of these sit inside the **app frame** (header, tabs, menu).
 | `/savings/retirement` | Retirement planner | `retire` | Savings sub-tabs |
 | `/savings/compare` | Compare options (NPV) | `compare` | Savings sub-tabs |
 | `/savings/budget` | Budget rules (salary jars) | `budget` | Savings sub-tabs |
-| `/split`, `/split/<group>` | Split expenses, one group | `split` | Split tab |
+| `/split`, `/split/<group>` | Split expenses, one group | `split` | Split tab (the bar's Split item from 22 Dec) |
 | `/calendar` | Calendar | `calendar` | Calendar tab |
 | `/spend` | Spending | none | Menu, Home "Add an expense" link, Home tools grid |
 | `/spend/tabs/<id>` | One shop tab | none | Spending › Shop tabs, Home "Open shop tabs" |
+| `/spend#events` | Spending, scrolled to Events | none | Spending, More › Events |
+| `/spend/events/<id>` | One event | none | Spending › Events (22 Dec) |
 | `/report` | Monthly report | none | Menu, Home tools grid |
 | `/money-date` | Money Date | none | Menu, Home banner, Home tools grid |
 | `/business` | Business tracker home | `business` | Menu |
@@ -811,6 +813,74 @@ Cash, Bank, Card, or blank); "Note (optional)"; live line "After this you'll sti
 
 See A2.2 item 6. A month-end notification also says "Month-end: {n} to clear, {x} in all. Tap to
 review." and opens Spending at the tabs.
+
+---
+
+### A2.7a Events and Edit spend (added 22 Dec 2026)
+
+Design: `docs/superpowers/specs/2026-12-21-events-design.md`. Built from existing components and
+classes only (the Shop tabs pattern, the Add an expense form, `Meter`, `Sheet`, `ButtonRow`).
+
+#### Events section (on `/spend`, id `#events`, under Shop tabs)
+
+1. Heading "Events"; lead "Group spends for a trip, wedding or hospital stay. Each spend still
+   counts in your month."
+2. One card per open event: name and total spent; a date line ("12 – 16 Dec · 9 spends", or "From
+   2 Dec" with no end date); with a budget, a bar (good under 85%, caution from 85%, high over
+   100%) and "{x} left" or "{x} over" (over in red).
+3. Closed events are folded in a `details` ("1 closed event" / "{n} closed events") with a "Closed"
+   tag.
+4. "+ New event" button. Empty: "No events yet. Group spends for a hospital visit, trip or wedding."
+5. More › Money has an "Events" row ("Trips, weddings, hospital stays") that opens `/spend#events`.
+
+#### New event / Edit event sheet
+
+Fields: "Name" (placeholder "Goa trip"), "Budget (optional)", "Starts" (default today), "Ends
+(optional)", "Type" chips (Travel, Medical, Wedding, Festival, Home repair, Education, Other; Other
+by default), "Notes (optional)". Buttons "Create event" or "Save changes". Edit adds the note
+"Deleting an event keeps its spends as ordinary spends." and a two-tap "Delete event" (toast
+"Event deleted; spends kept"). Messages: "Enter a name for the event." / "The end date can't be
+before the start date." / "Enter a budget of 0 or more, or leave it empty." / "You can keep up to
+50 events open. Close one first." / "This event is closed. Reopen it to add spends." Toast "Event
+saved".
+
+#### Event page (`/spend/events/<id>`)
+
+1. "Back to Spending" link; event name; "Edit" button; "Closed" tag when closed.
+2. Line "Travel · 12 – 16 Dec 2026 · 9 spends".
+3. Figures "Spent", "Budget", "Left" (or "Over" in red). With no budget or a budget of 0: "Spent"
+   and "Spends" only, and no bar.
+4. Budget bar ("Budget used").
+5. Buttons "+ Add spend" (primary; opens Add an expense with this event picked; hidden when
+   closed), "PDF", "CSV" (English only).
+6. "By category" bars in the jar colour; "Paid from" (Savings / bank, each card, each shop tab);
+   "Spends", newest first, whatever the date, each with date, category and paid from; tapping one
+   opens Edit spend. Empty: "No spends on this event yet."
+7. "Close event" with the note "A closed event stays here to read and export, and stops showing on
+   Add spend." Toast "Event closed". A closed event shows "Reopen event".
+
+Not found (deleted or someone else's id): "This event was not found. It may have been deleted." +
+"Back to Spending".
+
+#### Add an expense: Event field
+
+New field "Event (optional)" in the form grid: "None", the open events, then "+ New event…" (opens
+the event sheet; the new event comes back picked). Opened from an event page, that event is
+picked. After a save the pick stays for the next spend in the same sheet; it is not remembered
+after the sheet closes. Toast "Saved ₹850 to Petrol & travel · Goa trip".
+
+#### Edit spend (same form, edit mode)
+
+- Opened by tapping a spend in "All {n} entries" (the month chosen in "Where the money went") or
+  on an event page. A spend still waiting to send opens nothing; it keeps its × delete.
+- Title "Edit spend". Amount, Paid from, Date, Note and Event are filled in; the current category
+  chip is pressed. Hint "Tap a category to change it, then save." Tapping a chip changes the
+  category; it does not save.
+- Buttons "Save changes" and a two-tap "Delete spend".
+- Paid from offers the same choices as Add. A spend on a closed tab or in a closed event still
+  shows that choice (it can stay or be cleared; nothing can be moved onto a closed one).
+- Offline: the note "Changing a spend needs the internet. You can still add new ones." shows and
+  Save is disabled.
 
 ---
 
@@ -1720,7 +1790,7 @@ Malayalam needs a matching font (Noto Sans Malayalam) as fallback; see B5.
 **Tab bar (bottom)**
 - Height 80 px, `surf` background, 1 px `line` top border, padding 12 px top / 10 px sides, items
   start at the top (room for the phone's home bar).
-- Five items, equal width: **Home, Spend, Debts, Business, More**. Each: 22 px line icon, label
+- Up to six items, equal width: **Home, Spend, Debts, Business, Split, More** (22 Dec: Split added between Business and More, shown only when its flag is on; Business likewise; Split's icon is the one it had on More; `/split` makes it the active item). Each: 22 px line icon, label
   (11 px), and a 4 × 4 px dot under the label.
 - Active: icon stroke 2.0, label `ink` 700, **lime dot**; `aria-current="page"`. Inactive: stroke 1.7,
   `muted` 500, transparent dot.

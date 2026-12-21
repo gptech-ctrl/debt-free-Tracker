@@ -1,3 +1,4 @@
+import type { Spend } from '@dft/core';
 import { Sheet } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
@@ -6,14 +7,25 @@ import { useSpendBudget } from './data';
 import { SpendForm } from './SpendForm';
 
 /** "+" → Add expense: the Spending form in a sheet, from any screen. */
-export function SpendSheet({ onClose, tabId }: { onClose: () => void; tabId?: string }) {
+export function SpendSheet({
+  onClose,
+  tabId,
+  eventId,
+  edit,
+}: {
+  onClose: () => void;
+  tabId?: string;
+  eventId?: string;
+  /** Change this saved spend instead of adding one. */
+  edit?: Spend;
+}) {
   const { t } = useI18n();
   const b = useSpendBudget();
   const settingsQ = useSavingsSettings().query;
   return (
-    <Sheet open onClose={onClose} title={t('sp_add')} closeLabel={t('close')}>
+    <Sheet open onClose={onClose} title={edit ? t('sp_edit') : t('sp_add')} closeLabel={t('close')}>
       {b ? (
-        <SpendForm funds={b.funds} onLogged={onClose} tabId={tabId} />
+        <SpendForm funds={b.funds} onLogged={onClose} tabId={tabId} eventId={eventId} edit={edit} />
       ) : (
         <Loader queries={[settingsQ]} variant="form" />
       )}

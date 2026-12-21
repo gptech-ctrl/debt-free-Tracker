@@ -796,6 +796,7 @@ export type Database = {
           updated_at: string;
           paid_with: string | null;
           tab_id: string | null;
+          event_id: string | null;
         };
         Insert: {
           id?: string;
@@ -809,6 +810,7 @@ export type Database = {
           updated_at?: string;
           paid_with?: string | null;
           tab_id?: string | null;
+          event_id?: string | null;
         };
         Update: {
           id?: string;
@@ -822,6 +824,7 @@ export type Database = {
           updated_at?: string;
           paid_with?: string | null;
           tab_id?: string | null;
+          event_id?: string | null;
         };
         Relationships: [];
       };
@@ -1254,6 +1257,48 @@ export type Database = {
           key?: string;
           window_start?: string;
           hits?: number;
+        };
+        Relationships: [];
+      };
+      spend_events: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          kind: string;
+          start_date: string;
+          end_date: string | null;
+          budget: number | null;
+          notes: string | null;
+          closed_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          name: string;
+          kind?: string;
+          start_date?: string;
+          end_date?: string | null;
+          budget?: number | null;
+          notes?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          kind?: string;
+          start_date?: string;
+          end_date?: string | null;
+          budget?: number | null;
+          notes?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };

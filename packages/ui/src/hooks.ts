@@ -55,17 +55,24 @@ export function useCountUp(value: number, duration = 750): number {
   return shown;
 }
 
-/** Call `fn` when Escape is pressed while `active`. */
+/** Escape handlers of the open dialogs, oldest first: only the last one (the topmost) runs. */
+const escapeStack: { current: () => void }[] = [];
+const onEscapeKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') escapeStack[escapeStack.length - 1]?.current();
+};
+
+/** Call `fn` when Escape is pressed while `active` and no later-opened dialog is above it. */
 export function useEscape(active: boolean, fn: () => void): void {
   const ref = useRef(fn);
   ref.current = fn;
   useEffect(() => {
     if (!active) return;
-    const on = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') ref.current();
+    if (!escapeStack.length) document.addEventListener('keydown', onEscapeKey);
+    escapeStack.push(ref);
+    return () => {
+      escapeStack.splice(escapeStack.indexOf(ref), 1);
+      if (!escapeStack.length) document.removeEventListener('keydown', onEscapeKey);
     };
-    document.addEventListener('keydown', on);
-    return () => document.removeEventListener('keydown', on);
   }, [active]);
 }
 

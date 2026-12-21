@@ -53,6 +53,7 @@ const ToolsPage = lazy(() => import('./tools/ToolsPage').then((m) => ({ default:
 const LearnPage = lazy(() => import('./learn/LearnPage').then((m) => ({ default: m.LearnPage })));
 const SpendPage = lazy(() => import('./spend/SpendPage').then((m) => ({ default: m.SpendPage })));
 const TabPage = lazy(() => import('./spend/TabPage').then((m) => ({ default: m.TabPage })));
+const EventPage = lazy(() => import('./spend/EventPage').then((m) => ({ default: m.EventPage })));
 const ReportPage = lazy(() =>
   import('./report/ReportPage').then((m) => ({ default: m.ReportPage })),
 );
@@ -155,6 +156,7 @@ export function AppRoutes() {
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/spend" element={<SpendPage />} />
             <Route path="/spend/tabs/:id" element={<TabPage />} />
+            <Route path="/spend/events/:id" element={<EventPage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/money-date" element={<MoneyDatePage />} />
             <Route path="/help/*" element={<HelpPage />} />

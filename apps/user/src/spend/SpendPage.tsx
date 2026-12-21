@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useDraft } from '../lib/drafts';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSheets } from '../debts/sheets';
@@ -43,7 +43,9 @@ import { useAuth } from '../auth/AuthProvider';
 import { outbox } from '../lib/outbox';
 import { JAR_COLORS, useCategoryName } from './categories';
 import { SpendForm } from './SpendForm';
+import { SpendSheet } from './SpendSheet';
 import { TabsSection } from './Tabs';
+import { EventsSection } from './Events';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { cardLabel, useOpenCards } from './paidFrom';
 import styles from './spend.module.css';
@@ -89,6 +91,7 @@ export function SpendPage() {
   const toast = useToast();
   const today = startOfDay();
   const [back, setBack] = useState(0);
+  const [editing, setEditing] = useState<ShownSpend | null>(null);
   const catName = useCategoryName(b?.funds ?? []);
   const cards = useOpenCards();
   const cardName = (id: string) => {
@@ -111,10 +114,12 @@ export function SpendPage() {
   }, [addToday, loc.key, loc.pathname, loc.hash, openSheet, nav]);
   // From the month-end reminder or Home's "See all tabs": scroll to the shop tabs.
   const toTabs = params.get('show') === 'tabs' || loc.hash === '#tabs';
+  const toEvents = loc.hash === '#events';
   const ready = !!spendsQ.data;
   useEffect(() => {
     if (toTabs && ready) document.getElementById('tabs')?.scrollIntoView({ block: 'start' });
-  }, [toTabs, ready]);
+    if (toEvents && ready) document.getElementById('events')?.scrollIntoView({ block: 'start' });
+  }, [toTabs, toEvents, ready]);
 
   if (!b) return <Loader queries={[settingsQ]} variant="form" />;
   if (!(b.income > 0))
@@ -241,6 +246,8 @@ export function SpendPage() {
 
       <TabsSection funds={b.funds} />
 
+      <EventsSection />
+
       <Section title={t('sp_month_h')}>
         <ChipGroup
           label={t('sp_month_h')}
@@ -279,8 +286,21 @@ export function SpendPage() {
             <summary>{t('sp_entries', { n: inCycle.length })}</summary>
             <ul>
               {inCycle.map((x: ShownSpend) => (
-                <li key={x.id}>
-                  <span>
+                <li key={x.id} onClick={x.queued ? undefined : () => setEditing(x)}>
+                  <span
+                    {...(x.queued
+                      ? {}
+                      : {
+                          role: 'button',
+                          tabIndex: 0,
+                          onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setEditing(x);
+                            }
+                          },
+                        })}
+                  >
                     {catName(x.category)}
                     {x.note ? <span className="small muted"> · {x.note}</span> : null}
                     {x.paidWith && cardName(x.paidWith) ? (
@@ -313,9 +333,11 @@ export function SpendPage() {
                       c: catName(x.category),
                       x: formatMoney(x.amount),
                     })}
-                    onClick={() =>
-                      x.queued && uid ? outbox.remove(uid, x.id) : void acts.remove(x)
-                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (x.queued && uid) outbox.remove(uid, x.id);
+                      else void acts.remove(x);
+                    }}
                   >
                     ×
                   </button>
@@ -347,6 +369,7 @@ export function SpendPage() {
         </p>
       </Section>
       <Disclaimer>{t('b_disc')}</Disclaimer>
+      {editing && <SpendSheet edit={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

@@ -35,6 +35,8 @@ export interface Spend {
   paidWith?: string | null;
   /** The shop tab it was bought on (paid later); null or missing = paid now. */
   tabId?: string | null;
+  /** The event this spend belongs to (a label for a report); null or missing = none. */
+  eventId?: string | null;
 }
 
 /** A small monthly fund inside a jar, e.g. Petrol ₹500. */

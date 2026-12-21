@@ -36,9 +36,11 @@ export type SpendInput = Pick<Spend, 'amount' | 'jar' | 'category' | 'spentOn'> 
   paidWith?: string | null;
   /** Shop tab it was bought on; a purchase is on a card or a tab, not both. */
   tabId?: string | null;
+  /** Event (report label) it belongs to; null = none. */
+  eventId?: string | null;
 };
 
-const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> => ({
+export const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> => ({
   ...(s.id ? { id: s.id } : {}),
   amount: Math.round(s.amount * 100) / 100,
   jar: s.jar,
@@ -47,6 +49,7 @@ const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> => ({
   spent_on: s.spentOn,
   paid_with: s.tabId ? null : (s.paidWith ?? null),
   tab_id: s.tabId ?? null,
+  event_id: s.eventId ?? null,
 });
 
 /** `userId`, when given, is sent too: row security then refuses it under any other account. */
@@ -68,6 +71,7 @@ export async function insertSpend(
       spentOn: s.spentOn,
       paidWith: s.tabId ? null : (s.paidWith ?? null),
       tabId: s.tabId ?? null,
+      eventId: s.eventId ?? null,
     };
   const row = must(r);
   if (!row) throw new Error('Expense not saved');

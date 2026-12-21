@@ -6,9 +6,9 @@
 |---|---|
 | Document | Business and Functional Requirements Document (BFRD) |
 | Product | Debt-Free Tracker: user app (installable web app, PWA) and admin app |
-| Version of the product described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026, applied to the repos by the owner on 21 Dec 2026) |
+| Version of the product described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026, applied to the repos by the owner on 21 Dec 2026), plus **Events, Edit spend and Split in the bottom bar** (branch `claude/events`, built 22 Dec 2026, not yet applied; sections 5.13, 7.25 and 8.16) |
 | Document version | 1.0 |
-| Date | 21 December 2026 |
+| Date | 22 December 2026 (Events added; other sections as of 21 December) |
 | Status | Baseline. Describes what is built and shipped. Open items are listed in Appendix C. |
 | Owner role | Product owner and first admin of the service (a single owner who is not a developer and works through Claude sessions and GitHub Desktop) |
 | Audience | The owner, any developer or Claude session that continues the work, testers, and anyone judging whether the product meets its business aims |
@@ -55,7 +55,7 @@ Around that core the app adds savings (investments, insurance, goals, retirement
 
 The product runs at **zero cost**: static hosting on GitHub Pages and a Supabase free-tier backend. There is no app store, no bank connection and no paid plan. Personal money data is private to its owner; admins can only read it for support, and every admin view is logged.
 
-As of 21 Dec 2026 the product is at version 2.0 with the F · Midnight Minimal redesign: a calm navy-and-lime look, five labelled tabs (Home, Spend, Debts, Business, More), a More page in place of the side drawer, and a Home screen cut to three blocks. Every automated check passed on 21 Dec 2026 (§13).
+As of 21 Dec 2026 the product is at version 2.0 with the F · Midnight Minimal redesign: a calm navy-and-lime look, a labelled bar of Home, Spend, Debts, Business, Split and More (Split joined the bar on 22 Dec), a More page in place of the side drawer, and a Home screen cut to three blocks. Every automated check passed on 21 Dec 2026 (§13).
 
 ---
 
@@ -161,7 +161,7 @@ The product has no revenue target (it is free, NG4). Its objectives are reach, u
 |---|---|---|---|---|
 | R1 | A data leak of personal money data | Low | Very high | RLS on every table with SQL tests; only the public anon key in the browser; admin actions only through an Edge Function that checks the role; strict CSP; no source maps; rate limits; security pass of 14–15 Dec (`HANDOFF.md` §10). |
 | R2 | Supabase free tier pauses or runs out of quota | Medium | High | Watch usage; upgrade before growth (GAP-11). `vercel.json` is kept so hosting can move without code changes. |
-| R3 | Users lose data because backup and erase are incomplete | Medium | High | Known gap GAP-01–04; fix by wiring the existing `export_my_data` function (Appendix C.1). Account deletion is complete. |
+| R3 | Users lose data because backup and erase are incomplete | Medium | High | GAP-01–04 fixed 21 Dec: backup is `export_my_data`, erase removes everything personal. Account deletion is complete. |
 | R4 | Reminders stop (function not redeployed, cron not running, VAPID keys missing) | Medium | High | Bell inbox works without push; release checklist (§12.3) includes the function deploy; open item to confirm the redeploy after v2. |
 | R5 | Wrong maths gives wrong advice | Low | High | All maths in `packages/core`, pure and unit-tested against reference values; "figures are estimates" (NG2). |
 | R6 | Users do not trust or understand Malayalam text | Medium | Medium | Native-speaker review (open item). |
@@ -580,10 +580,10 @@ Steps:
 flowchart TD
   A[More - Settings - Your data] --> B[Download backup / Copy backup: JSON]
   A --> C[Restore from file]
-  C --> C1[Erase debts, investments, goals and owned Split groups, then insert the backup rows and settings]
+  C --> C1[Replace the personal data the file has, in one step, then put the settings back; Split and Business are never touched]
   A --> D[Load sample data]
   A --> E[Erase all data: tap, then confirm]
-  E --> E1[Deletes debts, investments, goals, owned Split groups]
+  E --> E1[Deletes all personal data incl. spends and events; shared Split and Business records stay viewable to others but locked]
   F[More - Delete my account] --> G[Confirm]
   G --> H{Last admin and other users exist?}
   H -- yes --> H1[Refused: make someone else admin first]
@@ -593,9 +593,9 @@ flowchart TD
 Steps:
 
 1. Your data offers Download backup, Copy backup, Restore from file, Load sample data and Erase all data (FR-DATA-03).
-2. The backup covers debts, debt payments, investments, investment payments, goals and settings (FR-DATA-04). **Gap:** spends, shop tabs, incomes, Split, Business and notifications are not included (GAP-01).
-3. Restore replaces the user's rows with the file (FR-DATA-05). **Note:** it first erases, so Split groups the user owns are deleted and not restored (Appendix C.1).
-4. Erase all data needs two taps (FR-DATA-06). **Gap:** it leaves spends, tabs, incomes, Business projects and notifications (GAP-03).
+2. The backup is the full export: personal data (debts, debt payments, investments, investment payments, goals, spends, events, shop tabs, tab payments, incomes, settings, notifications) plus the user's Split groups and Business projects as a record (FR-DATA-04, GAP-01 fixed).
+3. Restore replaces the user's personal rows with the file, all or nothing, and puts the settings back (FR-DATA-05). It never touches Split or Business, which are shared with others. Spends keep their event, card and tab links.
+4. Erase all data needs two taps (FR-DATA-06). It deletes all of the user's personal data, including spends and events, and resets settings. A shared Split group or Business project stays viewable to the others but locked (no edits or additions); one the user only joined, they leave.
 5. Delete my account removes everything and detaches shared records so others keep their history (FR-AUTH-30–32, FR-DATA-08, DR-02).
 
 ### 5.12 Admin operations
@@ -638,6 +638,36 @@ flowchart TD
 
 1. Type up to 240 characters in Announcement (FR-ADM-10) and save. It shows at the top of every user's Home, live. Clear the text to hide it.
 
+### 5.13 Tracking one occasion as an event
+
+**As is:** A trip, a wedding or a hospital stay is paid for over days or weeks, from several places. At the end nobody can say what it cost without going through the month's spends one by one.
+
+**To be:** The user makes an **Event** and tags spends with it. The event page gives the total, the budget left, the split by category and by paid from, and every spend, as a PDF or CSV. Each spend still counts once in the month, the jars, Safe to spend today and the report.
+
+```mermaid
+flowchart TD
+  A[Spend - Events - New event] --> B[Name, type, dates, optional budget]
+  B --> C[Add an expense: pick the event]
+  C --> D[Spend saved once; counts in the month as usual]
+  D --> E[Event page: Spent, Left, by category, by paid from, all spends]
+  E --> F[PDF or CSV]
+  E --> G[Close the event]
+  G --> H[No new spends can be linked]
+  C --> I{Offline?}
+  I -- yes --> J[Waits in the outbox with its event]
+  J --> K{Event closed or deleted before it syncs?}
+  K -- yes --> L[Saved without the event]
+  K -- no --> D
+```
+
+Steps:
+
+1. Create the event from Spend › Events or while adding an expense ("+ New event…") (FR-EV-01, FR-EV-02).
+2. Pick the event on Add an expense; the pick stays for the next spend in that sheet (FR-EV-02).
+3. Fix a wrong tag with Edit spend (needs the internet) (FR-SPEND-09).
+4. Read the event page and share the PDF or CSV (FR-EV-05, FR-EV-06).
+5. Close the event when it is over; delete it if it was a mistake: its spends stay (FR-EV-07).
+
 ---
 ## 6. Business requirements
 
@@ -665,6 +695,7 @@ Each business requirement states a business need, why it matters, its priority, 
 | BRQ-18 | Anyone can use free money tools and lessons without an account, opened straight from reels. | Reels are the main channel; sign-up walls lose visitors. | Must | — | FR-TOOL-01–10, FR-LEARN-01–04, FR-PAGE-01, FR-PAGE-02 |
 | BRQ-19 | The owner can operate and support the service and control features without code changes. | One person runs the service; problems must be fixable in minutes. | Must | G6 | FR-ADM-01–12, FR-FLAG-01–04, FR-HOME-02 |
 | BRQ-20 | The app installs like an app, opens fast on slow phones and costs nothing to run. | No app store; low-cost phones and slow data; no budget. | Must | G4, G7 | FR-ONB-09, FR-ONB-10, FR-NAV-10, FR-NAV-11, NFR-PWA-*, NFR-PERF-*, NFR-OPS-* |
+| BRQ-22 | The user can see what one occasion (a trip, a wedding, a hospital stay) cost, without losing any spend from the month. | People spend on one occasion over days or weeks and want one report; counting a spend twice, or taking it out of the month, would make every other figure wrong. | Should | G3, G4 | FR-EV-01–08, FR-SPEND-09 |
 | BRQ-21 | The interface is calm, simple and clearly not generic, with one obvious next action on each screen. | The owner judged the earlier UI to look "AI generated" and too busy; simplicity keeps users. | Should | — | FR-UX-01–09, FR-NAV-01–09 |
 
 ---
@@ -693,20 +724,20 @@ Requirements keep their `REQUIREMENTS.md` IDs. The text is updated to current be
 | BR-AUTH-02 | "Kerala@2026" → Good (3+) | It scores **4 (Strong)**: 8+ characters, both cases, a number and a symbol |
 | FR-ADM-02, NFR-SEC-03 | Admin actions go through the `admin` Edge Function | The function is named **`admin-user-action`** (reads use admin-only database functions) |
 | FR-ADM-04 | Filters role, status, verified; CSV download | Filters are **All, Admins, Active 7 days, Disabled, Demo**; CSV is **copied to the clipboard** ("Copy as CSV"), up to 5,000 rows |
-| FR-DATA-05 | Restore puts the backup's rows back | Restore **first erases** (debts, investments, goals and Split groups the user owns), then inserts the backup; owned Split groups are lost |
+| FR-DATA-05 | Restore puts the backup's rows back | Fixed 21 Dec: restore replaces only the personal data the file has, in one step, and never touches Split or Business |
 
 ### 7.1 App frame and navigation (NAV)
 
 **Current navigation (F · Midnight Minimal):**
 
 - **Header** (every signed-in screen): avatar (opens More), app name (links to Home), **?** (help for this screen), **+** (add menu), **bell** with unread count. On phones at 380 px or less the header buttons are 34–38 px.
-- **Tab bar** (bottom on phones, top on wide screens), labelled: **Home · Spend · Debts · Business · More**. Business is hidden when the `business` flag is off (then 4 tabs). Any page that is not Home, Spend, Debts or Business (Savings, Split, Calendar, reports, tools, settings, help) marks **More** as the current tab.
+- **Tab bar** (bottom on phones, top on wide screens), labelled: **Home · Spend · Debts · Business · Split · More**. Business is hidden when the `business` flag is off and Split when the `split` flag is off. `/split` marks Split as current. Any page that is not Home, Spend, Debts, Business or Split (Savings, Calendar, reports, tools, settings, help) marks **More** as the current tab.
 - **More page** (`/more`): profile card on top (photo, name, email, role; opens `/profile`), then four groups, each row with a sub-line and chevron:
 
 | Group | Rows (in order) | Shown when |
 |---|---|---|
 | Money | Savings ("Investments, goals, budget, retirement") | any of `invest`, `goals`, `retire`, `compare`, `budget` is on |
-| | Split ("Shared expenses with friends and family") | `split` on |
+| | Events ("Group spends for a trip or event"; opens `/spend#events`) | always |
 | | Calendar ("Every due date in one place") | `calendar` on |
 | | Monthly report ("Where the month went") | always |
 | | Money Date ("A short monthly check-in") | always |
@@ -728,8 +759,8 @@ Requirements keep their `REQUIREMENTS.md` IDs. The text is updated to current be
 | ID | Requirement (current) | Priority |
 |---|---|---|
 | FR-NAV-01 | Signed-in screens show a header with: avatar (opens the More page; its accessible name stays "Menu"), the app name (links to Home; on phones the header shows the logo only), **?** (opens the guide for the current screen), **+** (opens the add menu) and a **bell** with the unread count. | Must |
-| FR-NAV-02 | A labelled tab bar shows **Home · Spend · Debts · Business · More**; bottom on phones, top on wide screens. Tabs share the width so they never widen the page at 320 px. | Must |
-| FR-NAV-03 | The Business tab is hidden when the `business` flag is off. Savings (all five savings flags off), Split and Calendar rows on More are hidden by their flags. | Must |
+| FR-NAV-02 | A labelled tab bar shows **Home · Spend · Debts · Business · Split · More**; bottom on phones, top on wide screens. Tabs share the width so they never widen the page at 320 px. | Must |
+| FR-NAV-03 | The Business tab is hidden when the `business` flag is off and the Split tab when the `split` flag is off. Savings (all five savings flags off) and Calendar rows on More are hidden by their flags. | Must |
 | FR-NAV-04 | Everything the old side drawer held is on the More page (`/more`), grouped as Money, Tools and learning, Settings and Help (table above), with Sign out and Delete my account at the bottom. Flagged rows hide when their flag is off. The Business row shows a dot when there is unseen partner activity. | Must |
 | FR-NAV-05 | **+** opens "What do you want to add?" with, in order: Expense, Debt or loan, Investment or insurance, Savings goal, Shared expense. Items whose feature is off are hidden. | Must |
 | FR-NAV-06 | Offline, **+** opens the Add expense sheet directly. | Must |
@@ -739,11 +770,11 @@ Requirements keep their `REQUIREMENTS.md` IDs. The text is updated to current be
 | FR-NAV-10 | On GitHub Pages the app uses hash links (`#/debts`); a normal build uses plain paths. Both have the same screens. | Must |
 | FR-NAV-11 | `/dev/gallery` exists only in development builds. | Must |
 
-Route map (current): signed out only `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password`; open to all `/tools/*`, `/learn/*`, `/privacy`, `/terms`; signed in `/`, `/spend`, `/spend/tabs/:id`, `/debts/*` (list, `plan`, `breakdown`, `cards`), `/savings/*`, `/more`, `/profile`, `/password`, `/data`, `/reminders`, `/notifications`, `/report`, `/money-date`, `/help/*`; signed in and flagged `/split/*`, `/calendar`, `/business`, `/business/reports`, `/business/:id` (Overview, Expenses, Products, Orders, Settle up, Settings), `/business/:id/invoice/:orderId`, `/business/:id/doc/:docId`, `/emi`, `/prepay`. Admin app: `/signin`, `/forgot`, `/`, `/users`, `/users/:id`, `/features`.
+Route map (current): signed out only `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password`; open to all `/tools/*`, `/learn/*`, `/privacy`, `/terms`; signed in `/`, `/spend`, `/spend/tabs/:id`, `/spend/events/:id`, `/debts/*` (list, `plan`, `breakdown`, `cards`), `/savings/*`, `/more`, `/profile`, `/password`, `/data`, `/reminders`, `/notifications`, `/report`, `/money-date`, `/help/*`; signed in and flagged `/split/*`, `/calendar`, `/business`, `/business/reports`, `/business/:id` (Overview, Expenses, Products, Orders, Settle up, Settings), `/business/:id/invoice/:orderId`, `/business/:id/doc/:docId`, `/emi`, `/prepay`. Admin app: `/signin`, `/forgot`, `/`, `/users`, `/users/:id`, `/features`.
 
 **Acceptance criteria**
 
-- **FR-NAV-02/03** — *Given* the `business` flag is on, *when* a signed-in user opens any screen, *then* the tab bar shows Home, Spend, Debts, Business, More in that order. *Given* the admin turns `business` off, *when* the app receives the change, *then* the Business tab and the More › Business row disappear without a reload and `/business` returns to Home.
+- **FR-NAV-02/03** — *Given* the `business` flag is on, *when* a signed-in user opens any screen, *then* the tab bar shows Home, Spend, Debts, Business, Split (when `split` is on), More in that order. *Given* the admin turns `business` off, *when* the app receives the change, *then* the Business tab and the More › Business row disappear without a reload and `/business` returns to Home.
 - **FR-NAV-04** — *Given* a signed-in non-admin user, *when* they open More, *then* they see the profile card, the four groups with the rows above, and no Admin console row.
 - **FR-NAV-06** — *Given* the device is offline, *when* the user taps **+**, *then* the Add expense sheet opens directly.
 
@@ -927,7 +958,7 @@ Savings is reached from More › Money › Savings (`/savings`), with sub-pages 
 | FR-SPEND-06 | Offline, the spend is saved to a per-user outbox with its own id and tagged "Waiting to send"; retried every 30 s and when the app returns to the front; a spend the server already has counts as sent. | Must |
 | FR-SPEND-07 | The Spend page shows safe to spend, spent so far by jar (labels in ink with a colour dot), the salary cycle dates, and "Where the money went" by category for the cycle. | Must |
 | FR-SPEND-08 | The user sets the salary day (1–31, clamped to the month's last day). | Must |
-| FR-SPEND-09 | Spends can be edited and deleted. | Must |
+| FR-SPEND-09 | Spends can be edited and deleted. Edit spend opens from the Spend page's entries list (the chosen month) or an event page; it is the Add form in edit mode with a two-tap Delete spend. It needs the internet (offline note, Save disabled); a spend waiting in the outbox can only be deleted. A tab or card link survives a save that doesn't change Paid from. | Must |
 | FR-SPEND-10 | Amount > ₹0 and ≤ ₹1,00,00,00,000 (1e9); note ≤ 120 characters; date between 1 Jan 2000 and tomorrow. | Must |
 
 **Acceptance criteria**
@@ -1118,9 +1149,9 @@ Savings is reached from More › Money › Savings (`/savings`), with sub-pages 
 | FR-DATA-01 | Language and currency change from More › Settings and from Profile; the change applies at once and is saved to the profile. | Must |
 | FR-DATA-02 | Currencies: INR, AED, SAR, QAR, KWD, OMR, BHD, USD, GBP, EUR; only symbol and number format change. | Should |
 | FR-DATA-03 | Your data: Download backup, Copy backup, Restore from file, Load sample data, Erase all data. Clear samples is on the Home sample note, the debts list and the tour end. | Must |
-| FR-DATA-04 | The backup is JSON of debts, debt payments, investments, investment payments, goals and settings (gap: GAP-01). | Must |
-| FR-DATA-05 | Restore reads a backup file and replaces the user's rows with it (it first erases; see §7.0). | Must |
-| FR-DATA-06 | Erase all data needs two taps; it deletes debts, investments, goals and the Split groups the user owns (gap: GAP-03). | Must |
+| FR-DATA-04 | The backup is the full JSON export (version 2): debts, debt payments, investments, investment payments, goals, spends, events, shop tabs, tab payments, incomes, notifications, settings, plus the user's Split groups and Business projects as a record. | Must |
+| FR-DATA-05 | Restore reads a backup file (version 1 or 2) and replaces the personal data the file has (not Split or Business), all or nothing. | Must |
+| FR-DATA-06 | Erase all data needs two taps; it deletes all the user's personal data, including spends and events. Shared Split groups and Business projects stay viewable to others but locked (no edits or additions). | Must |
 | FR-DATA-07 | Clear samples deletes only sample rows (FR-ONB-14). | Must |
 | FR-DATA-08 | Delete my account (More) removes everything (FR-AUTH-30–32). | Must |
 
@@ -1189,11 +1220,32 @@ Savings is reached from More › Money › Savings (`/savings`), with sub-pages 
 | FR-UX-02 | One accent, lime #C6F24E with navy text, for the one main action on a screen; selected chips and tiles are navy (ink), not lime. | Should |
 | FR-UX-03 | Red only for late; warnings use amber. | Should |
 | FR-UX-04 | Font Urbanist (Malayalam keeps Noto Sans Malayalam); line icons in soft rounded tiles; no emoji. | Should |
-| FR-UX-05 | Labelled tab bar Home / Spend / Debts / Business / More; everything else under More. | Must |
+| FR-UX-05 | Labelled tab bar Home / Spend / Debts / Business / Split / More (Split added 22 Dec); everything else under More. | Must |
 | FR-UX-06 | Home shows three blocks: safe to spend, the debt-free date, what is due now (plus banners). | Must |
 | FR-UX-07 | Add an expense is the lime button on Home and the first **+** item (one tap from **+** when offline). The keypad from the drawings was not built. | Should |
 | FR-UX-08 | Money in ₹ Indian format with tabular digits. | Must |
 | FR-UX-09 | No feature removed; all tests green; both languages fit at 320/360/1280 px; accessibility kept. | Must |
+
+### 7.25 Events (EV)
+
+Added 22 Dec 2026. The addendum ids FR-CAUSE-01…07 and BR-CAUSE-01…03 became FR-EV-01…07 and BR-EV-01…03 (Cause was renamed Event by the owner).
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-EV-01 | An event has a name\* (1–60), a type (Travel, Medical, Wedding, Festival, Home repair, Education, Other; default Other), a start date\* (default today), an optional end date (not before the start), an optional budget (0 to 1,000,000,000), optional notes (≤ 300), and is open or closed. Personal: never shared with Split or Business. At most 50 open events (`event_limit`). | Must |
+| FR-EV-02 | Add an expense has **Event (optional)**: None, the open events, "+ New event…" (the new event comes back picked). From an event page that event is picked. The pick stays for the next spend in the same sheet only. The toast names the event. Edit spend can add, change or clear it. | Must |
+| FR-EV-03 | A spend in an event still counts once in the month, the jars, Safe to spend today, card bills, shop tabs and the monthly report. | Must |
+| FR-EV-04 | Spend › **Events** (under Shop tabs): a card per open event with total, dates, and with a budget a bar (good under 85%, caution from 85%, high over 100%) and "₹x left" or "₹x over". Closed events fold under "1 closed event". More › Events opens it. | Must |
+| FR-EV-05 | Event page `/spend/events/:id`: Spent, Budget, Left or Over (no budget or 0: Spent and Spends only, no bar); By category; Paid from; every spend newest first, whatever the date. A deleted or foreign event shows the not-found state. | Must |
+| FR-EV-06 | **+ Add spend** (hidden when closed), Edit, Close / Reopen, **PDF** and **CSV** (English only). | Must |
+| FR-EV-07 | A closed event takes no new links (`event_closed`). Deleting an event (two taps) keeps its spends. | Must |
+| FR-EV-08 | Event dates are information only. Events are in backup, restore and erase. No sample event in the demo. | Should |
+
+**Acceptance criteria**
+
+- **FR-EV-03** — *Given* a ₹850 spend in "Goa trip", *when* the user opens Spend and Home, *then* the month's spent, the jar and Safe to spend today include ₹850 once.
+- **FR-EV-05** — *Given* an event with no budget, *when* the user opens its page, *then* it shows Spent and Spends and no bar; *given* an id that was deleted, *then* it shows the not-found state.
+- **FR-EV-07** — *Given* an event with 3 spends, *when* the user deletes it, *then* the 3 spends are still in the month with no event.
 
 ---
 ## 8. Business rules and calculations
@@ -1369,6 +1421,15 @@ The public **Money rules** tool uses the same rules from one income: essentials 
 | BR-FMT-05 | **.ics**: loans repeat for their remaining amortised months, chitties for months left, other monthly debts 24 months; lump debts once on their due date; gold renewal as its own event; investments repeat with COUNT = payments left (24 if ongoing); each event has an alarm at 09:00 the chosen days before; UIDs are stable so re-importing updates. | Scooter EMI due day 5, 18 months left → a monthly event on the 5th, 18 times, alarm 9 AM the day before. |
 | BR-FMT-06 | **Billing** is off: every "can the user do this?" check returns yes. | Any feature is allowed for every user. |
 
+### 8.16 Events (EV)
+
+| ID | Rule and formula | Worked example |
+|---|---|---|
+| BR-EV-01 | **Event total** = sum of the linked spends' amounts; **Left** = budget − total (Over when negative); no budget or a budget of 0 → no Left, no bar. | Budget ₹50,000, spends ₹12,000 + ₹8,500 → total ₹20,500, Left ₹29,500. |
+| BR-EV-02 | **Counted once.** Linking adds to no other total; deleting an event deletes no spend. | Delete "Goa trip" with 9 spends → 9 spends stay in the month. |
+| BR-EV-03 | **Offline keeps the event.** A queued spend keeps its event; if the event is closed or deleted before it syncs, the spend is saved without it (never failed). Editing a spend already in a closed event works; a new or changed link to a closed event is refused. | Spend queued offline for "Goa trip"; trip closed on another phone → spend saved, no event. |
+| BR-EV-04 | **Budget bar:** good under 85%, caution from 85%, high over 100%. | ₹42,500 of ₹50,000 = 85% → caution; ₹50,001 → high. |
+
 ---
 
 ## 9. Reports and outputs
@@ -1473,9 +1534,9 @@ Rules (from `REQUIREMENTS.md` §5): RLS is on for every table (NFR-SEC-01); admi
 
 | Action | What it does today | Gap |
 |---|---|---|
-| Download / Copy backup | JSON of debts, debt payments, investments, investment payments, goals, settings | Leaves out spends, shop tabs, tab payments, incomes, Split, Business and notifications (GAP-01). The full `export_my_data` database function exists but is not used (GAP-04, DR-03). |
-| Restore from file | Erases debts, investments, goals and owned Split groups, then inserts the backup and settings | The toast says spending comes back, but it does not (GAP-02); owned Split groups are lost. |
-| Erase all data | Deletes debts (payments cascade), investments, goals and owned Split groups; settings stay | Leaves spends, shop tabs, incomes, Business projects and notifications (GAP-03). |
+| Download / Copy backup | The full `export_my_data` JSON (version 2): personal data incl. spends, events, shop tabs, incomes, plus Split and Business as a record | None. |
+| Restore from file | Replaces the personal data the file has (incl. spends and events) in one step, and the settings; never touches Split or Business | None. |
+| Erase all data | Deletes all personal data incl. spends and events; settings reset to defaults; shared Split groups and Business projects stay viewable to others but locked | None. |
 | Clear samples | Deletes only `is_sample` rows (debts, investments, goals, sample Split groups, sample Business project) | No sample shop tab exists (GAP-09). |
 | Delete my account | Everything: shared Split and Business rows are detached (placeholders, ownership passes on), avatar removed, all personal rows deleted by cascade (DR-02) | None. Last admin with other users is refused. |
 
@@ -1736,6 +1797,7 @@ Test files: user app e2e in `apps/user/e2e/`, admin e2e in `apps/admin/e2e/`, co
 | BRQ-18 Public tools and lessons | FR-TOOL-01–10; FR-LEARN-01–04; FR-PAGE-01, 02 | BR-LOAN-03, 04, BR-BUD-06, 07 | `tools.spec.ts`; `tools.test.ts`, `loans.test.ts`; Pages test, crawl |
 | BRQ-19 Operate and support | FR-ADM-01–12; FR-FLAG-01–04; FR-HOME-02 | BR-FMT-06 | `admin.spec.ts`, `admin-session.spec.ts`, `admin-states.spec.ts`; `nav.spec.ts`; api `settings.test.ts`; `billing.test.ts`; SQL `40_admin_and_calcs`, `60_admin_support` |
 | BRQ-20 Installable, fast, free | FR-ONB-09, 10; FR-NAV-10, 11 | — | `pwa.spec.ts`, `speed.spec.ts`, `states-loader.spec.ts`; Pages test (`e2e:pages`), crawl (`e2e:crawl`) |
+| BRQ-22 Occasion report | FR-EV-01–08, FR-SPEND-09 | BR-EV-01–04 | `events.spec.ts`, `events-fake.spec.ts`, `spend-edit.spec.ts`, `nav.spec.ts`; core `events.test.ts`; api `events.test.ts`; `spend/eventExport.test.ts`; SQL `99c_events`, `99_app_deletes` |
 | BRQ-21 Calm, simple UI | FR-UX-01–09; FR-NAV-01–09 | — | `more.spec.ts`, `more-items.spec.ts`, `nav.spec.ts`, `design-system.spec.ts`, `a11y.spec.ts`, `fit-sweep.spec.ts`, `states-denied.spec.ts`, `states-dev.spec.ts` |
 
 ---

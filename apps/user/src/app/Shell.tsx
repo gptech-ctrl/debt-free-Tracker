@@ -81,13 +81,14 @@ function ShellFrame() {
         href: '/business',
         show: features.business,
       },
+      { key: 'split', label: t('nav_split'), icon: 'split', href: '/split', show: features.split },
       { key: 'more', label: t('nav_more'), icon: 'more', href: '/more', show: true },
     ];
     return all
       .filter((x) => x.show)
       .map(({ key, label, icon, href }) => ({ key, label, icon, href }));
   }, [t, features]);
-  // Home, Spend, Debts and Business own their paths; every other page (Savings, Split, Calendar,
+  // Home, Spend, Debts, Business and Split own their paths; every other page (Savings, Calendar,
   // reports, tools, settings, help) lives under More.
   const active =
     loc.pathname === '/'
@@ -163,6 +164,8 @@ function ShellFrame() {
       .then(({ sent }) => {
         if (!sent) return;
         void qc.invalidateQueries({ queryKey: ['spends', uid] });
+        void qc.invalidateQueries({ queryKey: ['events', uid] });
+        void qc.invalidateQueries({ queryKey: ['tabs', uid] });
         toast.show(sent === 1 ? t('ob_sent_1') : t('ob_sent_n', { n: sent }));
         const failed = outbox.list(uid).filter((q) => q.failed).length;
         if (failed) toast.show(t('ob_failed_n', { n: failed }));

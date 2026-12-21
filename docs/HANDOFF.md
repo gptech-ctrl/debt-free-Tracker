@@ -1,19 +1,28 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **21 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **22 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
-F · Midnight Minimal redesign** (§17): navy and lime look, five tabs (Home, Spend, Debts,
-Business, More), a More page in place of the side menu, and Home in three blocks. The redesign
+F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
+Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in three blocks. The redesign
 was built on branch `redesign-f` on 20–21 Dec, passed every check in §7, and the owner applied it
 to the repos with the update packages on 21 Dec (§15). It is **live** at
 **https://gptech-ctrl.github.io/debt-free-Tracker/** once the public repo's Pages deploy has run.
 The redesign changed nothing in Supabase (no migrations, no function changes).
 
-**In progress (21 Dec):** the backup / restore / erase fix is built and tested on branch
+**In progress (22 Dec):** **Events, Edit spend and Split in the bottom bar** are built and tested on
+branch `claude/events` (spec `docs/superpowers/specs/2026-12-21-events-design.md`, plan
+`docs/superpowers/plans/2026-12-22-events-edit-spend-bottom-bar.md`), delivered as update
+packages (§15). It adds one migration, `20261222000100_events.sql`: after applying the package,
+run `npx supabase@2 db push --linked` once **before** committing and pushing in GitHub Desktop
+(adds the `spend_events` table and `expenses.event_id`; changes no rows). Order: copy the files,
+db push, then push: the new app always sends `event_id`, so if the site deployed first every spend
+save would fail. The migration only adds things and is safe with the old app. Next: BIZ-FAB (the Business + button), then Add/Edit
+parity for the other forms, each designed and approved first.
+
+**Earlier in progress (21 Dec):** the backup / restore / erase fix is built and tested on branch
 `claude/data-erase-restore`, delivered as update packages (§15). It adds one migration: after
 applying the package, run `npx supabase@2 db push --linked` once (adds columns and functions;
-changes no rows). Next: the v2.1 addendum (Causes, then the Business + button, then Add/Edit
-parity), each designed and approved first. Other open items are in §12: redeploy
+changes no rows). Other open items are in §12: redeploy
 `send-reminders` if it wasn't done after v2, and read the two old failed GitHub Actions runs.
 
 **Companion documents (all in `docs/`):**
@@ -56,7 +65,7 @@ Read the first four sections before changing anything. The full technical refere
 7. [Testing](#7-testing)
 8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
 9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
-10. [Full history, 7–21 Dec 2026](#10-full-history-721-dec-2026)
+10. [Full history, 7–22 Dec 2026](#10-full-history-722-dec-2026)
 11. [Decisions and their reasons](#11-decisions-and-their-reasons)
 12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
 13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
@@ -143,8 +152,9 @@ default).
 - Privacy and Terms pages.
 - The free money tools and Learn work without an account (below).
 
-**Signed in.** Five labelled tabs (bottom on phones, top on wide screens): Home, Spend, Debts,
-Business (only when its flag is on) and More. The avatar opens More. (Before the F redesign
+**Signed in.** A labelled bar (bottom on phones, top on wide screens): Home, Spend, Debts,
+Business (only when its flag is on), Split (only when its flag is on) and More. Split joined the
+bar on 22 Dec and left the More page. The avatar opens More. (Before the F redesign
 these lived in a profile drawer.)
 
 | Area | What it does |
@@ -152,15 +162,16 @@ these lived in a profile drawer.)
 | Home | Three blocks: "safe to spend today" with a lime Add an expense button; the debt-free month card (opens Debts) with a thin bar; **Due now** (card bill prompts, open shop tabs, then each debt and investment due once, with Mark paid). Above them: greeting, announcement, sample-data note, habit and evening banners. The empty Home keeps the money tools and sample data load. The payoff chart, the four stat tiles, progress and the monthly summary are on **Debts**. |
 | Debts | My debts: loans, gold loans, credit cards, chitty/kuri, Pay Later, money lent and borrowed. Payments with undo. Payoff plan (avalanche or snowball, plus extra each month). Breakdown. **Credit cards**: limit, issuing bank, statement day; asks for the bill the day after each statement date. **A new card asks for its details first; the current bill comes later.** |
 | Savings | Investments and insurance (SIP, RD, FD, PPF, NPS, policies; dues with Mark paid), Goals (timeline, "need it by"), Retirement planner, Compare (NPV), Budget rules (**Salary jars 50/30/20** by default) |
-| Split | Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
+| Split | (A bottom-bar item; `/split` lights it, not More.) Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
 | Calendar | Every EMI, bill, SIP and goal deposit by month, plus business order delivery dates |
 | **Business tracker** (`/business`, its own tab, plus a row in More › Money) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Partners are invited by email or mobile number (a number links an account that already has it; email also links at sign-up). Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), a **Products** tab (name, specification, rate, cost, margin), orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
-| Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). |
+| Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). **Events** section under Shop tabs (22 Dec, below). Tapping a spend in the entries list opens **Edit spend** (needs the internet). |
+| **Events** (`/spend#events`, `/spend/events/:id`; 22 Dec) | A label that groups spends for one occasion (trip, wedding, hospital stay). Spends still count once everywhere else. Fields: name, type (travel, medical, wedding, festival, home repair, education, other), dates, optional budget (bar: good under 85%, caution from 85%, high over 100%), notes. The event page shows Spent / Budget / Left, by category, paid from, every spend (any date), Close / Reopen, PDF and CSV (English only). Add an expense has an **Event (optional)** field; Edit spend can add, change or clear it. At most 50 open events. No sample event in the demo data (the demo has no sample spends, so it shows the empty state). |
 | Monthly report (`/report`) | Income, spent, saved, debts paid (card bills left out, because their spends are already in Spent), left over, by category, by what paid. CSV and print. |
 | Money Date | A monthly 15-minute checklist with a reminder |
 | Reminders | Web push before due dates, or add due dates to the phone calendar (.ics) |
 | Your data | Backup, restore, sample data, erase everything |
-| **More** (`/more`) | Profile card (opens `/profile`), then groups: Money (Savings, Split, Calendar, Monthly report, Money Date, Business), Tools and learning (free money tools, EMI, prepayment, Learn), Settings (Reminders, Language, Currency, Your data, Change password, Install), Help (Help, Admin console for admins). Sign out and Delete my account at the bottom. Flagged items hide when their flag is off. |
+| **More** (`/more`) | Profile card (opens `/profile`), then groups: Money (Savings, Events, Calendar, Monthly report, Money Date, Business; Split moved to the bottom bar on 22 Dec), Tools and learning (free money tools, EMI, prepayment, Learn), Settings (Reminders, Language, Currency, Your data, Change password, Install), Help (Help, Admin console for admins). Sign out and Delete my account at the bottom. Flagged items hide when their flag is off. |
 | **Help** (`/help`) | Getting started (5 steps), a guide for each of 25 features (`/help/guides/<id>`; guides for switched-off features are hidden), and an FAQ of 26 questions with typo-tolerant search. The **?** button in the header opens the guide for the current screen. |
 | **Guided tour** | Offered right after sign-up, before the "install the app" prompt. It loads sample data only if the account has none of its own. 6 stops (stop 5 is the More tab), with Back, Next and Skip, and Escape to end. At the end, "Clear samples and start mine" or "Keep exploring". It can be replayed from Help. Done or skipped is stored per device in localStorage `dft.tour.<uid>`. |
 | Free money tools (`/tools/rules`, `/loan`, `/small`, `/hike`) | No account needed. Numbers can be prefilled from the link (for reels and DMs). |
@@ -293,7 +304,7 @@ In dev and test builds only, `?state=<name>` previews each state.
 
 ```
 apps/user/src
-  app/        Shell (header, five tabs, install/welcome, the ? button), install UI
+  app/        Shell (header, bottom bar of up to six, install/welcome, the ? button), install UI
   more/       the More page (every former drawer item)
   auth/       sign in/up, verify email, forgot/set password, Turnstile
   home/ debts/ savings/ split/ calendar/ spend/ report/ habits/ more/
@@ -313,7 +324,7 @@ packages/api    Supabase queries per area, mappers, database.types.ts, timedFetc
 packages/ui     tokens, styles, components (AppHeader with onAdd/onHelp, Sheet, Drawer,
                 Form/FieldGrid with subgrid alignment, Stats, Charts, Skeleton, Toast…), icons
 packages/i18n   en.json, ml.json, added-keys.json, t()
-supabase/       migrations (22), tests (SQL), functions (3 + _shared), templates, config.toml
+supabase/       migrations (24), tests (SQL), functions (3 + _shared), templates, config.toml
 scripts/        db-test.sh, gen-db-types.mjs, copy-core-to-functions.mjs, pages-finish.mjs,
                 serve-static.mjs
 reference/      original prototype HTML
@@ -396,6 +407,19 @@ the centre after 2.5 s.
       checks every row: a doctored file can't reach someone else's card, tab or debt): replaces
       only the personal sections present in the file, all or nothing; never Split, Business,
       notifications or the profile. An id that is another account's → hint `backup_conflict`.
+14. `20261222000100_events` (22 Dec, spec `docs/superpowers/specs/2026-12-21-events-design.md`):
+    - `spend_events` (owner only; name 1–60, kind, start and end date, budget 0 to 1,000,000,000
+      or none, notes ≤ 300, `closed_at`; **at most 50 open per user**: hint `event_limit`; a
+      closed event takes no new links: hint `event_closed`) and `expenses.event_id`
+      (`on delete set null`, so deleting an event keeps its spends);
+    - `owns_event()` and the `expenses` policies, so a spend can't be linked to someone else's
+      event; `guard_expense_event` (a new or changed link to a closed event is refused; editing
+      other fields of a spend already in a closed event, or clearing its event, is allowed);
+    - **a new spend (insert) linked to a closed or deleted event is saved without the event**,
+      not refused: this is for a spend logged offline whose event was closed or deleted before
+      it synced;
+    - `export_my_data`, `erase_my_data` and `restore_my_data` include `spend_events` (restore
+      puts events before spends, and closes closed events after).
 
 ### Access rules
 
@@ -452,27 +476,29 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (21 Dec, after the F redesign)
+### Last full run (22 Dec, branch `claude/events`, before the whole-branch review)
 
 Everything passed:
 
 | Suite | Result |
 |---|---|
-| Format, lint (0 warnings allowed), typecheck | pass |
-| Unit: core | 204 |
-| Unit: api | 131 |
-| Unit: user | 53 |
+| Format, lint (0 warnings allowed) | pass |
+| Unit: core | 212 |
+| Unit: api | 143 |
+| Unit: user | 61 |
 | Unit: ui | 16 |
-| Unit: i18n | 11 (includes `help-copy.test.ts`) |
+| Unit: i18n | 11 |
 | Unit: admin | 5 |
-| User app e2e | 280 passed, 6 skipped by design (phone + desktop, incl. the layout sweep at 320/360/1280 in English and Malayalam) |
+| User app e2e | 359 passed, 6 skipped by design (phone + desktop); one desktop test (`events.spec.ts`, "+ New event… on Add an expense") failed once under full-suite load and passed on retry, and 16 of 16 times on its own |
 | Admin e2e | 22 |
 | Pages build | 5 |
 | Click-everything crawl | 76 |
-| `db:test`, `db:types` (no diff) | pass |
+| `db:test` (559 assertions in 19 files), `db:types` (no diff) | pass |
 | `demo:build` | pass |
-| Deno check of the 3 Edge Functions | pass |
 | `pnpm audit` | no known vulnerabilities |
+
+The 21 Dec run (after the F redesign) was also all green: unit core 204, api 131, user 53, ui 16,
+i18n 11, admin 5; user e2e 280 passed, 6 skipped; admin e2e 22; pages 5; crawl 76.
 
 Before that: 18 Dec (layout sweep) and 20 Dec (v2.0) runs, also all green.
 
@@ -537,8 +563,12 @@ for any new delete.** Deno check of the Edge Functions passed.
      bash ~/Downloads/debt-free-private/update-private.sh <private repo folder>
      ```
 
-     Then they commit and push each repo in GitHub Desktop.
-3. **If migrations changed:** from the repo folder on the Mac:
+     Stop here for now: if migrations changed, do step 3 **before** committing and pushing
+     (the push deploys the site). If none changed, commit and push each repo in GitHub Desktop.
+3. **If migrations changed:** run this after copying the files into the repo folder and **before**
+   you commit and push in GitHub Desktop. Why: the new app may send columns the old database
+   doesn't have, so a site that deploys first fails; migrations only add things and are safe
+   with the old app. From the repo folder on the Mac:
 
    ```bash
    npx supabase@2 db push --linked
@@ -548,6 +578,7 @@ for any new delete.** Deno check of the Edge Functions passed.
      `npx supabase@2 link --project-ref wphfrmrqoejwsitbgcfy` (asks for the DB password).
    - Use `--remote` / `--linked`. Without it the CLI targets a local Docker stack, which the
      Mac doesn't have.
+   - Then commit and push in GitHub Desktop (this deploys the site).
 4. **If functions changed:**
 
    ```bash
@@ -578,13 +609,13 @@ Values are never written here; only where they are set.
 | Function secrets `USER_APP_URL`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and `ALLOW_DEMO` only on staging) | `npx supabase@2 secrets set NAME=value` | `USER_APP_URL` advised on 16 Dec. Confirm the others with `npx supabase@2 secrets list`. |
 | Reminder cron: extensions `pg_cron`, `pg_net`; Vault secrets `project_url` and `cron_secret` | Supabase dashboard (Database → Extensions; Vault) | check that the cron job runs (Database → Cron) |
 | First admin | SQL: `insert into public.admin_allowlist (email) values ('<owner email>') on conflict do nothing;` then sign up, or `update profiles set role='admin' where email=…` | done by the owner |
-| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** |
+| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. |
 | `send-reminders` function | deployed 17 Dec (with supabase@2) | done |
 | Private repo `.env` | the owner's Mac only (gitignored) | never commit or overwrite it |
 
 ---
 
-## 10. Full history, 7–21 Dec 2026
+## 10. Full history, 7–22 Dec 2026
 
 This is every request, in order, with what was done.
 
@@ -957,6 +988,37 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
   idea of a security-definer function; the closed-tab and "Paid from" cases are handled.
 - The session still couldn't push (GitHub not linked), so the work went out as update packages.
 
+### 22 Dec: Events, Edit spend, Split in the bar
+
+- The owner asked for the v2.1 addendum's "Cause" (renamed **Event**; Malayalam **ഇവന്റ്**), an
+  Edit spend screen, and Split one tap away in the bottom bar. Design:
+  `docs/superpowers/specs/2026-12-21-events-design.md`; plan:
+  `docs/superpowers/plans/2026-12-22-events-edit-spend-bottom-bar.md`. The screens were shown
+  as real-app mocks (dark and light, branch `mock/events-screens`, never merged) and approved
+  before building. The build uses only existing components and styles.
+- **Events:** a label on spends (`expenses.event_id`, table `spend_events`). Every total that
+  reads spends ignores the column, so nothing counts twice. Deleting an event keeps its spends.
+  The event page has totals, a budget bar, breakdowns, every spend and PDF / CSV (English only).
+  Backup, restore and erase include events.
+- **Edit spend:** the Add an expense form in edit mode, opened from the Spend page's entries
+  list (the month chosen in "Where the money went") or from an event page (any date). Amount,
+  Paid from, Date, Note, Category and Event can change; Delete spend is two taps. A spend on a
+  shop tab or card keeps that link unless Paid from is changed.
+- **Bottom bar:** Home · Spend · Debts · Business · Split · More. Business and Split each show
+  only when their flag is on. Split left the More page; More got an **Events** item
+  (`/spend#events`). The tour's More line and the Help text no longer name Split.
+- **Behaviours to know:**
+  - Editing a spend needs the internet. Offline, the form shows its offline note and Save is
+    disabled. A spend still waiting in the outbox can only be deleted, as before.
+  - A spend saved offline with an event that is closed or deleted before it syncs is saved
+    **without the event**, never marked failed (otherwise it would drop out of the month).
+  - Only a new or changed link to a closed event is refused (hint `event_closed`); editing the
+    amount or note of a spend already in a closed event works.
+  - Event dates are information only: a spend dated outside them can still be linked.
+  - There is no sample event in the demo data (the demo has no sample spends, so the Events
+    section shows its empty state).
+- The session couldn't push, so the work goes out as update packages (§15).
+
 ---
 
 ## 11. Decisions and their reasons
@@ -985,6 +1047,13 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 ---
 
 ## 12. Known gaps, open items, ideas
+
+**Known issues (Events, 22 Dec):**
+
+- Undo after deleting a spend from a **closed** event brings the spend back without its event,
+  because a closed event takes no new links.
+- The linked-spends query in `fetchEvents` has no limit (same as tabs). It only matters past
+  about 1,000 linked spends.
 
 **Needs the owner:**
 
@@ -1056,6 +1125,17 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 
 **Product and tech follow-ups:**
 
+- **Known issue (before this branch, found 22 Dec):** a spend added from a screen where that
+  month isn't loaded, followed by a full page reload within about 30 seconds, can briefly show
+  the old month total from the saved cache. This was there before this branch; it fixes itself
+  on the next refresh.
+- Events (22 Dec), by design:
+  - Editing a spend needs the internet (an offline note shows).
+  - A spend saved offline with an event that is closed or deleted before it syncs is saved
+    without the event.
+  - There is no sample event in the demo data.
+  - Not built: editing a spend still waiting offline, an admin screen for events, events shared
+    with Split or Business, budgets per category inside an event.
 - `email_for_reset` (reset by mobile number) still reveals whether a number is registered.
   It is rate-limited; to close it fully, send the code server-side.
 - Offline writes are blocked only for form submits; spends queue properly, but other kinds of
@@ -1257,7 +1337,8 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 | `debt_payments` | payments against debts (owner set by trigger) |
 | `investments` / `investment_payments` | SIP, RD, FD, PPF, NPS, insurance and their paid dues; "counts toward retirement" |
 | `goals` | goals with target, monthly amount, need-by date |
-| `expenses` | logged spends: amount, category, date, note, **paid_with** (null = savings/bank, or a card's debt id), client id to prevent duplicates |
+| `expenses` | logged spends: amount, category, date, note, **paid_with** (null = savings/bank, or a card's debt id), client id to prevent duplicates, **event_id** (null or a `spend_events` row) |
+| `spend_events` | Events (22 Dec): name, kind, dates, budget, notes, closed. `expenses.event_id` points at it (`on delete set null`) |
 | `split_groups`, `split_members`, `split_expenses`, `split_expense_shares`, `split_settlements` | shared expenses; members can be invited by email or phone |
 | `push_subscriptions` | Web Push endpoints per device (hidden from admins) |
 | `notifications_log` | reminders already sent (so each is sent once); closed to clients |
@@ -1275,7 +1356,7 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 | Group | Functions |
 |---|---|
 | Helpers | `is_admin`, `require_admin`, `today_ist`, `due_on`, `investment_value`, `investment_grows`, `debt_is_active`, `debt_is_overdue` |
-| Ownership checks | `owns_debt`, `owns_card`, `owns_investment` |
+| Ownership checks | `owns_debt`, `owns_card`, `owns_investment`, `owns_event` |
 | Split guards | `is_group_member`, `is_group_owner`, `guard_split_*`, `reassign_group_owner`, `link_split_invite` |
 | Sign-in support | `email_for_phone_login` (checks the password first), `email_for_reset`, `email_for_identifier`, `phone_available`, `normalize_phone`, `has_accounts`, `log_login`, `log_screen`, `clear_must_change` |
 | Rate limiting | `enforce_rate_limit`, `hit_rate_limit`, `request_ip` |
@@ -1292,7 +1373,7 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 | `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password` | `/` Home |
 | `/tools/rules`, `/tools/loan`, `/tools/small`, `/tools/hike` (also signed in) | `/debts`, `/debts/plan`, `/debts/breakdown`, `/debts/cards` |
 | `/learn/basics`, `/learn/safety`, `/learn/quiz` (also signed in) | `/savings/investments`, `/goals`, `/retirement`, `/compare`, `/budget` |
-| `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/report`, `/money-date`, `/reminders`, `/data` |
+| `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/spend/events/:id`, `/report`, `/money-date`, `/reminders`, `/data` |
 | `/dev/gallery` (dev only) | `/profile`, `/password`, `/emi`, `/prepay`, `/help/start`, `/help/guides[/:id]`, `/help/faq` |
 | | `/more` (the More page), `/business`, `/business/:id`, `/notifications` |
 
@@ -1485,8 +1566,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
 
 ### 16.13 Size
 
-The repo has about 570 tracked files and about 49,000 lines of TypeScript, plus 22 SQL
-migrations, 3 Edge Functions and about 2,030 text keys in each language (21 Dec).
+The repo has about 570 tracked files and about 49,000 lines of TypeScript, plus 24 SQL
+migrations, 3 Edge Functions and about 2,110 text keys in each language (22 Dec).
 
 ---
 

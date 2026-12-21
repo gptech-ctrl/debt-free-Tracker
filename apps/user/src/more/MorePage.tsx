@@ -51,15 +51,13 @@ export function MorePage() {
             onClick={go('/savings')}
           />
         )}
-        {features.split && (
-          <DrawerItem
-            icon="split"
-            label={t('nav_split')}
-            sub={t('mo_split_s')}
-            chevron
-            onClick={go('/split')}
-          />
-        )}
+        <DrawerItem
+          icon="spend"
+          label={t('evn_h')}
+          sub={t('mo_ev_s')}
+          chevron
+          onClick={go('/spend#events')}
+        />
         {features.calendar && (
           <DrawerItem
             icon="calendar"

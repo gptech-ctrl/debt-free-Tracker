@@ -14,11 +14,13 @@ import {
 } from '@dft/core';
 import {
   deleteSpend,
+  eventErrorKey,
   fetchHabits,
   fetchSpends,
   insertSpend,
   isNetworkError,
   saveHabits,
+  updateSpend,
   type BudgetSettings,
   type Habits,
   type SpendInput,
@@ -112,6 +114,7 @@ export function useSpendActions() {
     Promise.all([
       qc.invalidateQueries({ queryKey: ['spends', uid] }),
       qc.invalidateQueries({ queryKey: ['tabs', uid] }),
+      qc.invalidateQueries({ queryKey: ['events', uid] }),
     ]);
   return {
     /**
@@ -132,7 +135,22 @@ export function useSpendActions() {
         return true;
       } catch (e) {
         if (isNetworkError(e)) return keep();
-        toast.show(t(tabErrorKey(e)));
+        toast.show(t(eventErrorKey(e) ?? tabErrorKey(e)));
+        return false;
+      }
+    },
+    /** Change a saved spend. Needs the internet: offline it says so and answers false. */
+    async update(id: string, input: SpendInput): Promise<boolean> {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        toast.show(t('off_blocked'));
+        return false;
+      }
+      try {
+        await updateSpend(db(), id, input);
+        await refresh();
+        return true;
+      } catch (e) {
+        toast.show(t(eventErrorKey(e) ?? tabErrorKey(e)));
         return false;
       }
     },

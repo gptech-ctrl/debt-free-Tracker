@@ -23,10 +23,10 @@ test.beforeEach(async ({ page }) => {
   await sb.install(page);
 });
 
-test('five labelled tabs: Home, Spend, Debts, Business, More', async ({ page }) => {
+test('six labelled tabs: Home, Spend, Debts, Business, Split, More', async ({ page }) => {
   await signIn(page);
   const links = tabs(page).getByRole('link');
-  await expect(links).toHaveText(['Home', 'Spend', 'Debts', 'Business', 'More']);
+  await expect(links).toHaveText(['Home', 'Spend', 'Debts', 'Business', 'Split', 'More']);
   await tabs(page).getByRole('link', { name: 'Spend' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Spending' })).toBeVisible();
   await expect(tabs(page).getByRole('link', { name: 'Spend' })).toHaveAttribute(
@@ -34,7 +34,7 @@ test('five labelled tabs: Home, Spend, Debts, Business, More', async ({ page }) 
     'page',
   );
   // Pages that used to be tabs or menu items mark More.
-  for (const path of ['/savings', '/split', '/calendar', '/report', '/help', '/profile']) {
+  for (const path of ['/savings', '/calendar', '/report', '/help', '/profile']) {
     await page.goto(path);
     await expect(tabs(page).getByRole('link', { name: 'More' }), path).toHaveAttribute(
       'aria-current',
@@ -43,10 +43,16 @@ test('five labelled tabs: Home, Spend, Debts, Business, More', async ({ page }) 
   }
 });
 
-test('with Business switched off the bar has four tabs', async ({ page }) => {
+test('with Business switched off the bar has five tabs', async ({ page }) => {
   sb.features.business = false;
   await signIn(page);
-  await expect(tabs(page).getByRole('link')).toHaveText(['Home', 'Spend', 'Debts', 'More']);
+  await expect(tabs(page).getByRole('link')).toHaveText([
+    'Home',
+    'Spend',
+    'Debts',
+    'Split',
+    'More',
+  ]);
   await tabs(page).getByRole('link', { name: 'More' }).click();
   await expect(more(page).getByRole('button', { name: /^Business/ })).toHaveCount(0);
 });
@@ -66,7 +72,7 @@ test('every old menu item is on More and goes where it did', async ({ page }) =>
   await signIn(page);
   const items: [string, RegExp][] = [
     ['Savings', /\/savings/],
-    ['Split', /\/split/],
+    ['Events', /\/spend#events$/],
     ['Calendar', /\/calendar/],
     ['Monthly report', /\/report$/],
     ['Money Date', /\/money-date$/],

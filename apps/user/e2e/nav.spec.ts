@@ -127,3 +127,28 @@ test('Savings opens even when the settings request fails', async ({ page }) => {
   await expect(page).toHaveURL(/\/savings\/investments$/, { timeout: 15_000 });
   await expect(page.getByText('Nothing added yet')).toBeVisible();
 });
+
+const bar = (page: Page) => page.getByRole('navigation', { name: 'Menu' }).getByRole('link');
+
+test('Split sits after Business in the bar and is marked on /split', async ({ page }) => {
+  await expect(bar(page)).toHaveText(['Home', 'Spend', 'Debts', 'Business', 'Split', 'More']);
+  await page.goto('/split');
+  await expect(page.locator('main h1').first()).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Menu' });
+  await expect(nav.getByRole('link', { name: 'Split' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'More' })).not.toHaveAttribute('aria-current', 'page');
+});
+
+test('with Business off the bar reads Home, Spend, Debts, Split, More', async ({ page }) => {
+  sb.features.business = false;
+  await page.reload();
+  await expect(bar(page)).toHaveText(['Home', 'Spend', 'Debts', 'Split', 'More']);
+});
+
+test('More has Events instead of Split, and Events opens Spend at #events', async ({ page }) => {
+  await page.goto('/more');
+  const more = page.getByRole('region', { name: 'More' });
+  await expect(more.getByRole('button', { name: 'Split', exact: true })).toHaveCount(0);
+  await more.getByRole('button', { name: /^Events/ }).click();
+  await expect(page).toHaveURL(/\/spend#events$/);
+});

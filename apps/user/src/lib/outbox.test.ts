@@ -67,6 +67,12 @@ describe('outbox', () => {
     expect(ob.list('a')).toMatchObject([{ id: '1', failed: 'err_server' }]);
   });
 
+  it('keeps the event on a queued spend', () => {
+    const store = memory();
+    createOutbox(store).add('a', { ...spend('1'), eventId: 'e1' });
+    expect(createOutbox(store).list('a')).toMatchObject([{ id: '1', eventId: 'e1' }]);
+  });
+
   it('tells listeners when the queue changes', () => {
     const ob = createOutbox(memory());
     let calls = 0;

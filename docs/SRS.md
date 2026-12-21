@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker: user app (PWA) and admin app |
-| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026) |
-| Document date | 21 December 2026 |
+| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026), plus Events, Edit spend and Split in the bottom bar (branch `claude/events`, built 22 Dec 2026, not yet applied; §4.21) |
+| Document date | 22 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin app at `/admin/`) |
 | Standard followed | ISO/IEC/IEEE 29148 (SRS outline), adapted and shortened |
 | Rule of precedence | **The code is the final word.** Where this document and the code disagree, the code is right and this document must be fixed. Where an older document disagrees with this one, this one follows the code. |
@@ -284,7 +284,8 @@ The same picture in plain text, for viewers without mermaid:
 | Module | In one line |
 |---|---|
 | Accounts | Sign up with a 6-digit email code; sign in by email or mobile; reset password by code; profile; delete account. |
-| Navigation | Header (avatar → More, app name → Home, ?, +, bell) and five tabs: Home, Spend, Debts, Business, More. |
+| Navigation | Header (avatar → More, app name → Home, ?, +, bell) and the bar: Home, Spend, Debts, Business, Split, More. |
+| Events | A label on spends that groups them into one report (trip, wedding, hospital stay); every spend still counts once. Edit spend. |
 | Home | Safe to spend today, the debt-free month card, Due now. |
 | Debts | Seven debt types, payments with undo, totals and payoff chart, payoff plan, breakdown, credit cards. |
 | Credit cards | Limit, statement day, bill prompt the day after the statement, minimums, interest if only the minimum is paid. |
@@ -433,7 +434,7 @@ Every signed-in screen sits inside `apps/user/src/app/Shell.tsx`:
 | Part | Content |
 |---|---|
 | Header | Avatar (opens `/more`; accessible name "Menu"), logo and app name (link to Home), **?** (opens the guide for the current screen), bell with unread count (opens `/notifications`), **+** (opens "What do you want to add?"; offline it opens Add expense). |
-| Tabs | Home `/`, Spend `/spend`, Debts `/debts`, Business `/business` (flag `business`), More `/more`. Bottom bar on phones (≤ 760 px), top tabs under the header on wider screens. A page that is not Home, Spend, Debts or Business marks **More** as the current tab. |
+| Tabs | Home `/`, Spend `/spend`, Debts `/debts`, Business `/business` (flag `business`), Split `/split` (flag `split`; added 22 Dec), More `/more`. Bottom bar on phones (≤ 760 px), top tabs under the header on wider screens. A page that is not Home, Spend, Debts, Business or Split marks **More** as the current tab. |
 | Offline banner | "You're offline…" plus "n expense(s) waiting to send". |
 | Page | Each screen loads lazily inside an error boundary and a skeleton fallback. |
 | Sheets | Debt, Savings and Split sheets (Savings and Split loaded lazily), the install sheet, the tour. |
@@ -445,7 +446,7 @@ Profile card on top (avatar, name, email, role tag; opens `/profile`). Then four
 
 | Group | Rows (in order) | Shown when |
 |---|---|---|
-| Money | Savings · Split · Calendar · Monthly report · Money Date · Business tracker (dot when there is unseen partner activity) | Savings: any of invest/goals/retire/compare/budget on. Split, Calendar, Business: their flags. Others always. |
+| Money | Savings · Events (opens `/spend#events`) · Calendar · Monthly report · Money Date · Business tracker (dot when there is unseen partner activity) | Savings: any of invest/goals/retire/compare/budget on. Calendar, Business: their flags. Others always. (Split moved to the bar on 22 Dec.) |
 | Tools and learning | Free money tools (`/tools/rules`) · EMI calculator · Prepayment calculator · Learn | EMI and Prepayment: their flags. |
 | Settings | Reminders · Language (English \| മലയാളം switch, in place) · Currency (value on the right; opens a sheet) · Your data · Change password · Install the app (opens the install sheet) | Currency: flag `currency`. Install: hidden when already installed. |
 | Help | Help · Admin console (external link) | Admin console: admins only and only when `VITE_ADMIN_APP_URL` is set. |
@@ -526,7 +527,7 @@ The apps read and write these tables directly, under RLS (full list in §5):
 | Sign-in support | `email_for_phone_login`, `email_for_reset`, `email_for_identifier`, `phone_available`, `has_accounts`, `log_login`, `log_screen`, `clear_must_change` |
 | Business | `bpt_mark_seen`, `bpt_save_order` (order + lines in one transaction), `bpt_save_invoice` (numbering), `bpt_save_expense` (bill + first payment in one transaction) |
 | Admin | `admin_dashboard`, `admin_users` (paged, search, filter), `admin_user_detail` |
-| Data | `export_my_data` (exists; not used by any screen, GAP-04) |
+| Data | `export_my_data` (Download / Copy backup), `erase_my_data`, `restore_my_data` (+ helper `restore_rows`) |
 
 Internal helpers and triggers (not called by the apps): `is_admin`, `require_admin`, `today_ist`,
 `due_on`, `normalize_phone`, `request_ip`, `hit_rate_limit`, `enforce_rate_limit`, `debt_is_active`,
@@ -670,7 +671,7 @@ BR-AUTH-04 (mobile), BR-AUTH-05 (age). Tests: `core/auth.test.ts`.
 
 ### 4.2 Navigation and the More page (NAV)
 
-**Description.** The signed-in frame (§3.1.2), the five tabs, the More page (§3.1.3), the **+** add
+**Description.** The signed-in frame (§3.1.2), the bar (six items from 22 Dec), the More page (§3.1.3), the **+** add
 menu, routing and flags on routes. The F redesign removed the side drawer.
 
 **Priority:** Must.
@@ -691,7 +692,7 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 |---|---|
 | Signed out only | `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password` |
 | Open to all (inside the frame when signed in) | `/tools/*` (`rules`, `loan`, `small`, `hike`), `/learn/*` (`basics`, `safety`, `quiz`), `/privacy`, `/terms` |
-| Signed in | `/` Home; `/spend`; `/spend/tabs/:id`; `/debts` (+ `/plan`, `/breakdown`, `/cards` by flag); `/savings/*` (`investments`, `goals`, `retirement`, `compare`, `budget`); `/more`; `/profile`; `/password`; `/data`; `/reminders`; `/notifications`; `/report`; `/money-date`; `/help/*` (`start`, `guides`, `guides/:id`, `faq`) |
+| Signed in | `/` Home; `/spend`; `/spend/tabs/:id`; `/spend/events/:id`; `/debts` (+ `/plan`, `/breakdown`, `/cards` by flag); `/savings/*` (`investments`, `goals`, `retirement`, `compare`, `budget`); `/more`; `/profile`; `/password`; `/data`; `/reminders`; `/notifications`; `/report`; `/money-date`; `/help/*` (`start`, `guides`, `guides/:id`, `faq`) |
 | Signed in + flag | `/split/*` (split), `/calendar` (calendar), `/business`, `/business/reports`, `/business/:id` (tabs Overview, Expenses, Products, Orders, Settle up, Settings), `/business/:id/invoice/:orderId`, `/business/:id/doc/:docId` (business), `/emi` (emi), `/prepay` (prepay) |
 | Dev only | `/dev/gallery` |
 
@@ -700,9 +701,9 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
 | FR-NAV-01 | (changed by F) Signed-in screens show a header with: the avatar (opens the **More page**), the logo and app name (link to Home; name visually hidden on phones), **?** (help for this screen), the **bell** with unread count, and **+** (add menu). | Must | T | `more.spec.ts` ("the avatar opens More…"), `more-items.spec.ts` ("the app name in the header goes to Home"), `help.spec.ts`, `notifications.spec.ts` |
-| FR-NAV-02 | (changed by F) Tabs in order: **Home · Spend · Debts · Business · More**. Bottom bar on phones (≤ 760 px), top tabs on wider screens. | Must | T | `more.spec.ts` ("five labelled tabs…"), `design-system.spec.ts` |
-| FR-NAV-03 | (changed by F) The Business tab hides when `business` is off (four tabs). Savings, Split and Calendar are rows on More: Savings hides when all five savings flags are off; Split and Calendar hide with their own flags. | Must | T | `more.spec.ts` ("with Business switched off the bar has four tabs", "every old menu item is on More…"), `business.spec.ts` ("flag off hides the menu item and the route") |
-| FR-NAV-04 | (changed by F) The side drawer is gone. The **More page** (`/more`) holds every former drawer item: profile card; Money (Savings, Split, Calendar, Monthly report, Money Date, Business tracker with unseen-activity dot); Tools and learning (Free money tools, EMI calculator, Prepayment calculator, Learn); Settings (Reminders, Language switch, Currency, Your data, Change password, Install the app — hidden when installed); Help (Help, Admin console for admins); Sign out; Delete my account. Flags as §3.1.3. Spending is the Spend tab. | Must | T | `more.spec.ts`, `more-items.spec.ts` |
+| FR-NAV-02 | (changed by F, then 22 Dec) Tabs in order: **Home · Spend · Debts · Business · Split · More** (Split added 22 Dec; `/split` marks it current, not More). Bottom bar on phones (≤ 760 px), top tabs on wider screens. | Must | T | `more.spec.ts` ("five labelled tabs…"), `design-system.spec.ts` |
+| FR-NAV-03 | (changed by F, then 22 Dec) The Business tab hides when `business` is off and the Split tab when `split` is off. Savings and Calendar are rows on More: Savings hides when all five savings flags are off; Calendar hides with its flag. More also has an **Events** row (`/spend#events`). | Must | T | `more.spec.ts` ("with Business switched off the bar has four tabs", "every old menu item is on More…"), `business.spec.ts` ("flag off hides the menu item and the route") |
+| FR-NAV-04 | (changed by F) The side drawer is gone. The **More page** (`/more`) holds every former drawer item: profile card; Money (Savings, Events, Calendar, Monthly report, Money Date, Business tracker with unseen-activity dot); Tools and learning (Free money tools, EMI calculator, Prepayment calculator, Learn); Settings (Reminders, Language switch, Currency, Your data, Change password, Install the app — hidden when installed); Help (Help, Admin console for admins); Sign out; Delete my account. Flags as §3.1.3. Spending is the Spend tab. | Must | T | `more.spec.ts`, `more-items.spec.ts` |
 | FR-NAV-05 | The **+** menu "What do you want to add?" offers in order: Expense, Debt or loan, Investment or insurance (`invest`), Savings goal (`goals`), Shared expense (`split`). | Must | T | `debts.spec.ts` ("credit cards view and the add menu"), `split.spec.ts` |
 | FR-NAV-06 | Offline, **+** opens the Add expense sheet directly. | Must | T | `pwa.spec.ts` ("offline: … + logs an expense") |
 | FR-NAV-07 | "Shared expense": no groups → create a group first; one group → its expense form; several → pick a group. | Should | T | `split.spec.ts` ("sample groups and the Add menu") |
@@ -864,7 +865,7 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 | FR-SPEND-06 | Offline outbox as in stimulus 2. | Must | T | `states-offline.spec.ts`, `user/outbox.test.ts` |
 | FR-SPEND-07 | The page shows safe to spend, spent by jar, the salary cycle dates and "Where the money went" by category for the cycle. | Must | T | `habits.spec.ts` |
 | FR-SPEND-08 | Salary day 1–31, clamped to the month's last day. | Must | T | `core/spending.test.ts` |
-| FR-SPEND-09 | Spends can be edited and deleted (delete with Undo). | Must | T | `habits.spec.ts` ("…delete with undo") |
+| FR-SPEND-09 | Spends can be edited and deleted (delete with Undo). **Edit spend** (22 Dec): tap a spend in the entries list (the month chosen in "Where the money went") or on an event page; the Add form in edit mode with Amount, Paid from, Date, Note, Category and Event filled in; Save changes; two-tap Delete spend. Needs the internet (offline note, Save disabled); a queued spend opens nothing. A tab or card link survives a save that doesn't change Paid from. | Must | T | `habits.spec.ts` ("…delete with undo"), `spend-edit.spec.ts`; `api/spending` mapper tests |
 | FR-SPEND-10 | Amount > ₹0 and ≤ ₹1,00,00,00,000 (1e9); note ≤ 120; date 1 Jan 2000 – tomorrow (database checks too). | Must | T | `sql/80_spending` |
 | FR-SPEND-11 (new) | With no income set yet, Spending asks for it. | Should | T | `habits.spec.ts` ("no income yet: spending asks for it") |
 | FR-BUD-01 | Income split into Needs, Wants, Debt, Goals, Invest by the chosen preset (order Needs/Wants/Debt/Goals/Invest). | Must | T | `core/budget.test.ts` |
@@ -1183,16 +1184,16 @@ Sample data is a Kerala household used to explore the app.
 | # | User does | System does |
 |---|---|---|
 | 1 | Download backup | Builds the backup JSON (§5.4) and downloads it. Copy backup copies the same text (fallback box if the clipboard is blocked). |
-| 2 | Restore from file | Checks the file is a version-1 Debt-Free Tracker backup ("bad file" toast if not); **erases** debts, investments, goals and owned Split groups, then upserts the backup rows with their ids and the settings; toast "Backup restored…". |
+| 2 | Restore from file | Checks the file is a version 1 or 2 Debt-Free Tracker backup ("bad file" toast if not); `restore_my_data` replaces, in one step, the personal sections the file has (debts, investments, goals, spends, events, shop tabs, incomes) and puts the settings back; never touches Split or Business; toast "Backup restored…". |
 | 3 | Load sample data | Button says "Loading…" and is disabled; clears old samples, then loads every sample set (debts, investments, goals, Split, Business) by calling each loader directly. |
-| 4 | Erase all data (two taps) | Deletes debts (payments cascade), investments, goals and Split groups the user owns. |
+| 4 | Erase all data (two taps) | `erase_my_data` deletes all personal data (incl. spends and events) and resets settings. Shared Split groups and Business projects stay viewable to others but locked (no edits or additions). |
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
 | FR-DATA-03 | Your data offers Download backup, Copy backup, Restore from file, Load sample data, Erase all data. Clear samples is on Home's sample note, the debts list and the tour end, not here. | Should | T | `more-items.spec.ts` ("your data: sample, backup, erase, restore") |
-| FR-DATA-04 | Backup = debts, debt payments, investments, investment payments, goals and settings (GAP-01). | Should | T | `more-items.spec.ts` ("your data: sample, backup, erase, restore") |
-| FR-DATA-05 | Restore reads a backup file and puts its rows back (replacing those tables). | Should | T | `more-items.spec.ts` |
-| FR-DATA-06 | Erase all data needs two taps; deletes debts, investments, goals and owned Split groups (GAP-03). | Should | T | `more-items.spec.ts`, `sql/99_app_deletes` |
+| FR-DATA-04 | Backup = the full `export_my_data` export (version 2): debts, debt payments, investments, investment payments, goals, spends, events, shop tabs, tab payments, incomes, notifications, settings, plus Split groups and Business projects as a record. | Should | T | `more-items.spec.ts` ("your data: sample, backup, erase, restore") |
+| FR-DATA-05 | Restore reads a version 1 or 2 backup file and replaces the personal tables the file has, all or nothing; Split and Business are never touched. | Should | T | `more-items.spec.ts` |
+| FR-DATA-06 | Erase all data needs two taps; deletes all personal data incl. spends and events; shared Split groups and Business projects stay viewable to others but locked. | Should | T | `more-items.spec.ts`, `sql/99_app_deletes` |
 | FR-DATA-07 | Clear samples deletes only sample rows (FR-ONB-14). | Must | T | `home.spec.ts` ("…clear"), `tour.spec.ts` |
 | FR-DATA-09 (new) | The Data page says where the data is kept (Supabase, not the browser). | Should | T | `empty.spec.ts` ("the Data page says where the data is kept") |
 | FR-ONB-11 | Load sample data adds the Kerala household: SBI home loan, overdue Activa scooter loan, HDFC and SBI cards, gold loan, KSFE chitty, phone EMI, Simpl Pay Later, money lent to Anil, money borrowed from Suresh; 9 investments; 5 goals; Split groups "Munnar trip" and "Flat 4B"; a plum-cake Business project. | Should | T | `api/sample.test.ts`, `core/demo.test.ts` |
@@ -1306,6 +1307,46 @@ IndexedDB cache, queues spends offline, and keeps drafts through session expiry.
 
 Non-functional PWA requirements are in §6.4.
 
+### 4.21 Events (EV)
+
+**Description.** An **Event** is a label on spends (a trip, a wedding, a hospital stay). It groups
+them into one report; every spend still counts once in the month, the jars, Safe to spend today,
+card bills, shop tabs and the monthly report. Added 22 Dec 2026 from the v2.1 addendum §1
+(addendum ids FR-CAUSE-01…07, BR-CAUSE-01…03; renamed Event by the owner, Malayalam ഇവന്റ്).
+Design: `docs/superpowers/specs/2026-12-21-events-design.md`. Code: `apps/user/src/spend/`
+(`Events.tsx`, `EventSheet.tsx`, `EventPage.tsx`, `eventsData.ts`, `eventExport.ts`),
+`packages/api/src/events.ts`, `packages/core/src/events.ts`, migration
+`20261222000100_events.sql`.
+
+**Priority:** Should (the owner asked for it).
+
+**Stimulus/response.**
+
+| # | User does | System does |
+|---|---|---|
+| 1 | Spend › Events › + New event, fills name (and optionally type, dates, budget, notes), Create event | Saves `spend_events`; the card shows in the Events section; at 50 open events shows the `event_limit` message. |
+| 2 | Adds an expense and picks the event | Saves the spend with `event_id`; toast "Saved ₹850 to Petrol & travel · Goa trip"; the pick stays for the next spend in the same sheet. |
+| 3 | Opens an event | Event page: Spent, Budget, Left or Over, a bar, By category, Paid from, every spend newest first. |
+| 4 | Taps a spend, changes the event or amount, Save changes | Edit spend (online only); the server updates the row. A spend in a closed event can be edited and keeps its event. |
+| 5 | Closes, reopens or deletes (two taps) an event | Closed: Closed tag, no + Add spend, not offered on Add. Delete: spends keep existing with no event. |
+| 6 | Taps PDF or CSV | Builds the file (English only) and shares it, or saves it if sharing isn't available. |
+| 7 | Logs a spend offline with an event that is closed or deleted before it syncs | The spend is saved **without the event**; it is not marked failed. |
+
+| ID | Requirement | Pri | Ver | Verified in |
+|---|---|---|---|---|
+| FR-EV-01 | (FR-CAUSE-01) Event fields: name\* 1–60, type (Travel, Medical, Wedding, Festival, Home repair, Education, Other; default Other), start date\* (default today), optional end date ≥ start, optional budget 0–1,000,000,000, optional notes ≤ 300, open or closed. At most 50 open events per user (`event_limit`); reopening counts. Personal: not shared with Split or Business. | Should | T | `sql/99c_events`, `core/events.test.ts`, `events.spec.ts` |
+| FR-EV-02 | (FR-CAUSE-02) Add an expense has **Event (optional)**: None, open events, "+ New event…" (comes back picked); picked when opened from an event page; stays for the next spend in the same sheet; Edit spend can add, change or clear it. | Should | T | `events.spec.ts`, `spend-edit.spec.ts` |
+| FR-EV-03 | (FR-CAUSE-03) A spend in an event counts once in every existing total; no existing query reads `event_id`. | Should | T | `events.spec.ts`, `events-fake.spec.ts` |
+| FR-EV-04 | (FR-CAUSE-04) Spend › Events section (`#events`, under Shop tabs): a card per open event with total, dates, and with a budget a bar (good under 85%, caution from 85%, high over 100%) and "left" / "over"; closed events folded; "+ New event"; empty state; More › Events opens it. | Should | T | `events.spec.ts`, `more-items.spec.ts` |
+| FR-EV-05 | (FR-CAUSE-05) Event page `/spend/events/:id`: header, line (type · dates · spends), KPIs (no budget or 0: Spent and Spends only, no bar), By category, Paid from, Spends (any date). A deleted or foreign id shows the not-found state. | Should | T | `events.spec.ts`, `core/events.test.ts` |
+| FR-EV-06 | (FR-CAUSE-06) + Add spend (hidden when closed), Edit, Close / Reopen, PDF, CSV. CSV: RFC 4180, formula guard, UTF-8 BOM, columns Date, Note, Category, Jar, Paid from, Amount, file `event-<slug>-<yyyy-mm-dd>.csv`. | Should | T | `spend/eventExport.test.ts`, `events.spec.ts` |
+| FR-EV-07 | (FR-CAUSE-07) A closed event takes no new links (`event_closed`); a new or changed link is refused, other edits and clearing the event are allowed. Deleting an event keeps its spends (`on delete set null`). An **insert** linked to a closed or deleted event is saved with the event cleared, not refused (BR-EV-03, for spends logged offline). | Should | T | `sql/99c_events`, `sql/99_app_deletes`, `spend-edit.spec.ts`, `events-fake.spec.ts` |
+| FR-EV-08 | Event dates are information only. Events are in `export_my_data`, `erase_my_data` and `restore_my_data` (events inserted before spends; closed events closed after); `parseBackup` accepts backups without events. No sample event in the demo (it has no sample spends, so the section shows its empty state). | Should | T | `sql/99c_events`, `sql/99b_your_data`, `api/account.test.ts`, `events.spec.ts` |
+
+**Rules used:** BR-EV-01…04 (`REQUIREMENTS.md` §4.16): total = sum of linked spends; counted once;
+offline keeps the event or drops it quietly; budget bar levels. Row-level security: owner and
+admin read; owner writes; `owns_event()` stops a spend being linked to someone else's event.
+
 ---
 
 ## 5. Data requirements
@@ -1375,6 +1416,7 @@ erDiagram
 | `goals` | `user_id`, `name`, `category` (20), `monthly_amount`, `target_amount`, `start_month`, `already_saved`, `need_by_month`, `savings_account`, `achieved`, `is_sample` | Owner + admin read. | Months start on the 1st; target > 0. |
 | `expenses` | `id` (made by the client), `user_id`, `amount`, `jar` (needs/wants/savings), `category`, `note`, `spent_on`, `paid_with` (card debt id), `tab_id` | Owner + admin read; card must be the user's (`owns_card`), tab the user's and open. | 0 < amount ≤ 1e9; note ≤ 120; date 2000-01-01 … tomorrow (IST); category from the list or `fund:<id>`; card **or** tab, not both. A resend of the same id fails as a duplicate and is treated as sent. |
 | `incomes` | `user_id`, `amount`, `received_on`, `source`, `bpt_project_id` | Owner only; a project link must be a project the user belongs to. | Source 1–80; one row per user and project. |
+| `spend_events` | `user_id`, `name`, `kind`, `start_date`, `end_date`, `budget`, `notes`, `closed_at`; `expenses.event_id` | Owner + admin read; owner writes. | Name 1–60; notes ≤ 300; budget 0–1e9; end ≥ start; ≤ 50 open per user (`event_limit`); closed takes no new links (`event_closed`); an insert linked to a closed or deleted event is saved without it; delete sets spends' `event_id` to null. |
 | `credit_tabs` | `user_id`, `shop`, `purpose`, `clear_by`, `opened_on`, `closed_at` | Owner + admin read. | Shop 1–60; purpose ≤ 80; ≤ 30 open per user; no sample flag. |
 | `tab_payments` | `user_id`, `tab_id`, `amount`, `paid_on`, `mode`, `note` | Owner + admin read; insert only on own tab. | Amount ≤ 1e9; note ≤ 120. |
 | `split_groups` | `name`, `created_by`, `is_sample` | Members read; owner updates and deletes; trigger removes expenses and settlements first. | Name 1–80. |
@@ -1412,31 +1454,35 @@ erDiagram
 
 ### 5.4 Backup and restore format
 
-The in-app backup (`exportData` in `packages/api/src/account.ts`) is one JSON object:
+The in-app backup (`exportData` in `packages/api/src/account.ts`) is the `export_my_data` result in one JSON object:
 
 ```json
 {
   "app": "debt-free-tracker",
-  "version": 1,
+  "version": 2,
   "exported_at": "<ISO time>",
-  "settings": { "...user_settings row without user_id, created_at, updated_at": "..." },
-  "tables": {
-    "debts": [],
-    "debt_payments": [],
-    "investments": [],
-    "investment_payments": [],
-    "goals": []
+  "data": {
+    "profile": {}, "settings": {},
+    "debts": [], "debt_payments": [], "investments": [], "investment_payments": [], "goals": [],
+    "expenses": [], "spend_events": [], "credit_tabs": [], "tab_payments": [],
+    "notifications": [], "incomes": [],
+    "split_groups": [], "business": []
   }
 }
 ```
 
-- Rows keep their ids (so payments stay linked); `user_id`, `created_at`, `updated_at` are stripped.
-- Restore (`parseBackup`, `importData`) rejects anything without `app = "debt-free-tracker"`,
-  `version = 1` and all five arrays; then it **erases** debts, investments, goals and owned Split
-  groups and upserts the backup rows and settings for the signed-in user.
-- **Not included** (GAP-01): spends, shop tabs, tab payments, incomes, Split and Business data,
-  notifications. The database function `export_my_data` returns everything but no screen uses it
-  (GAP-04).
+- Rows keep their ids (so payments and spend links stay intact).
+- `split_groups` and `business` are the user's record of shared data; a restore never rewrites them,
+  nor the profile or notifications.
+- Restore (`parseBackup`, `importData`) rejects anything without `app = "debt-free-tracker"` and
+  version 1 or 2. A version 1 file (`tables` + `settings`) must have its five arrays. Then
+  `restore_my_data` (all or nothing) replaces the personal sections the file has (debts,
+  investments, goals, spends, events, shop tabs, incomes) and puts the settings back. A section
+  the file leaves out is kept. Spends the file does not carry keep their card, tab and event;
+  events stay closed while spends link back to them.
+- Erase all data (`erase_my_data`) deletes all personal data including spends and events, and
+  resets settings. A shared Split group or Business project stays viewable to the others but
+  locked (no edits or additions); one the user only joined, they leave.
 
 ### 5.5 Sample data
 
@@ -1452,13 +1498,13 @@ the e2e tests use the same household through the fake Supabase.
 |---|---|---|---|
 | DR-01 | Admins can read personal rows for support but RLS never lets them write them; admin changes go through `admin-user-action`. (Admins have no RLS read on Business tables, `incomes`, `push_subscriptions` or `app_notifications`.) | T | `sql/20_rls_personal`, `sql/60_admin_support` |
 | DR-02 | Deleting an account deletes all personal rows by cascade after detaching shared Split and Business rows. | T | `api/functions/delete-account.test.ts`, `sql/99_app_deletes` |
-| DR-03 | `export_my_data` returns every table's rows for the user (unused by the app; GAP-04). | T | `sql/80_spending`, `sql/85_tabs` |
+| DR-03 | `export_my_data` returns every table's rows for the user, events included; it is the backup. | T | `sql/80_spending`, `sql/85_tabs` |
 | DR-04 | Sample rows carry `is_sample = true` (not on `credit_tabs`). | T | `api/sample.test.ts` |
 | DR-05 | Realtime is on for `app_config`, the five Split tables and the eleven Business tables from 18 Dec; **not** for `bpt_expense_payments`, `credit_tabs`, `app_notifications` or personal tables. | I | migrations `…0600_seed_config`, `…20261218000100_business_tracker` |
 | DR-06 | Retention: inbox 60 days; rate-limit rows 1 day; activity 200 per project; everything else until the user deletes it or the account. | T | `api/functions/send-reminders.test.ts`, `sql/95_business` |
 | DR-07 | The browser keeps a TanStack Query cache in IndexedDB (`keyval-store`) for up to 7 days; changing `CACHE_VERSION` discards it; signing out clears it. | T | `pwa.spec.ts` |
 | DR-08 | Device-only keys: `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, the per-user spend outbox (localStorage) and session drafts and return address (sessionStorage, tagged with the user id). | T | `user/outbox.test.ts`, `user/drafts.test.ts` |
-| DR-09 (new) | The backup format is version 1 as in §5.4; any change to it needs a new version number and a reader for version 1. | I | `packages/api/src/account.ts` |
+| DR-09 (new) | The backup format is version 2 as in §5.4 (the file still reads version 1); any change to it needs a new version number and a reader for the earlier ones. | I | `packages/api/src/account.ts` |
 | DR-10 (new) | Every delete the app makes is run against the real schema with data attached in `sql/99_app_deletes`; add a line there for any new delete (the fake Supabase does not enforce keys or triggers). | T | `sql/99_app_deletes` |
 
 ### 5.7 Limits summary
@@ -1471,6 +1517,7 @@ the e2e tests use the same household through the fake Supabase.
 | Interest rate | 0–60% | DB check, form |
 | Funds | ≤ 12, name ≤ 40 | `core/spending.ts` |
 | Open shop tabs | ≤ 30 per user | DB trigger, `MAX_OPEN_TABS` |
+| Open events | ≤ 50 per user; name 1–60; notes ≤ 300; budget ≤ 1e9 | DB trigger `guard_spend_event`, checks, `core/events.ts` |
 | Order lines | ≤ 100 | `bpt_save_order`, form |
 | Business amounts | < 1e10 | DB checks |
 | Invoice data | ≤ 1.5 MB; images ≤ 150 KB, ≤ 600 px | DB check, `images.ts` |
@@ -1617,7 +1664,7 @@ portability) use new prefixes and are marked (new).
 | NFR-PRIV-04 | Users can delete their account and all data themselves. | Must | T | `more-items.spec.ts`, `api/functions/delete-account.test.ts` |
 | NFR-PRIV-05 | No analytics or ad trackers. Usage counts are per screen per day, not per action. | Must | I | `log_screen`, CSP |
 | NFR-PRIV-06 | Business invoices never include product costs. | Must | T | `core/invoice.test.ts` |
-| NFR-PRIV-07 (new) | Data export for the user (India DPDP Act intent): today only the partial backup is exposed (GAP-01/04). Privacy policy and Terms need real text and a contact address before launch (A9). | Should | I | `account.ts`; legal pages |
+| NFR-PRIV-07 (new) | Data export for the user (India DPDP Act intent): the full backup (`export_my_data`, events included) is exposed in Your data. Privacy policy and Terms need real text and a contact address before launch (A9). | Should | I | `account.ts`; legal pages |
 
 ### 6.10 Maintainability (MNT) (new)
 
@@ -1687,23 +1734,24 @@ and `e2e:pages`; job `database` runs `pnpm db:types` (all migrations + SQL tests
 fails if `database.types.ts` changed. **Pages** (`pages.yml`, on push to `main` or by hand) checks the
 two Supabase Variables exist, runs `pnpm pages:build` and publishes `apps/user/dist-pages`.
 
-### 7.3 Latest results (21 December 2026, branch `redesign-f`)
+### 7.3 Latest results (22 December 2026, branch `claude/events`)
 
 | Check | Result |
 |---|---|
 | `pnpm format:check` | pass |
 | `pnpm lint` | pass (0 warnings) |
-| `pnpm typecheck` | pass |
-| Unit tests | pass: core 204, api 131, user 53, ui 16, i18n 11, admin 5 (420 in total) |
-| User app e2e (phone + desktop) | **280 passed, 6 skipped** |
+| Unit tests | pass: core 212, api 143, user 61, ui 16, i18n 11, admin 5 (448 in total) |
+| User app e2e (phone + desktop) | **359 passed, 6 skipped** (one desktop events test flaked once under load, passed on retry and 16 of 16 alone) |
 | Admin e2e | 22 passed |
 | Pages build e2e | 5 passed |
 | Click-everything crawl | 76 passed |
-| `pnpm db:test` | pass |
+| `pnpm db:test` | pass (559 assertions) |
 | `pnpm db:types` | pass (no diff) |
 | `pnpm demo:build` | pass |
 | `pnpm audit` | no known vulnerabilities |
-| `deno check` (Edge Functions) | pass |
+
+Previous full run (21 Dec, `redesign-f`): core 204, api 131, user 53, ui 16, i18n 11, admin 5; user
+e2e 280 passed, 6 skipped; admin e2e 22; pages 5; crawl 76.
 
 Earlier full run (18 Dec, before v2 and F): core 180, api 108, user 44, ui 16, i18n 7, admin 5; user
 e2e 236; admin e2e 22; pages 5; crawl 76.
@@ -1822,6 +1870,7 @@ reloaded fresh).
 | Settings and language (4.17) | FR-DATA-01/02/08, FR-I18N-01…07 | BR-FMT-01…03 | `more.spec.ts`, `fit-sweep.spec.ts`, `speed.spec.ts`, `i18n/parity.test.ts`, `i18n/usage.test.ts` |
 | Admin (4.18) | FR-ADM-01…14 | BR-FMT-06 | `admin.spec.ts`, `admin-session.spec.ts`, `admin-states.spec.ts`, `api/functions/admin-user-action.test.ts`, `sql/60_admin_support` |
 | Feature flags (4.19) | FR-FLAG-01…04 | — | `api/settings.test.ts`, `business.spec.ts`, `help.spec.ts`, `tour.spec.ts`, `sql/40_admin_and_calcs` |
+| Events (4.21) | FR-EV-01…08 | BR-EV-01…04 | `events.spec.ts`, `events-fake.spec.ts`, `spend-edit.spec.ts`, `nav.spec.ts`, `core/events.test.ts`, `api/events.test.ts`, `spend/eventExport.test.ts`, `sql/99c_events` |
 | Offline and PWA (4.20) | FR-ONB-09/10, FR-PWA-01…03 | — | `pwa.spec.ts`, `states-offline.spec.ts`, `user/install.test.ts`, `user/push.test.ts` |
 | Design system (3.1) | FR-UX-01…11 | — | `design-system.spec.ts`, `more.spec.ts`, `a11y.spec.ts`, `fit-sweep.spec.ts`, `ui/components.test.tsx` |
 | Screen states (3.1.4) | SS-01…10 | — | `states-*.spec.ts`, `empty.spec.ts`, admin `admin-states.spec.ts` |
@@ -1856,7 +1905,7 @@ I18N 01–07, FLAG 01–04, PAGE 01–02, and UX 01–09.
 | GAP-01 | Backup covers only debts, debt payments, investments, investment payments, goals and settings. | **Fixed 21 Dec** (`20261221000100_your_data`): backup = `export_my_data`; `restore_my_data` puts personal data back. |
 | GAP-02 | The restore toast says spending comes back too; it does not. | **Fixed 21 Dec** (`20261221000100_your_data`): message fixed. |
 | GAP-03 | Erase all data leaves spends, shop tabs, incomes, Business projects and notifications. | **Fixed 21 Dec** (`20261221000100_your_data`): `erase_my_data()`. |
-| GAP-04 | `export_my_data` is unused. | Wire it to Download backup. |
+| GAP-04 | `export_my_data` is unused. | **Fixed 21 Dec** (`20261221000100_your_data`): wired to Download / Copy backup. |
 | GAP-05 | Reset by mobile reveals whether a number is registered (rate-limited). | Send the code server-side and always show the same message. |
 | GAP-06 | Personal business bills "paid in full" is form text only. | Add a database check if it must be a rule. |
 | GAP-07 | No dedicated business bill reminder text (`rem_biz_bill`); generic "due" text used. | Add the key in both languages. |
@@ -1972,6 +2021,7 @@ The F redesign added no migration and changed no Edge Function, so it needed onl
 | 19–20 Dec | **Version 2.0**: shop credit tabs, business bills paid later or in parts, the bell inbox with evening and month-end reminders, business reports (PDF, CSV). Merged as `0602c64` and live. Migration `v2_tabs_bills`. |
 | 20 Dec | Redesign design stage: directions A–F; owner chose **F · Midnight Minimal**. `PROJECT_ARCHIVE.md`, `REQUIREMENTS.md`, `UI_UX_SPEC.md`, HANDOFF update. |
 | 20–21 Dec | **F redesign built** on `redesign-f`: tokens, Urbanist, pill buttons, lime main button, line icons in tiles; five tabs and the More page (drawer removed); Home in three blocks with the overview moved to Debts; sign-in card, category icons, navy app icon and theme colour; admin sign-in and loading screen; sample loaders called directly; review fixes (navy text on lime in dark, help copy for the new Home); Load sample data busy state; crawler reloads each screen. Applied to the owner's repos. This SRS written (21 Dec). |
+| 22 Dec | **Events, Edit spend, Split in the bar** built on `claude/events`: `spend_events` and `expenses.event_id` (migration `20261222000100_events`), the Events section and event page with PDF / CSV, the Event field on Add an expense, Edit spend, and the bar Home · Spend · Debts · Business · Split · More (Split left More; Events added there). Not yet applied by the owner. |
 
 ---
 

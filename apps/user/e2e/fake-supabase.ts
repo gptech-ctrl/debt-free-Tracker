@@ -56,6 +56,7 @@ const OWNED = new Set([
   'user_settings',
   'expenses',
   'incomes',
+  'spend_events',
   'credit_tabs',
   'tab_payments',
   'app_notifications',
@@ -110,6 +111,7 @@ export class FakeSupabase {
     'investments',
     'investment_payments',
     'goals',
+    'spend_events',
     'expenses',
     'credit_tabs',
     'tab_payments',
@@ -276,12 +278,12 @@ export class FakeSupabase {
       )
     )
       return [403, { code: '42501', message: 'new row violates row-level security policy' }];
-    // Spends that stay keep their card / tab once those are back.
+    // Spends that stay keep their card / tab / event once those are back.
     const links = Array.isArray(p.expenses)
       ? []
       : this.rows('expenses')
           .filter((e) => e.user_id === u.id)
-          .map((e) => ({ e, paid_with: e.paid_with, tab_id: e.tab_id }));
+          .map((e) => ({ e, paid_with: e.paid_with, tab_id: e.tab_id, event_id: e.event_id }));
     const pairs: Record<string, string> = {
       debt_payments: 'debts',
       investment_payments: 'investments',
@@ -321,7 +323,11 @@ export class FakeSupabase {
           )
         )
           row.bpt_project_id = null;
-        if (t === 'expenses') row.tab_id ??= null;
+        if (t === 'expenses') {
+          row.tab_id ??= null;
+          row.event_id ??= null;
+        }
+        if (t === 'spend_events') this.eventDefaults(row, now.slice(0, 10));
         this.rows(t).push(row);
       }
     for (const l of links) {
@@ -329,6 +335,11 @@ export class FakeSupabase {
       const tab = this.rows('credit_tabs').some((x) => x.id === l.tab_id && x.user_id === u.id);
       l.e.paid_with = card ? l.paid_with : null;
       l.e.tab_id = tab ? l.tab_id : null;
+    }
+    // Restored or kept, a spend only keeps an event that is still the user's (closed is fine).
+    for (const e of this.rows('expenses').filter((x) => x.user_id === u.id)) {
+      const has = this.rows('spend_events').some((x) => x.id === e.event_id && x.user_id === u.id);
+      if (!has) e.event_id = null;
     }
     const st = this.rows('user_settings').find((r) => r.user_id === u.id);
     if (st && p.settings && typeof p.settings === 'object') {
@@ -341,6 +352,17 @@ export class FakeSupabase {
       Object.assign(st, rest);
     }
     return [200, null];
+  }
+  private eventDefaults(r: Record<string, unknown>, today: string) {
+    r.kind ??= 'other';
+    r.start_date ??= today;
+    r.end_date ??= null;
+    r.budget ??= null;
+    r.notes ??= null;
+    r.closed_at ??= null;
+  }
+  private openEvents(uid: unknown) {
+    return this.rows('spend_events').filter((e) => e.user_id === uid && e.closed_at == null).length;
   }
   /** Like split_lock_guard / bpt_lock_guard: a view-only group or project takes no changes. */
   private lockedHint(table: string, rows: Record<string, unknown>[]): string | null {
@@ -1406,6 +1428,16 @@ export class FakeSupabase {
           )
         )
           return json(400, { code: '22023', message: 'This tab is closed.', hint: 'tab_closed' });
+        // Like the event limit: at most 50 open events per user.
+        if (
+          tm[1] === 'spend_events' &&
+          this.openEvents(u?.id) + items.filter((it) => it.closed_at == null).length > 50
+        )
+          return json(400, {
+            code: '22023',
+            message: 'Up to 50 open events.',
+            hint: 'event_limit',
+          });
         // Like the primary key: a row with an id that exists already is refused.
         if (items.some((it) => it.id != null && rows.some((r) => r.id === it.id)))
           return json(409, {
@@ -1435,7 +1467,23 @@ export class FakeSupabase {
             r.note ??= null;
             r.paid_on ??= today;
           }
-        if (tm[1] === 'expenses') for (const r of made) r.tab_id ??= null;
+        if (tm[1] === 'spend_events') for (const r of made) this.eventDefaults(r, today);
+        if (tm[1] === 'expenses') {
+          for (const r of made) {
+            r.tab_id ??= null;
+            r.event_id ??= null;
+            // Like guard_expense_event: a missing or closed own event is dropped; another's is refused.
+            if (r.event_id != null) {
+              const ev = this.rows('spend_events').find((x) => x.id === r.event_id);
+              if (ev && ev.user_id !== u?.id)
+                return json(403, {
+                  code: '42501',
+                  message: 'new row violates row-level security policy',
+                });
+              if (!ev || ev.closed_at != null) r.event_id = null;
+            }
+          }
+        }
         rows.push(...made);
         // Database triggers: a new group gets its creator as owner; placeholders have no account.
         if (tm[1] === 'split_groups')
@@ -1464,6 +1512,33 @@ export class FakeSupabase {
         // Like the lock guards: clients can't set or clear locked_at.
         if (body && typeof body === 'object') delete (body as Record<string, unknown>).locked_at;
         const hit = rows.filter(match);
+        if (body && typeof body === 'object') {
+          const b = body as Record<string, unknown>;
+          if (tm[1] === 'spend_events' && 'closed_at' in b && b.closed_at == null) {
+            const reopening = hit.filter((r) => r.closed_at != null).length;
+            if (reopening && this.openEvents(u?.id) + reopening > 50)
+              return json(400, {
+                code: '22023',
+                message: 'Up to 50 open events.',
+                hint: 'event_limit',
+              });
+          }
+          if (tm[1] === 'expenses' && b.event_id != null) {
+            const ev = this.rows('spend_events').find((x) => x.id === b.event_id);
+            // Like the expenses_update policy (owns_event): only the user's own event.
+            if (!ev || ev.user_id !== u?.id)
+              return json(403, {
+                code: '42501',
+                message: 'new row violates row-level security policy',
+              });
+            if (ev.closed_at != null && hit.some((r) => r.event_id !== b.event_id))
+              return json(400, {
+                code: '22023',
+                message: 'That event is closed.',
+                hint: 'event_closed',
+              });
+          }
+        }
         const before = hit.map((r) => ({ ...r }));
         for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });
         if (bpt) hit.forEach((r, i) => this.bptUpdated(tm[1]!, before[i]!, r, u));
@@ -1483,6 +1558,10 @@ export class FakeSupabase {
           const ids = new Set(hit.map((r) => r.id));
           this.tables.tab_payments = this.rows('tab_payments').filter((r) => !ids.has(r.tab_id));
           for (const e of this.rows('expenses')) if (ids.has(e.tab_id)) e.tab_id = null;
+        }
+        if (tm[1] === 'spend_events') {
+          const ids = new Set(hit.map((r) => r.id));
+          for (const e of this.rows('expenses')) if (ids.has(e.event_id)) e.event_id = null;
         }
         const kid = kids[tm[1]!];
         if (kid) {

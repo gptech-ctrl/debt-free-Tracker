@@ -90,6 +90,37 @@ describe('Sheet', () => {
   });
 });
 
+function NestedHarness() {
+  const [outer, setOuter] = useState(true);
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <Sheet open={outer} onClose={() => setOuter(false)} title="Outer" closeLabel="Close outer">
+        <input aria-label="Amount" />
+        <button onClick={() => setInner(true)}>Open inner</button>
+      </Sheet>
+      <Sheet open={inner} onClose={() => setInner(false)} title="Inner" closeLabel="Close inner">
+        <input aria-label="Event name" />
+      </Sheet>
+    </>
+  );
+}
+
+describe('Sheet nesting', () => {
+  it('Esc closes only the topmost sheet', async () => {
+    const user = userEvent.setup();
+    render(<NestedHarness />);
+    await user.type(screen.getByLabelText('Amount'), '12');
+    await user.click(screen.getByRole('button', { name: 'Open inner' }));
+    expect(screen.getByRole('dialog', { name: 'Inner' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Inner' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Amount')).toHaveValue('12');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
 function ToastHarness({ onUndo }: { onUndo: () => void }) {
   const toast = useToast();
   return <button onClick={() => toast.show('Debt deleted', { onUndo })}>Delete</button>;

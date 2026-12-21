@@ -21,6 +21,7 @@ export * from './invoice.ts';
 export * from './pdf.ts';
 export * from './networth.ts';
 export * from './tabs.ts';
+export * from './events.ts';
 export * from './bizreport.ts';
 export * from './csv.ts';
 export * from './format.ts';

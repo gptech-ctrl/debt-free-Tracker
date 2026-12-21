@@ -125,6 +125,7 @@ describe('shop tabs', () => {
       spent_on: '2026-12-20',
       paid_with: null,
       tab_id: 't1',
+      event_id: null,
     };
     expect(spendFromRow(row).tabId).toBe('t1');
     const { q, calls } = chain({ data: row, error: null });

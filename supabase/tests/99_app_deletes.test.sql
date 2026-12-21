@@ -55,6 +55,13 @@ insert into expenses (amount, jar, category, tab_id) values (100, 'needs', 'home
 delete from expenses where id = :'tex2';
 select tests.ok(not exists (select 1 from expenses where id = :'tex2'), 'delete a purchase on a tab');
 
+-- ---------------------------------------------------------------- events
+insert into spend_events (name, kind) values ('Goa trip', 'travel') returning id as evt \gset
+insert into expenses (amount, jar, category, event_id) values (500, 'wants', 'eat_out', :'evt') returning id as evx \gset
+delete from spend_events where id = :'evt';
+select tests.ok(not exists (select 1 from spend_events where id = :'evt'), 'delete an event with spends');
+select tests.ok((select event_id is null from expenses where id = :'evx'), 'its spends stay, unlinked');
+
 -- ---------------------------------------------------------------- Split
 insert into split_groups (name, created_by) values ('Goa trip', :'me') returning id as g \gset
 select id as gm_me from split_members where group_id = :'g' and user_id = :'me' \gset

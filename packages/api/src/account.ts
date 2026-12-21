@@ -94,6 +94,7 @@ const RESTORE_SECTIONS = [
   'investments',
   'investment_payments',
   'goals',
+  'spend_events',
   'expenses',
   'credit_tabs',
   'tab_payments',
