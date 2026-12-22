@@ -5,6 +5,7 @@ import { useAuth } from './auth/AuthProvider';
 import { SignIn } from './auth/SignIn';
 import { Shell } from './app/Shell';
 import { Home } from './home/Home';
+import { BillsPage } from './bills/BillList';
 import { flow } from './lib/flow';
 import { redirectFor } from './lib/redirect';
 import { drafts } from './lib/drafts';
@@ -159,6 +160,7 @@ export function AppRoutes() {
             <Route path="/spend" element={<SpendPage />} />
             <Route path="/spend/tabs/:id" element={<TabPage />} />
             <Route path="/spend/events/:id" element={<EventPage />} />
+            <Route path="/bills" element={<BillsPage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/money-date" element={<MoneyDatePage />} />
             <Route path="/help/*" element={<HelpPage />} />

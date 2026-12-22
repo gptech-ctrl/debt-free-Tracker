@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isDebitCard } from '@dft/core';
 import {
   CARD_BILL_FIELDS,
   DEBT_FIELDS,
@@ -162,5 +163,78 @@ describe('editing a paid-down card', () => {
     const f = debtToForm(debtRecord(row, []));
     expect([f.balance, f.minDue]).toEqual(['300', '300']);
     expect(debtFormToRow(f)).toMatchObject({ ok: true, row: { balance: 300, min_due: 300 } });
+  });
+});
+
+describe('credit and debit cards', () => {
+  const credit = {
+    type: 'card' as const,
+    name: 'Salary',
+    lender: 'SBI',
+    limit: '5',
+    balance: '9',
+    minDue: '10',
+    statementDay: '20',
+    dueDay: '40',
+  };
+  it('a debit card keeps only the name, bank and notes, whatever was typed for credit', () => {
+    expect(debtFields('card', 'debit').map(([k]) => k)).toEqual(['name', 'lender', 'notes']);
+    expect(debtFormToRow({ ...credit, cardKind: 'debit' })).toMatchObject({
+      ok: true,
+      row: {
+        card_kind: 'debit',
+        lender: 'SBI',
+        balance: 0,
+        credit_limit: null,
+        min_due: null,
+        statement_day: null,
+        due_day: null,
+      },
+    });
+  });
+  it('a card is credit unless told; other types have no kind', () => {
+    const row = { ...credit, minDue: '', dueDay: '5' };
+    expect(debtFormToRow(row)).toMatchObject({ row: { card_kind: 'credit' } });
+    const lent = debtFormToRow({ type: 'lent', name: 'Ravi', balance: '5' });
+    expect(lent).toMatchObject({ row: { card_kind: null } });
+  });
+  it('an unchanged edit of a card from before the kind changes nothing', () => {
+    const saved = {
+      type: 'card',
+      name: 'Old',
+      balance: 300,
+      min_due: 30,
+      credit_limit: 5000,
+      statement_day: 20,
+      due_day: 5,
+      card_kind: null,
+    };
+    const start = debtToForm(debtRecord(saved as never, []));
+    // An edit sends what differs from the row the form opened with.
+    const opened = debtFormToRow(start);
+    expect(opened).toMatchObject({ ok: true, row: { ...saved, card_kind: 'credit' } });
+    expect(debtFormToRow({ ...start, cardKind: 'credit' })).toEqual(opened);
+  });
+  it('a card from before the kind opens as credit; only debit is a debit card', () => {
+    const rec = (card_kind: string | null) =>
+      debtRecord({ type: 'card', name: 'Old', balance: 0, card_kind } as never, []);
+    expect(debtToForm(rec(null)).cardKind).toBe('credit');
+    expect(debtToForm(rec('debit')).cardKind).toBe('debit');
+    expect([null, 'credit', 'debit'].map((k) => isDebitCard(rec(k)))).toEqual([false, false, true]);
+  });
+});
+
+describe('Others needs a description', () => {
+  it('for loans and Pay Later', () => {
+    const loan = { type: 'loan', name: 'A', balance: '5', rate: '1', dueDay: '5' } as const;
+    const later = { type: 'paylater', name: 'A', balance: '5', dueDate: '2027-01-05' } as const;
+    for (const f of [loan, later]) {
+      expect(debtFormToRow({ ...f, sub: 'other', notes: '  ' })).toEqual({
+        ok: false,
+        error: 'err_other',
+        field: 'notes',
+      });
+      expect(debtFormToRow({ ...f, sub: 'other', notes: 'Shop' })).toMatchObject({ ok: true });
+    }
   });
 });

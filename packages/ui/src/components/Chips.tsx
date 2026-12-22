@@ -57,18 +57,26 @@ export function ChipGroup<T extends string>({
 
 /** Large selectable card with a title and description (strategy, budget preset…). */
 export function OptionCard({
+  icon,
   title,
   description,
   pressed,
   className,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
+  icon?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   pressed: boolean;
 }) {
   return (
-    <button type="button" aria-pressed={pressed} className={cx(styles.opt, className)} {...rest}>
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={cx(styles.opt, icon != null && styles.withIcon, className)}
+      {...rest}
+    >
+      {icon}
       <b>{title}</b>
       {description != null && <span>{description}</span>}
     </button>

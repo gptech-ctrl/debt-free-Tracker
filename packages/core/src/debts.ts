@@ -56,9 +56,14 @@ export interface Debt {
   statementDay?: number | null;
   /** Cards: statement date of the last bill the user entered. */
   lastBillOn?: ISODate | null;
+  /** Cards: null = credit. A debit card has no bill or balance. */
+  cardKind?: 'credit' | 'debit' | null;
   /** Date the debt was added. */
   createdAt?: ISODate | null;
 }
+
+export const isDebitCard = (d: Pick<Debt, 'type' | 'cardKind'>): boolean =>
+  d.type === 'card' && d.cardKind === 'debit';
 
 const num = (v: number | null | undefined): number => +(v ?? 0) || 0;
 

@@ -99,6 +99,7 @@ const RESTORE_SECTIONS = [
   'credit_tabs',
   'tab_payments',
   'incomes',
+  'recurring_bills',
 ] as const;
 /** Sections an old (version 1) file always has. */
 const V1_SECTIONS = ['debts', 'debt_payments', 'investments', 'investment_payments', 'goals'];

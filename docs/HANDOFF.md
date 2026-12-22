@@ -1,15 +1,72 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **25 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **26 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
 F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
-Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in three blocks. The redesign
+Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in blocks (four from 26 Dec). The redesign
 was built on branch `redesign-f` on 20–21 Dec, passed every check in §7, and the owner applied it
 to the repos with the update packages on 21 Dec (§15). It is **live** at
 **https://gptech-ctrl.github.io/debt-free-Tracker/** once the public repo's Pages deploy has run.
 The redesign changed nothing in Supabase (no migrations, no function changes).
 
-**In progress (25 Dec): offline sync and Add/Edit parity, one update.** Both are built and
+**In progress (26 Dec): Cards, Others, Home, Spending, + menu, and Rent & bills.** Built and tested on
+branch `claude/cards-home-sprint`, on top of offline sync and Add/Edit parity (below), so **one update
+brings all of it**. Spec `docs/superpowers/specs/2026-12-26-cards-home-sprint-design.md`, plan
+`docs/superpowers/plans/2026-12-26-cards-home-sprint.md`, history §10 "26 Dec".
+
+### Release order for this update
+
+**The wrong order breaks saving and reminders. Do the three steps in this order:**
+
+1. **Database first.** Copy the files from the package (§15). Do **not** push the site yet. Then:
+
+   ```bash
+   npx supabase@2 migration list --linked
+   npx supabase@2 db push --linked
+   ```
+
+   `db push` applies, in order, every migration production lacks. Expected:
+
+   | Migration | From |
+   |---|---|
+   | `20261223000100_undo_spend` | 23 Dec; only if production lacks it |
+   | `20261224000100_offline_sync_personal` | offline sync, 24 Dec |
+   | `20261224000200_offline_sync_shared` | offline sync, 24 Dec |
+   | `20261225000100_form_parity` | Add/Edit parity, 25 Dec |
+   | `20261226000100_cards_others` | **new in this sprint** |
+   | `20261226000200_recurring_bills` | **new in this sprint** |
+
+   The last state confirmed on production is `20261216000300` (16 Dec, §9). If `migration list` shows
+   any other migration missing, the same `db push` applies it too:
+   `20261216000400_admin_users_paged`, `20261217000100_cards_paid_with`,
+   `20261218000100_business_tracker`, `20261218000200_business_product_spec`,
+   `20261218000300_business_phone_invites`, `20261218000400_invite_email_any_case`,
+   `20261218000500_delete_group_with_expenses`, `20261220000100_v2_tabs_bills`,
+   `20261221000100_your_data`, `20261222000100_events`.
+
+2. **Then the reminders function** (it reads the new table and columns):
+
+   ```bash
+   pnpm functions:copy-core
+   npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy
+   ```
+
+3. **Then the site:** commit and push in GitHub Desktop.
+
+What goes wrong otherwise:
+
+- **Site before database:** cards, goals, Split and Business expenses with the new fields, and rent and
+  bills, can't save; they stay "waiting to sync" or land in "Couldn't sync".
+- **Function before database:** `send-reminders` reads `recurring_bills`, which isn't there yet, so
+  reminders fail.
+- **Function not deployed:** rent and bills never remind anyone, and a debit card is still treated as
+  a credit card in reminders.
+
+The migrations only add columns, one table and functions, and are safe with the old app. Push the site
+soon after: a phone still on the old app may show an error on two Business saves (bill, order) until it
+reloads, though the change itself is saved.
+
+**Part of the same update (24–25 Dec): offline sync and Add/Edit parity.** Both are built and
 tested; branch `claude/form-parity` has both (it merged `claude/glass-undo`).
 
 - **Offline sync (24 Dec).** Every save shows at once and syncs in the background, on a fast,
@@ -24,32 +81,9 @@ tested; branch `claude/form-parity` has both (it merged `claude/glass-undo`).
   5 s. Spec `docs/superpowers/specs/2026-12-24-form-parity-design.md`, plan
   `docs/superpowers/plans/2026-12-24-form-parity.md`, history §10 "25 Dec: Add/Edit parity".
 
-**It adds three migrations (four if production lacks the 23 Dec one), and the database must be
-updated before the site:**
-
-1. Copy the files from the package (§15).
-2. Check what production already has:
-   ```bash
-   npx supabase@2 migration list --linked
-   ```
-3. Apply what is missing, once, **before** committing and pushing the site:
-   ```bash
-   npx supabase@2 db push --linked
-   ```
-   This applies, in order:
-   - `20261223000100_undo_spend` (23 Dec), if production doesn't have it yet;
-   - `20261224000100_offline_sync_personal`;
-   - `20261224000200_offline_sync_shared`;
-   - `20261225000100_form_parity` (needs the two offline-sync migrations first).
-4. Then commit and push in GitHub Desktop.
-
-Why this order: the new app saves debt payments, Undo of a deleted debt, investment or goal, and
-every Split and Business save through the new functions, and edits payments through
-`update_debt_payment` and the new `bpt_save_expense`; without them those changes would stay
-"waiting to sync". The migrations only add and replace functions, and are safe with the old app.
-Push the site soon after the `db push`: the Business bill and order saves now answer with
-`{id, updated_at}` instead of an id, so a phone still running the old app in between may show an
-error on those two saves until it reloads (the change itself is saved).
+Why the database goes first: the app saves debt payments, Undo of a deleted debt, investment or goal,
+and every Split and Business save through the new functions, and edits payments through
+`update_debt_payment` and the new `bpt_save_expense`.
 
 **Earlier in progress (24 Dec):** **the floating + button** (BIZ-FAB, plus the Spend +) is built and tested on
 branch `claude/glass-undo` (spec `docs/superpowers/specs/2026-12-24-floating-plus-design.md`),
@@ -118,7 +152,7 @@ Read the first four sections before changing anything. The full technical refere
 7. [Testing](#7-testing)
 8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
 9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
-10. [Full history, 7–24 Dec 2026](#10-full-history-724-dec-2026)
+10. [Full history, 7–26 Dec 2026](#10-full-history-726-dec-2026)
 11. [Decisions and their reasons](#11-decisions-and-their-reasons)
 12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
 13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
@@ -212,19 +246,20 @@ these lived in a profile drawer.)
 
 | Area | What it does |
 |---|---|
-| Home | Three blocks: "safe to spend today" with a lime Add an expense button; the debt-free month card (opens Debts) with a thin bar; **Due now** (card bill prompts, open shop tabs, then each debt and investment due once, with Mark paid). Above them: greeting, announcement, sample-data note, habit and evening banners. The empty Home keeps the money tools and sample data load. The payoff chart, the four stat tiles, progress and the monthly summary are on **Debts**. |
-| Debts | My debts: loans, gold loans, credit cards, chitty/kuri, Pay Later, money lent and borrowed. Payments with undo. Payoff plan (avalanche or snowball, plus extra each month). Breakdown. **Credit cards**: limit, issuing bank, statement day; asks for the bill the day after each statement date. **A new card asks for its details first; the current bill comes later.** |
+| Home | Four blocks (26 Dec): "safe to spend today" with a lime Add an expense button; **Monthly expenditure** (six bars, hidden until there is a spend); **Due now** (card bill prompts, open shop tabs, rent and bills, then each debt and investment due once, with Mark paid); the debt-free month card (opens Debts) with a thin bar. Above them: greeting, announcement, sample-data note, habit and evening banners. The empty Home keeps the money tools and sample data load. The payoff chart, the four stat tiles, progress and the monthly summary are on **Debts**. |
+| Debts | My debts: loans, gold loans, credit cards, chitty/kuri, Pay Later, money lent and borrowed. Payments with undo. Payoff plan (avalanche or snowball, plus extra each month). Breakdown. **Cards**: credit and debit cards in one list. Credit: limit, issuing bank, statement day; asks for the bill the day after each statement date. Debit: name and bank only, never counted as a debt. **A new card asks for its details first; the current bill comes later.** |
 | Savings | Investments and insurance (SIP, RD, FD, PPF, NPS, policies; dues with Mark paid), Goals (timeline, "need it by"), Retirement planner, Compare (NPV), Budget rules (**Salary jars 50/30/20** by default) |
 | Split | (A bottom-bar item; `/split` lights it, not More.) Shared groups with invites, realtime, split modes, settle up, "Track in Debts" |
 | Calendar | Every EMI, bill, SIP and goal deposit by month, plus business order delivery dates |
 | **Business tracker** (`/business`, its own tab, plus a row in More › Money) | Small partnerships (a Christmas cake batch, a stall). Projects with partners invited by email like Split; profit shared by percent or fixed fee. Partners are invited by email or mobile number (a number links an account that already has it; email also links at sign-up). Expenses with receipt photos (shrunk on the phone before upload; PDFs up to 2 MB), a **Products** tab (name, specification, rate, cost, margin), orders with items and saved customers, payments, Settle up (who pays whom), payouts. Invoices and receipts (logo, bank details, UPI QR, optional number, Bill to) drawn on a canvas and shared as a PDF: system share sheet, WhatsApp, or Save PDF. WhatsApp payment reminders. Copy, close (read-only) and reopen a project. Activity list with an unseen dot. "Add my profit to my income" feeds the Monthly report's Other income. Invoices are English only. |
 | Spending (`/spend`) | Log a spend in two taps. **Paid from** is "Savings / bank" or one of the cards (a card spend does NOT change the card balance; the monthly bill does). Jars fill over the salary cycle. Safe to spend per day. Funds. Works offline (spends queue and send later). **Events** section under Shop tabs (22 Dec, below). Tapping a spend in the entries list opens **Edit spend** (needs the internet). |
 | **Events** (`/spend#events`, `/spend/events/:id`; 22 Dec) | A label that groups spends for one occasion (trip, wedding, hospital stay). Spends still count once everywhere else. Fields: name, type (travel, medical, wedding, festival, home repair, education, other), dates, optional budget (bar: good under 85%, caution from 85%, high over 100%), notes. The event page shows Spent / Budget / Left, by category, paid from, every spend (any date), Close / Reopen, PDF and CSV (English only). Add an expense has an **Event (optional)** field; Edit spend can add, change or clear it. At most 50 open events. No sample event in the demo data (the demo has no sample spends, so it shows the empty state). |
+| **Rent & bills** (`/bills`; 26 Dec) | Rent, electricity, water, gas, internet, phone and others the person pays, monthly, every 2 months, quarterly or yearly. Mark paid records the spend and moves to the next date, with Undo. Reminds 2 days before, on the day, then daily until paid. A Business project has its own on its Expenses tab. |
 | Monthly report (`/report`) | Income, spent, saved, debts paid (card bills left out, because their spends are already in Spent), left over, by category, by what paid. CSV and print. |
 | Money Date | A monthly 15-minute checklist with a reminder |
 | Reminders | Web push before due dates, or add due dates to the phone calendar (.ics) |
 | Your data | Backup, restore, sample data, erase everything |
-| **More** (`/more`) | Profile card (opens `/profile`), then groups: Money (Savings, Events, Calendar, Monthly report, Money Date, Business; Split moved to the bottom bar on 22 Dec), Tools and learning (free money tools, EMI, prepayment, Learn), Settings (Reminders, Language, Currency, Your data, Change password, Install), Help (Help, Admin console for admins). Sign out and Delete my account at the bottom. Flagged items hide when their flag is off. |
+| **More** (`/more`) | Profile card (opens `/profile`), then groups: Money (Add a Card, Rent & bills, Savings, Events, Calendar, Monthly report, Money Date, Business; Split moved to the bottom bar on 22 Dec), Tools and learning (free money tools, EMI, prepayment, Learn), Settings (Reminders, Language, Currency, Your data, Change password, Install), Help (Help, Admin console for admins). Sign out and Delete my account at the bottom. Flagged items hide when their flag is off. |
 | **Help** (`/help`) | Getting started (5 steps), a guide for each of 25 features (`/help/guides/<id>`; guides for switched-off features are hidden), and an FAQ of 26 questions with typo-tolerant search. The **?** button in the header opens the guide for the current screen. |
 | **Guided tour** | Offered right after sign-up, before the "install the app" prompt. It loads sample data only if the account has none of its own. 6 stops (stop 5 is the More tab), with Back, Next and Skip, and Escape to end. At the end, "Clear samples and start mine" or "Keep exploring". It can be replayed from Help. Done or skipped is stored per device in localStorage `dft.tour.<uid>`. |
 | Free money tools (`/tools/rules`, `/loan`, `/small`, `/hike`) | No account needed. Numbers can be prefilled from the link (for reels and DMs). |
@@ -527,6 +562,21 @@ the centre after 2.5 s.
       that only moves `next_invoice`/`next_receipt` (an auto-numbered invoice or receipt) keeps
       `updated_at`, so it no longer makes project edits, Close/Reopen and Delete clash.
     SQL test `supabase/tests/99g_form_parity.test.sql`.
+19. `20261226000100_cards_others` (26 Dec, after `20261225000100_form_parity`; spec
+    `docs/superpowers/specs/2026-12-26-cards-home-sprint-design.md`):
+    - `debts.card_kind` (`credit`, `debit` or null = credit; cards only) and a check that a debit card's
+      balance is 0;
+    - `note` (120 characters) on `goals`, `split_expenses`, `bpt_expenses`;
+    - `split_save_expense` and `bpt_save_expense` replaced to save the note. A save without the `note`
+      key (an older app) keeps the old one.
+    SQL test `99h_cards_others`.
+20. `20261226000200_recurring_bills` (26 Dec, same spec):
+    - table `recurring_bills` (rent and utility bills; a person's **or** a project's), with row security,
+      the closed-project guard, a cap of 50 (hint `bill_limit`), and a trigger that starts the count
+      again when the date or frequency changes;
+    - `bill_pay` and `bill_unpay` (security invoker, authenticated only);
+    - `export_my_data`, `erase_my_data`, `restore_rows` and `restore_my_data` replaced to include bills.
+    SQL test `99i_recurring_bills`.
 
 ### Access rules
 
@@ -554,6 +604,8 @@ the centre after 2.5 s.
     "did you spend today?" (19:00 or 20:00, skipped when a spend is logged or "Nothing today"
     was tapped), month-end (2 days before and on the last day: open tab dues, unpaid business
     bills, unpaid debts) and business bills due. Bell rows older than 60 days are removed.
+  - 26 Dec: rent and bills (2 days before, on the day, daily until paid; a project's bill reminds every
+    linked partner, a closed project nobody); debit cards are left out.
 - The Edge Function `verify-recovery-code` was **removed** (recovery codes are gone).
 
 ### Auth
@@ -583,7 +635,22 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (24 Dec, branch `claude/glass-undo`, offline sync, before the whole-branch review)
+### Last full run (26 Dec sprint, branch `claude/cards-home-sprint`)
+
+| Suite | Result |
+|---|---|
+| Typecheck, lint (0 warnings allowed), format | pass |
+| Unit | 723: core 236, api 219, user 214, ui 38, i18n 11, admin 5 |
+| User app e2e (`CI=1`) | 714 passed, 12 skipped, none retried |
+| Admin e2e | 22 |
+| `db:test` | 25 files, 828 assertions |
+| `db:types` | no diff |
+| Before/after pictures against `8e84f04` | 390 and 1280 px, light and dark: only the planned screens and labels differ |
+| Built JavaScript, user app | about 6 KB more gzipped; no new dependency |
+
+Not run this time: the Pages build, the click-everything crawl, `demo:build`, `pnpm audit`.
+
+### Run before it (24 Dec, branch `claude/glass-undo`, offline sync, before the whole-branch review)
 
 Everything passed:
 
@@ -605,7 +672,7 @@ Everything passed:
 | `demo:build` | pass |
 | `pnpm audit` | no known vulnerabilities (after moving `packages/ui` to jsdom 31: jsdom 25 pulled in parse5 7, advisory GHSA-wp8c-jm64-5g84; test-only) |
 
-### Run before it (24 Dec, floating +)
+### Run before that (24 Dec, floating +)
 
 Everything passed:
 
@@ -714,7 +781,8 @@ for any new delete.** Deno check of the Edge Functions passed.
    - Use `--remote` / `--linked`. Without it the CLI targets a local Docker stack, which the
      Mac doesn't have.
    - Then commit and push in GitHub Desktop (this deploys the site).
-4. **If functions changed:**
+4. **If functions changed** (for the 26 Dec update, do this after `db push` and **before** pushing the
+   site; order at the top of this file):
 
    ```bash
    node scripts/copy-core-to-functions.mjs && npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy
@@ -744,13 +812,13 @@ Values are never written here; only where they are set.
 | Function secrets `USER_APP_URL`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and `ALLOW_DEMO` only on staging) | `npx supabase@2 secrets set NAME=value` | `USER_APP_URL` advised on 16 Dec. Confirm the others with `npx supabase@2 secrets list`. |
 | Reminder cron: extensions `pg_cron`, `pg_net`; Vault secrets `project_url` and `cron_secret` | Supabase dashboard (Database → Extensions; Vault) | check that the cron job runs (Database → Cron) |
 | First admin | SQL: `insert into public.admin_allowlist (email) values ('<owner email>') on conflict do nothing;` then sign up, or `update profiles set role='admin' where email=…` | done by the owner |
-| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. After the 23 Dec package: the same for `20261223000100_undo_spend`. After the 25 Dec package (offline sync + Add/Edit parity): the same for `20261224000100_offline_sync_personal`, `20261224000200_offline_sync_shared` and `20261225000100_form_parity` (and `20261223000100_undo_spend` if still missing). |
-| `send-reminders` function | deployed 17 Dec (with supabase@2) | done |
+| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. After the 23 Dec package: the same for `20261223000100_undo_spend`. After the 25 Dec package (offline sync + Add/Edit parity): the same for `20261224000100_offline_sync_personal`, `20261224000200_offline_sync_shared` and `20261225000100_form_parity` (and `20261223000100_undo_spend` if still missing). **After the 26 Dec package: all of those plus `20261226000100_cards_others` and `20261226000200_recurring_bills`; order at the top of this file.** |
+| `send-reminders` function | deployed 17 Dec (with supabase@2) | **deploy again for 26 Dec**, after `db push` and before the site |
 | Private repo `.env` | the owner's Mac only (gitignored) | never commit or overwrite it |
 
 ---
 
-## 10. Full history, 7–24 Dec 2026
+## 10. Full history, 7–26 Dec 2026
 
 This is every request, in order, with what was done.
 
@@ -1302,6 +1370,93 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 - One migration (§6 item 18), after the offline-sync ones (items 16 and 17). Package order: copy
   the files, `db push --linked`, then push (§15).
 
+### 26 Dec: Cards, Others, Home, Spending, + menu, Rent & bills
+
+From the owner's PRD, then two later requests: rent, and utility bills, both personal and per Business
+project. Spec `docs/superpowers/specs/2026-12-26-cards-home-sprint-design.md`.
+
+- **Cards.** "Credit cards" is now "Cards" and "Add a credit card" is "Add a Card". One list; each card
+  is drawn as a card with a Credit or Debit pill. `debts.card_kind` is `credit`, `debit` or null
+  (null = credit). **A debit card is never a debt:** `useDebts()` drops debit cards in one place;
+  only screens that need every card use `useAllDebts()` (Cards, Paid from, the report's names). The
+  function and the admin page filter with `isDebitCard`. Credit → Debit only at ₹0.
+- **Others needs a description** wherever it can be picked: spend, loan and Pay Later type, goal, event,
+  Split expense, Business expense. Spend, debt and event use their notes; the other three have a new
+  `note` (120 characters). Old records are asked for one when next edited. A new event starts with no
+  type picked.
+- **Home order:** Safe to spend, Monthly expenditure (six bars, no new request), Due now, the debt-free
+  card. **Spending:** Shop tabs, Events and Add expense + pills under Safe to spend.
+- **Month label:** a salary month is named after the month it starts in, or the next month when the
+  salary day is after the 15th.
+- **+ menu:** an icon beside each option. **More:** Add a Card, and Rent & bills.
+- **Rent & bills** (`/bills`, and a section on a project's Expenses tab). `recurring_bills` holds both;
+  exactly one of `user_id` and `project_id` is set. Next due = `start_date` + `paid_count` ×
+  `every_months` (`billDue`). `bill_pay` records the spend or project expense and moves the date on,
+  once, even from two phones; `bill_unpay` undoes only the bill's own last payment. Reminders 2 days
+  before, on the day, then daily until paid. They do not follow the "days before" setting or the
+  "Business bills due" switch. At most 50 per person and 50 per project.
+- **Offline banner:** it was white on cream in dark mode, because `--amber-soft` was never defined. It is
+  now a tint of `--warn` on `--bg` (`install.module.css`); e2e checks at least 4.5:1 in both themes.
+- Accepted limits: bills reload when a screen opens, not in real time; two phones editing the same
+  personal bill keep the last change; the 50 cap is a count without a lock.
+- Two migrations (§6 items 19 and 20) **and a function deploy**: order at the top of this file.
+- **Malayalam for a native speaker to check** (new or changed in this work; ⏎ marks a line break):
+
+  | Key | English | Malayalam |
+  |---|---|---|
+  | `t_card` | Card | കാർഡ് |
+  | `card_use` | Card usage | കാർഡ് ഉപയോഗം |
+  | `no_cards` | No cards added. | കാർഡുകൾ ചേർത്തിട്ടില്ല. |
+  | `am_debt_d` | Loans, credit cards & repayments | ലോണുകൾ, ക്രെഡിറ്റ് കാർഡുകൾ, തിരിച്ചടവ് |
+  | `am_inv_d` | Portfolios & coverage policies | നിക്ഷേപങ്ങളും ഇൻഷുറൻസ് പോളിസികളും |
+  | `am_goal_d` | Targets for future dreams & funds | ഭാവി സ്വപ്നങ്ങൾക്കും നിധികൾക്കുമുള്ള ലക്ഷ്യങ്ങൾ |
+  | `am_exp_d` | Split costs with friends or family | സുഹൃത്തുക്കളോ കുടുംബമോ ആയി ചെലവ് പങ്കിടുക |
+  | `d_cards` | Cards | കാർഡുകൾ |
+  | `cc_lead` | Your credit and debit cards. See each credit card’s bill and how much of its limit you use, and what you spent with each debit card. | നിങ്ങളുടെ ക്രെഡിറ്റ്, ഡെബിറ്റ് കാർഡുകൾ. ഓരോ ക്രെഡിറ്റ് കാർഡിന്റെയും ബില്ലും ലിമിറ്റിന്റെ ഉപയോഗവും, ഓരോ ഡെബിറ്റ് കാർഡിലും ചെലവാക്കിയതും കാണാം. |
+  | `cc_add` | Add a Card | കാർഡ് ചേർക്കുക |
+  | `f_cards` | Cards | കാർഡുകൾ |
+  | `sp_add_pill` | Add expense + | ചെലവ് ചേർക്കുക + |
+  | `am_spend_d` | Daily spending, bills & purchases | ദിവസച്ചെലവ്, ബില്ലുകൾ, വാങ്ങലുകൾ |
+  | `hg_home_s` | Safe to spend today is at the top; tap Add an expense to log spending in two taps. ⏎ Monthly expenditure shows what you spent in each of the last 6 months. ⏎ Due now lists each payment that is due, once, with Mark paid. ⏎ The debt-free card shows the month you can be debt-free and how much is paid off; tap it for the full plan on Debts. | മുകളിൽ ഇന്ന് സുരക്ഷിതമായി ചെലവാക്കാവുന്നത് കാണാം; രണ്ട് ടാപ്പിൽ ചെലവ് രേഖപ്പെടുത്താൻ ചെലവ് ചേർക്കുക അമർത്തുക. ⏎ മാസച്ചെലവ് എന്നതിൽ കഴിഞ്ഞ 6 മാസം ഓരോന്നിലും എത്ര ചെലവായെന്ന് കാണാം. ⏎ ഇപ്പോൾ അടയ്ക്കേണ്ടവ എന്നതിൽ ഓരോ അടവും ഒരിക്കൽ മാത്രം, അടച്ചു എന്ന് രേഖപ്പെടുത്താനുള്ള ബട്ടണോടെ കാണാം. ⏎ കടമില്ലാത്ത കാർഡിൽ കടമില്ലാത്തവരാകുന്ന മാസവും എത്ര അടച്ചുതീർത്തു എന്നതും കാണാം; മുഴുവൻ പ്ലാൻ കാണാൻ അതിൽ ടാപ്പ് ചെയ്യുക. |
+  | `hg_cards_t` | Cards | കാർഡുകൾ |
+  | `hg_cards_p` | Credit cards: how much of each limit you use, this month’s bills, and what paying only the minimum costs. Debit cards: what you spent this month. | ക്രെഡിറ്റ് കാർഡുകൾ: ഓരോ ലിമിറ്റിന്റെയും എത്ര ഉപയോഗിച്ചു, ഈ മാസത്തെ ബില്ലുകൾ, മിനിമം മാത്രം അടച്ചാലുള്ള ചെലവ്. ഡെബിറ്റ് കാർഡുകൾ: ഈ മാസം ചെലവാക്കിയത്. |
+  | `hg_cards_s` | Tap Add a Card, pick Credit or Debit, and enter its name and bank. A credit card also needs its limit, statement date and due day. ⏎ For a credit card, add the current bill now with Add current bill, or wait: the day after each statement date, the app asks for that month’s bill. ⏎ When you spend on a card, pick the card in Paid from. It counts in your jars at once. A credit card’s balance changes only with the bill; a debit card pays from your savings and has no bill. ⏎ Pay with Pay bill. Tap a credit card to see its limit, minimum due and interest. Keep usage under 30% of the limit to protect your credit score. | കാർഡ് ചേർക്കുക അമർത്തി ക്രെഡിറ്റ് അല്ലെങ്കിൽ ഡെബിറ്റ് തിരഞ്ഞെടുത്ത് പേരും ബാങ്കും നൽകുക. ക്രെഡിറ്റ് കാർഡിന് ലിമിറ്റ്, സ്റ്റേറ്റ്മെന്റ് തീയതി, അടയ്ക്കേണ്ട ദിവസം എന്നിവയും വേണം. ⏎ ക്രെഡിറ്റ് കാർഡിന് ഇപ്പോഴത്തെ ബിൽ ചേർക്കുക വഴി ഇപ്പോൾ ബിൽ ചേർക്കാം, അല്ലെങ്കിൽ കാത്തിരിക്കാം: ഓരോ സ്റ്റേറ്റ്മെന്റ് തീയതിയുടെയും പിറ്റേന്ന് ആ മാസത്തെ ബിൽ ആപ്പ് ചോദിക്കും. ⏎ കാർഡിൽ ചെലവാക്കുമ്പോൾ എവിടെ നിന്ന് എന്നതിൽ കാർഡ് തിരഞ്ഞെടുക്കുക. ജാറുകളിൽ ഉടനെ കണക്കാക്കും. ക്രെഡിറ്റ് കാർഡ് ബാക്കി ബില്ലിനൊപ്പം മാത്രം മാറും; ഡെബിറ്റ് കാർഡ് സേവിംഗ്സിൽ നിന്നാണ് കൊടുക്കുന്നത്, ബിൽ ഇല്ല. ⏎ ബിൽ അടയ്ക്കുക വഴി അടയ്ക്കുക. ലിമിറ്റ്, മിനിമം തുക, പലിശ എന്നിവ കാണാൻ ക്രെഡിറ്റ് കാർഡിൽ അമർത്തുക. ക്രെഡിറ്റ് സ്കോർ സംരക്ഷിക്കാൻ ലിമിറ്റിന്റെ 30%-ൽ താഴെ ഉപയോഗിക്കുക. |
+  | `hm_spent_h` | Monthly expenditure | മാസച്ചെലവ് |
+  | `hm_spent_sub` | Last 6 months | കഴിഞ്ഞ 6 മാസം |
+  | `oth_err` | Add a short description for Others. | 'മറ്റുള്ളവ' എന്തിനാണെന്ന് ചുരുക്കി എഴുതുക. |
+  | `edit_card` | Edit card | കാർഡ് തിരുത്തുക |
+  | `card_type` | Card type | കാർഡ് തരം |
+  | `card_credit` | Credit | ക്രെഡിറ്റ് |
+  | `card_debit` | Debit | ഡെബിറ്റ് |
+  | `card_debit_note` | Spends paid with this card come from your savings. No bill or balance. | ഈ കാർഡിൽ കൊടുക്കുന്നത് നിങ്ങളുടെ സേവിംഗ്സിൽ നിന്നാണ്. ബില്ലോ ബാക്കിയോ ഇല്ല. |
+  | `card_debit_bill` | Pay off this card's {x} bill first, then switch it to Debit. | ആദ്യം ഈ കാർഡിന്റെ {x} ബിൽ അടയ്ക്കുക, എന്നിട്ട് ഡെബിറ്റ് ആക്കുക. |
+  | `card_spent` | Spent this month | ഈ മാസം ചെലവാക്കിയത് |
+  | `card_from_sav` | Pays from savings · No bill | സേവിംഗ്സിൽ നിന്ന് · ബിൽ ഇല്ല |
+  | `ok_debit_added` | Debit card added. Pick it in Paid from when you spend. | ഡെബിറ്റ് കാർഡ് ചേർത്തു. ചെലവ് ചേർക്കുമ്പോൾ അത് തിരഞ്ഞെടുക്കാം. |
+  | `oth_desc` | Describe it | എന്തിനെന്ന് എഴുതുക |
+  | `oth_ph` | e.g. Gift for Amma | ഉദാ: അമ്മയ്ക്ക് സമ്മാനം |
+  | `sp_save_exp` | Save expense | ചെലവ് സേവ് ചെയ്യുക |
+  | `evn_err_kind` | Pick what kind of event this is. | ഏതു തരം പരിപാടിയാണെന്ന് തിരഞ്ഞെടുക്കുക. |
+  | `rb_h` | Rent & bills | വാടകയും ബില്ലുകളും |
+  | `rb_lead` | Rent, electricity, water and other bills you pay again and again. | വാടക, വൈദ്യുതി, വെള്ളം തുടങ്ങി നിങ്ങൾ പതിവായി അടയ്ക്കുന്ന ബില്ലുകൾ. |
+  | `rb_add` | Add rent or bill | വാടക / ബിൽ ചേർക്കുക |
+  | `rb_edit` | Edit rent or bill | വാടക / ബിൽ തിരുത്തുക |
+  | `rb_none` | No rent or bills yet | വാടകയോ ബില്ലോ ചേർത്തിട്ടില്ല |
+  | `rb_none_p` | Add it once. Each time you mark it paid, the next due date shows here. | ഒരിക്കൽ ചേർത്താൽ മതി. ഓരോ തവണ അടച്ചെന്ന് രേഖപ്പെടുത്തുമ്പോഴും അടുത്ത തീയതി ഇവിടെ കാണാം. |
+  | `rb_k_rent` | Rent | വാടക |
+  | `rb_k_electricity` | Electricity | വൈദ്യുതി |
+  | `rb_k_water` | Water | വെള്ളം |
+  | `rb_k_gas` | Gas | ഗ്യാസ് |
+  | `rb_k_internet` | Internet | ഇന്റർനെറ്റ് |
+  | `rb_k_phone` | Phone | ഫോൺ |
+  | `rb_k_other` | Others | മറ്റുള്ളവ |
+  | `rb_first` | First due date | ആദ്യം അടയ്ക്കേണ്ട തീയതി |
+  | `rb_first_h` | If you change this or the frequency, dates start again from here. | ഇതോ ഇടവേളയോ മാറ്റിയാൽ തീയതികൾ ഇവിടെ നിന്ന് വീണ്ടും തുടങ്ങും. |
+  | `rb_details` | Details (optional) | വിവരങ്ങൾ (വേണമെങ്കിൽ) |
+  | `rb_err_limit` | You can keep up to 50 bills in a list. Delete one first. | ഒരു ലിസ്റ്റിൽ 50 ബില്ലുകൾ വരെ സൂക്ഷിക്കാം. ആദ്യം ഒന്ന് ഡിലീറ്റ് ചെയ്യുക. |
+  | `fq_2months` | Every 2 months | രണ്ട് മാസത്തിലൊരിക്കൽ |
+  | `am_bill_d` | Rent, electricity, water & more | വാടക, വൈദ്യുതി, വെള്ളം തുടങ്ങിയവ |
+
 ---
 
 ## 11. Decisions and their reasons
@@ -1642,11 +1797,12 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 |---|---|
 | `profiles` | one row per user: name, email, phone, DOB, income, language, currency, role (user/admin), avatar path, disabled flag, install-prompt seen. Created by trigger `handle_new_user`. |
 | `user_settings` | per user: payoff strategy, extra per month, budget (income, preset, salary day, jars), retirement and NPV inputs, habits, reminders settings, last Savings tab |
-| `debts` | every debt: type (loan, gold, card, chitty, paylater, lent, borrowed), lender, balance, original amount, rate, EMI or min due, due day, credit limit, **statement_day**, **last_bill_on**, notes, closed, `is_sample` |
+| `debts` | every debt: type (loan, gold, card, chitty, paylater, lent, borrowed), lender, balance, original amount, rate, EMI or min due, due day, credit limit, **statement_day**, **last_bill_on**, **card_kind** (null = credit), notes, closed, `is_sample` |
 | `debt_payments` | payments against debts (owner set by trigger) |
 | `investments` / `investment_payments` | SIP, RD, FD, PPF, NPS, insurance and their paid dues; "counts toward retirement" |
 | `goals` | goals with target, monthly amount, need-by date |
 | `expenses` | logged spends: amount, category, date, note, **paid_with** (null = savings/bank, or a card's debt id), client id to prevent duplicates, **event_id** (null or a `spend_events` row) |
+| `recurring_bills` | Rent and utility bills (26 Dec) of a person (`user_id`) or a project (`project_id`): kind, name, details, amount, months between dues, first due date, times paid |
 | `spend_events` | Events (22 Dec): name, kind, dates, budget, notes, closed. `expenses.event_id` points at it (`on delete set null`) |
 | `split_groups`, `split_members`, `split_expenses`, `split_expense_shares`, `split_settlements` | shared expenses; members can be invited by email or phone |
 | `push_subscriptions` | Web Push endpoints per device (hidden from admins) |
@@ -1682,7 +1838,7 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
 | `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password` | `/` Home |
 | `/tools/rules`, `/tools/loan`, `/tools/small`, `/tools/hike` (also signed in) | `/debts`, `/debts/plan`, `/debts/breakdown`, `/debts/cards` |
 | `/learn/basics`, `/learn/safety`, `/learn/quiz` (also signed in) | `/savings/investments`, `/goals`, `/retirement`, `/compare`, `/budget` |
-| `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/spend/events/:id`, `/report`, `/money-date`, `/reminders`, `/data` |
+| `/privacy`, `/terms` | `/split/*`, `/calendar`, `/spend`, `/spend/events/:id`, `/bills`, `/report`, `/money-date`, `/reminders`, `/data` |
 | `/dev/gallery` (dev only) | `/profile`, `/password`, `/emi`, `/prepay`, `/help/start`, `/help/guides[/:id]`, `/help/faq` |
 | | `/more` (the More page), `/business`, `/business/:id`, `/notifications` |
 
@@ -1883,7 +2039,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
   - cards;
   - business, bill payments, product specs, phone invites;
   - split delete, and every delete the app makes (`99_app_deletes`);
-  - offline sync functions (`99e_offline_sync_personal`, `99f_offline_sync_shared`).
+  - offline sync functions (`99e_offline_sync_personal`, `99f_offline_sync_shared`);
+  - form parity, cards and Others, rent and bills (`99g`, `99h`, `99i`).
 
 ### 16.13 Size
 

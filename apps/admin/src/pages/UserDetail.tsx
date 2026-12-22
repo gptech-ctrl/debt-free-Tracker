@@ -25,6 +25,7 @@ import {
   investmentTotals,
   investmentValue,
   isActive,
+  isDebitCard,
   isLump,
   owedDebts,
   startOfDay,
@@ -91,9 +92,9 @@ export function UserDetail() {
 
   const today = startOfDay();
   const p = data.profile;
-  const debts = data.debts.map((d) =>
-    debtFromRow(d as unknown as DebtRow, d.payments as unknown as DebtPaymentRow[]),
-  );
+  const debts = data.debts
+    .map((d) => debtFromRow(d as unknown as DebtRow, d.payments as unknown as DebtPaymentRow[]))
+    .filter((d) => !isDebitCard(d));
   const owed = owedDebts(debts).filter(isActive);
   const overdue = owed.filter((d) => dueInfo(d, today).status === 'overdue').length;
   const emis = owed.filter((d) => !isLump(d.type)).reduce((s, d) => s + baseMinimum(d), 0);

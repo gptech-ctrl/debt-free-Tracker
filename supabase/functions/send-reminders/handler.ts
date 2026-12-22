@@ -15,6 +15,7 @@ import {
   type Goal,
   type Investment,
   type Reminder,
+  type ReminderInput,
 } from '../_shared/core/index.ts';
 
 export interface Sub {
@@ -93,6 +94,7 @@ export interface Deps {
     /** Open shop tabs with money due. */
     tabs?: { total: number; count: number };
     bills?: BillsData;
+    recurring?: ReminderInput['recurring'];
   }>;
   /** Keys already in notifications_log, as `${kind}|${refType}|${refId}|${dueDate}`. */
   sentKeys(userId: string, reminders: Reminder[]): Promise<Set<string>>;

@@ -164,7 +164,10 @@ export function GoalsView() {
           >
             <div className={styles.gtop}>
               <span className={styles.gdot} style={{ background: color }} />
-              <span className="small muted">{t(`c_${g.row.category}` as Key)}</span>
+              <span className="small muted">
+                {t(`c_${g.row.category}` as Key)}
+                {g.row.note && ` · ${g.row.note}`}
+              </span>
               {g.done ? <Tag tone="ok">{t('achieved')}</Tag> : g.bank ? <Tag>3%</Tag> : null}
             </div>
             <b style={{ fontSize: 18 }}>{g.name}</b>

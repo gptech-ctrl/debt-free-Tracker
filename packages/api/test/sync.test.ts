@@ -102,6 +102,7 @@ describe('classifySyncError', () => {
   it('gives the message key the screens already use', () => {
     expect(syncErrorKey({ code: '22023', hint: 'tab_closed' })).toBe('tab_closed_err');
     expect(syncErrorKey({ code: '22023', hint: 'event_limit' })).toBe('evn_err_limit');
+    expect(syncErrorKey({ code: '22023', hint: 'bill_limit' })).toBe('rb_err_limit');
     expect(syncErrorKey({ code: '22023', hint: 'event_closed' })).toBe('evn_err_closed');
     expect(syncErrorKey({ code: '42501', hint: 'project_closed' })).toBe('bz_closed_banner');
     expect(syncErrorKey({ code: '42501', message: 'Not allowed' })).toBe('err_denied');
@@ -661,6 +662,65 @@ describe('sendOp', () => {
     expect(classifySyncError(e, true)).toBe('changed');
     expect(m.log).toEqual([]);
   });
+  const pay = {
+    id: 'r1',
+    paidCount: 2,
+    entry: 'e1',
+    amount: 900,
+    paidOn: '2026-12-20',
+    kind: 'water',
+    name: 'Water',
+  };
+  it("'bill.pay' calls bill_pay and answers the versions of what it wrote", async () => {
+    const m = mock((what) =>
+      what === 'rpc:bill_pay' ? { data: { r1: 'v2', e1: 'v2' } } : { data: { updated_at: 'v3' } },
+    );
+    const r = await sendOp(m.client, {
+      kind: 'bill.pay',
+      payload: { ...pay, projectId: 'p1', paidBy: 'me', payId: 'bp1' },
+    });
+    expect(m.log[0]!.calls[0]).toEqual([
+      'args',
+      [
+        {
+          p_id: 'r1',
+          p_paid_count: 2,
+          p_entry: 'e1',
+          p_amount: 900,
+          p_paid_on: '2026-12-20',
+          p_paid_by: 'me',
+          p_pay: 'bp1',
+        },
+      ],
+    ]);
+    expect(r.versions).toEqual({ r1: 'v2', e1: 'v2', bp1: 'v3' });
+  });
+  it("'bill.pay' of my own bill reads no payment; its undo sends the amount before", async () => {
+    const m = mock(() => ({ data: { r1: 'v2' } }));
+    const r = await sendOp(m.client, { kind: 'bill.pay', payload: { ...pay, projectId: null } });
+    expect(r.versions).toEqual({ r1: 'v2' });
+    const undo = { id: 'r1', projectId: null, paidCount: 2, entry: 'e1', amount: 850 };
+    expect(await sendOp(m.client, { kind: 'bill.unpay', payload: undo })).toEqual(r);
+    expect(m.log.map((x) => x.what)).toEqual(['rpc:bill_pay', 'rpc:bill_unpay']);
+    expect(m.log[1]!.calls[0]).toEqual([
+      'args',
+      [{ p_id: 'r1', p_paid_count: 2, p_entry: 'e1', p_amount: 850 }],
+    ]);
+  });
+  it("'bill.add' is mine, or the project's with no user", async () => {
+    const m = mock(() => ({ data: { updated_at: 'v1' } }));
+    for (const project_id of [null, 'p1'])
+      await sendOp(m.client, {
+        kind: 'bill.add',
+        payload: { bill: { id: 'r1', project_id } },
+        uid: 'me',
+      });
+    expect(m.log.map((x) => x.calls[0])).toEqual([
+      ['insert', [{ id: 'r1', project_id: null, user_id: 'me' }]],
+      ['insert', [{ id: 'r1', project_id: 'p1', user_id: null }]],
+    ]);
+  });
+
   it('an unknown kind is refused', async () => {
     const m = mock(() => ({}));
     const e = await sendOp(m.client, { kind: 'nope', payload: {}, base: null }).catch(

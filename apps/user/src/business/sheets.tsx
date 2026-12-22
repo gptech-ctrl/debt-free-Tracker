@@ -45,6 +45,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { formatMoney } from '../lib/money';
 import { FieldNote } from '../lib/FieldNote';
+import { OtherNote } from '../lib/OtherNote';
 import { NeedsNet } from '../lib/NeedsNet';
 import { useOnline } from '../lib/online';
 import { focusField } from '../lib/fieldErrors';
@@ -609,6 +610,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
   const [amount, setAmount] = useState(e ? String(e.amount) : '');
   const [date, setDate] = useState(e?.spent_on ?? today());
   const [cat, setCat] = useState<BizCategory>((e?.category as BizCategory) ?? 'materials');
+  const [note, setNote] = useState(e?.note ?? '');
   const [supplier, setSupplier] = useState(e?.supplier ?? '');
   const [due, setDue] = useState(e?.due_date ?? '');
   const [paid, setPaid] = useState<PaidChoice>(
@@ -664,7 +666,9 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
                 ...(plan.error.n !== undefined && { n: plan.error.n }),
               }),
             }
-          : null;
+          : cat === 'other' && !note.trim()
+            ? { field: 'note', msg: t('oth_err') }
+            : null;
     setBad(b);
     if (b) {
       if (b.field !== 'paid') return focusField(formRef.current, b.field);
@@ -700,6 +704,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
       supplier,
       due: choice === 'full' ? null : due || null,
       pay,
+      note: cat === 'other' ? note : null,
     };
     const ok = await act.saveExpense(p, e, draft, { file, start, payStart });
     setBusy(false);
@@ -783,6 +788,14 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
           onChange={setCat}
           options={BIZ_CATS.map((c) => ({ value: c, label: t(`bz_c_${c}` as Key) }))}
         />
+        {cat === 'other' && (
+          <OtherNote
+            value={note}
+            onChange={setNote}
+            error={bad?.field === 'note' ? bad.msg : undefined}
+            maxLength={120}
+          />
+        )}
         <div className={styles.switchRow}>
           <span>{t('bz_personal')}</span>
           <Switch checked={personal} onChange={setPersonal} label={t('bz_personal')} />

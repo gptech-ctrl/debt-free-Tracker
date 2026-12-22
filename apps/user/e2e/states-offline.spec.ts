@@ -431,3 +431,50 @@ test('a receipt download that finishes after signing out keeps no copy', async (
   await page.waitForTimeout(300);
   expect(await seenKeys(page)).toEqual([]);
 });
+
+/** The lowest contrast of any text in `el` with the element's own background (WCAG ratio). */
+const contrast = (el: Element) => {
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const light = (color: string) => {
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = color;
+    cx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = cx.getImageData(0, 0, 1, 1).data;
+    if (a !== 255) return NaN; // see-through: the page would show behind the sticky banner
+    const [R, G, B] = [r!, g!, b!].map((v) =>
+      v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * R! + 0.7152 * G! + 0.0722 * B!;
+  };
+  const bg = light(getComputedStyle(el).backgroundColor);
+  return Math.min(
+    ...[el, ...el.querySelectorAll('*')].map((x) => {
+      const fg = light(getComputedStyle(x).color);
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    }),
+  );
+};
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`the top banners are easy to read (${colorScheme})`, async ({ page, context }) => {
+    await page.emulateMedia({ colorScheme });
+    // The server refuses the spend, so the "couldn't sync" banner follows the offline one.
+    await page.route(/\/rest\/v1\/expenses/, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 400, json: { code: '23514', message: 'check violation' } })
+        : route.fallback(),
+    );
+    await signIn(page);
+    await page.goto('/spend');
+    await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+    await context.setOffline(true);
+    await page.getByLabel('Amount (₹)').fill('250');
+    await page.getByRole('button', { name: 'Groceries' }).click();
+    const offline = page.getByRole('status').filter({ hasText: "You're offline" });
+    await expect(offline).toContainText('1 change waiting to sync.');
+    expect(await offline.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+    await context.setOffline(false);
+    const problem = page.getByRole('status').filter({ hasText: "1 change couldn't sync. Review" });
+    await expect(problem).toBeVisible();
+    expect(await problem.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);
+  });

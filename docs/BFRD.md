@@ -55,7 +55,7 @@ Around that core the app adds savings (investments, insurance, goals, retirement
 
 The product runs at **zero cost**: static hosting on GitHub Pages and a Supabase free-tier backend. There is no app store, no bank connection and no paid plan. Personal money data is private to its owner; admins can only read it for support, and every admin view is logged.
 
-As of 21 Dec 2026 the product is at version 2.0 with the F · Midnight Minimal redesign: a calm navy-and-lime look, a labelled bar of Home, Spend, Debts, Business, Split and More (Split joined the bar on 22 Dec), a More page in place of the side drawer, and a Home screen cut to three blocks. Every automated check passed on 21 Dec 2026 (§13).
+As of 21 Dec 2026 the product is at version 2.0 with the F · Midnight Minimal redesign: a calm navy-and-lime look, a labelled bar of Home, Spend, Debts, Business, Split and More (Split joined the bar on 22 Dec), a More page in place of the side drawer, and a Home screen of a few blocks (four since 26 Dec). Every automated check passed on 21 Dec 2026 (§13).
 
 ---
 
@@ -696,6 +696,7 @@ Each business requirement states a business need, why it matters, its priority, 
 | BRQ-19 | The owner can operate and support the service and control features without code changes. | One person runs the service; problems must be fixable in minutes. | Must | G6 | FR-ADM-01–12, FR-FLAG-01–04, FR-HOME-02 |
 | BRQ-20 | The app installs like an app, opens fast on slow phones and costs nothing to run. | No app store; low-cost phones and slow data; no budget. | Must | G4, G7 | FR-ONB-09, FR-ONB-10, FR-NAV-10, FR-NAV-11, NFR-PWA-*, NFR-PERF-*, NFR-OPS-* |
 | BRQ-22 | The user can see what one occasion (a trip, a wedding, a hospital stay) cost, without losing any spend from the month. | People spend on one occasion over days or weeks and want one report; counting a spend twice, or taking it out of the month, would make every other figure wrong. | Should | G3, G4 | FR-EV-01–08, FR-SPEND-09 |
+| BRQ-23 | The user pays rent and utility bills on time, personal and per business project. | They repeat, their amounts change, and a missed one costs a late fee or a disconnection. | Must | G2 | FR-BILL-01–06 (`REQUIREMENTS.md` §3.26) |
 | BRQ-21 | The interface is calm, simple and clearly not generic, with one obvious next action on each screen. | The owner judged the earlier UI to look "AI generated" and too busy; simplicity keeps users. | Should | — | FR-UX-01–09, FR-NAV-01–09 |
 
 ---
@@ -851,11 +852,11 @@ Route map (current): signed out only `/signin`, `/signup`, `/verify`, `/forgot`,
 
 ### 7.4 Home (HOME)
 
-**Current Home** (top to bottom): greeting ("Good morning/afternoon/evening, {first name}"); announcement; sample-data note; habit banners; evening spend banner; then the three blocks: (1) **Safe to spend today** card with the lime **Add an expense** button; (2) the **debt-free card** (month and year, duration, strategy and extra, how much sooner, "% paid" and a thin bar; tapping opens Debts); (3) **Due now** (card bill prompts, open shop tabs with money due, then this month's debts — overdue, upcoming, paid — and investments due in the next 15 days, each once, with Mark paid). Banners can show more than one at a time.
+**Current Home** (top to bottom): greeting ("Good morning/afternoon/evening, {first name}"); announcement; sample-data note; habit banners; evening spend banner; then the four blocks (order since 26 Dec): (1) **Safe to spend today** card with the lime **Add an expense** button; (2) **Monthly expenditure** (six bars, one per salary month; hidden until there is a spend); (3) **Due now** (card bill prompts, open shop tabs with money due, rent and bills overdue or due this month, then this month's debts — overdue, upcoming, paid — and investments due in the next 15 days, each once, with Mark paid); (4) the **debt-free card** (month and year, duration, strategy and extra, how much sooner, "% paid" and a thin bar; tapping opens Debts). Banners can show more than one at a time.
 
 | ID | Requirement (current) | Priority |
 |---|---|---|
-| FR-HOME-01 | Home shows, in order: greeting, announcement, sample note, habit banners, evening banner, Safe to spend, the debt-free card, Due now. Cards with nothing to show are hidden. | Must |
+| FR-HOME-01 | Home shows, in order: greeting, announcement, sample note, habit banners, evening banner, Safe to spend, Monthly expenditure, Due now, the debt-free card. Cards with nothing to show are hidden. | Must |
 | FR-HOME-02 | **Announcement:** when the admin has set one, it shows at the top for every user. | Must |
 | FR-HOME-03 | **Habit banners:** on salary day, a banner prompts paying debts and setting aside savings; on the Money Date day, a banner invites the Money Date. | Should |
 | FR-HOME-04 | **Evening banner:** after the evening reminder time (7 PM or 8 PM), if no spend was logged today, "Did you spend anything today?" with "Add today's spend" and "Nothing today". | Should |
@@ -887,7 +888,7 @@ Route map (current): signed out only `/signin`, `/signup`, `/verify`, `/forgot`,
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-DEBT-01 | A debt is one of seven types: Loan / EMI, Gold loan, Credit card, Chitty / Kuri, Pay Later, Money lent, Money borrowed. | Must |
+| FR-DEBT-01 | A debt is one of seven types: Loan / EMI, Gold loan, Card, Chitty / Kuri, Pay Later, Money lent, Money borrowed. A **debit card** (26 Dec) is kept in the same list but is never counted as a debt. | Must |
 | FR-DEBT-02 | Sub-types: Loan — home, vehicle, personal, education, phone, co-operative, other. Chitty — KSFE, private. Pay Later — Amazon, Flipkart, Simpl, LazyPay, other. | Must |
 | FR-DEBT-03 | Fields (\* required): **Loan** sub-type, name\*, lender, balance\*, rate, EMI or tenure (EMI from tenure if blank), due day\*, notes. **Gold** name\*, lender, balance\*, rate, monthly interest (balance × rate ÷ 1200 if blank), renewal date, due day, notes. **Card** name\*, bank, limit\*, balance\*, minimum due, rate, due day\*, statement day, notes. **Chitty** sub-type, name\*, instalment\*, total months\*, months paid, chitty value, prize taken, due day\*, notes. **Pay Later** sub-type, name\*, balance\*, due date\*, notes. **Lent** name\*, amount\*, expected-back date, notes. **Borrowed** name\*, amount\*, rate, due date, notes. | Must |
 | FR-DEBT-04 | A **new card** asks only: name\*, bank, limit\*, rate, statement day\*, due day\*, notes. After saving, "Card added…" offers "Add current bill". Editing a card shows all card fields. | Must |
@@ -1081,6 +1082,7 @@ Savings is reached from More › Money › Savings (`/savings`), with sub-pages 
 |---|---|---|
 | due | On the "days before" day and on the due day (debts except money lent) | Debts |
 | overdue | The first day after the due date, if unpaid | Debts |
+| rent or bill | 2 days before, on the day, then every day until marked paid (26 Dec); a project's bill reminds every linked partner while the project is open | Rent & bills, or the project's Expenses |
 | renewal | Gold loans: 30, 15, 7 and 0 days before the renewal date (each logged separately) | Debts |
 | statement | Cards: the day after the statement date, if the bill is not entered | Debts › Cards |
 | invest | On the "days before" day and the due day of an unpaid investment or premium due | Savings › Investments |
@@ -1221,7 +1223,7 @@ Savings is reached from More › Money › Savings (`/savings`), with sub-pages 
 | FR-UX-03 | Red only for late; warnings use amber. | Should |
 | FR-UX-04 | Font Urbanist (Malayalam keeps Noto Sans Malayalam); line icons in soft rounded tiles; no emoji. | Should |
 | FR-UX-05 | Labelled tab bar Home / Spend / Debts / Business / Split / More (Split added 22 Dec); everything else under More. | Must |
-| FR-UX-06 | Home shows three blocks: safe to spend, the debt-free date, what is due now (plus banners). | Must |
+| FR-UX-06 | Home shows four blocks: safe to spend, monthly expenditure, what is due now, the debt-free date (plus banners). | Must |
 | FR-UX-07 | Add an expense is the lime button on Home and the first **+** item (one tap from **+** when offline). The keypad from the drawings was not built. | Should |
 | FR-UX-08 | Money in ₹ Indian format with tabular digits. | Must |
 | FR-UX-09 | No feature removed; all tests green; both languages fit at 320/360/1280 px; accessibility kept. | Must |
@@ -1232,7 +1234,7 @@ Added 22 Dec 2026. The addendum ids FR-CAUSE-01…07 and BR-CAUSE-01…03 became
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-EV-01 | An event has a name\* (1–60), a type (Travel, Medical, Wedding, Festival, Home repair, Education, Other; default Other), a start date\* (default today), an optional end date (not before the start), an optional budget (0 to 1,000,000,000), optional notes (≤ 300), and is open or closed. Personal: never shared with Split or Business. At most 50 open events (`event_limit`). | Must |
+| FR-EV-01 | An event has a name\* (1–60), a type (Travel, Medical, Wedding, Festival, Home repair, Education, Others; none picked at first, one required), a start date\* (default today), an optional end date (not before the start), an optional budget (0 to 1,000,000,000), optional notes (≤ 300), and is open or closed. Personal: never shared with Split or Business. At most 50 open events (`event_limit`). | Must |
 | FR-EV-02 | Add an expense has **Event (optional)**: None, the open events, "+ New event…" (the new event comes back picked). From an event page that event is picked. The pick stays for the next spend in the same sheet only. The toast names the event. Edit spend can add, change or clear it. | Must |
 | FR-EV-03 | A spend in an event still counts once in the month, the jars, Safe to spend today, card bills, shop tabs and the monthly report. | Must |
 | FR-EV-04 | Spend › **Events** (under Shop tabs): a card per open event with total, dates, and with a budget a bar (good under 85%, caution from 85%, high over 100%) and "₹x left" or "₹x over". Closed events fold under "1 closed event". More › Events opens it. | Must |
@@ -1715,7 +1717,7 @@ Earlier full runs on 18 Dec (layout sweep) and 20 Dec (v2.0) were also all green
 | Cover | Life cover: sum assured of term, LIC and ULIP policies. |
 | Crore (Cr) | 1,00,00,000 (ten million). |
 | Debt-free date | The month the payoff simulation shows every debt (except money lent) at zero. |
-| Due now | The third block on Home: what is overdue or due this month, once each. |
+| Due now | The third block on Home: what is overdue or due this month, once each, rent and bills included. |
 | Edge Function | A small server program on Supabase used where the browser cannot be trusted (`admin-user-action`, `delete-account`, `send-reminders`). |
 | EMI | Equated Monthly Instalment: fixed monthly loan payment of interest plus principal. |
 | EPF | Employees' Provident Fund (default return 8.25%). |
@@ -1798,6 +1800,7 @@ Test files: user app e2e in `apps/user/e2e/`, admin e2e in `apps/admin/e2e/`, co
 | BRQ-19 Operate and support | FR-ADM-01–12; FR-FLAG-01–04; FR-HOME-02 | BR-FMT-06 | `admin.spec.ts`, `admin-session.spec.ts`, `admin-states.spec.ts`; `nav.spec.ts`; api `settings.test.ts`; `billing.test.ts`; SQL `40_admin_and_calcs`, `60_admin_support` |
 | BRQ-20 Installable, fast, free | FR-ONB-09, 10; FR-NAV-10, 11 | — | `pwa.spec.ts`, `speed.spec.ts`, `states-loader.spec.ts`; Pages test (`e2e:pages`), crawl (`e2e:crawl`) |
 | BRQ-22 Occasion report | FR-EV-01–08, FR-SPEND-09 | BR-EV-01–04 | `events.spec.ts`, `events-fake.spec.ts`, `spend-edit.spec.ts`, `nav.spec.ts`; core `events.test.ts`; api `events.test.ts`; `spend/eventExport.test.ts`; SQL `99c_events`, `99_app_deletes` |
+| BRQ-23 Rent and utility bills | FR-BILL-01–06 | BR-BILL-01 | `recurring.spec.ts`; core `recurring.test.ts`, `reminders.test.ts`; api `functions/send-reminders-data.test.ts`; SQL `99i_recurring_bills` |
 | BRQ-21 Calm, simple UI | FR-UX-01–09; FR-NAV-01–09 | — | `more.spec.ts`, `more-items.spec.ts`, `nav.spec.ts`, `design-system.spec.ts`, `a11y.spec.ts`, `fit-sweep.spec.ts`, `states-denied.spec.ts`, `states-dev.spec.ts` |
 
 ---

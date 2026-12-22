@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from '../app/Install';
+import { useSheets } from '../debts/sheets';
 import { useSync } from '../sync/SyncProvider';
 import { usePhoto } from '../sync/usePhoto';
 import { useSignOutWarning } from '../sync/useSignOutWarning';
@@ -21,6 +22,7 @@ export function MorePage() {
   const { t, currency } = useI18n();
   const { profile, features, signOut } = useAuth();
   const nav = useNavigate();
+  const { open } = useSheets();
   const [curOpen, setCurOpen] = useState(false);
   const [delOpen, setDelOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
@@ -47,6 +49,21 @@ export function MorePage() {
 
       <h2 className={styles.group}>{t('mo_g_money')}</h2>
       <div className={styles.card}>
+        {features.cards && (
+          <DrawerItem
+            icon="card"
+            label={t('cc_add')}
+            chevron
+            onClick={() => open({ kind: 'add', type: 'card' })}
+          />
+        )}
+        <DrawerItem
+          icon="c_rent"
+          label={t('rb_h')}
+          sub={t('am_bill_d')}
+          chevron
+          onClick={go('/bills')}
+        />
         {savingsTabVisible(features) && (
           <DrawerItem
             icon="savings"

@@ -55,6 +55,7 @@ describe('validators name the field that is wrong', () => {
       saved: '',
       needBy: '',
       bank: false,
+      note: '',
     };
     expect(goalFormToRow(g)).toMatchObject({ ok: false, error: 'err_req', field: 'target' });
     expect(goalFormToRow({ ...g, target: '9', saved: '-5' })).toMatchObject({ field: 'saved' });

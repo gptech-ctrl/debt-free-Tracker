@@ -401,7 +401,7 @@ function GroupDetail() {
                       </span>
                     }
                     title={e.title}
-                    subtitle={`${name(g, e.paid_by)} ${t('paid_l')} ${formatMoney(amount)} · ${t(`sc_${e.category}` as Key)}`}
+                    subtitle={`${name(g, e.paid_by)} ${t('paid_l')} ${formatMoney(amount)} · ${t(`sc_${e.category}` as Key)}${e.note ? ` · ${e.note}` : ''}`}
                     right={
                       <>
                         {right}

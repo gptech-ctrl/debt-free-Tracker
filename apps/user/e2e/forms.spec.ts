@@ -327,7 +327,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     },
   },
   {
-    name: 'credit card',
+    name: 'card',
     edit: false,
     open: async (page) => {
       await page.goto('/debts');
@@ -337,15 +337,15 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
         .getByRole('button', { name: T('am_debt') })
         .click();
       await button(page.getByRole('dialog'), 't_card').click();
-      return dialog(page, T('new_debt'));
+      return dialog(page, T('cc_add'));
     },
   },
   {
-    name: 'credit card',
+    name: 'card',
     edit: true,
     open: async (page) => {
       await button(await debt(page, 'HDFC Millennia card'), 'edit').click();
-      return dialog(page, T('edit_debt'));
+      return dialog(page, T('edit_card'));
     },
   },
   {

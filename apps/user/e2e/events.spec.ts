@@ -95,7 +95,7 @@ test('create an event: name, type, budget', async ({ page }) => {
     'Festival',
     'Home repair',
     'Education',
-    'Other',
+    'Others',
   ]);
   await sheet.getByLabel('Name *').fill('Goa trip');
   await sheet.getByRole('button', { name: 'Travel' }).click();
@@ -182,6 +182,7 @@ test('at 50 open events, creating one says the limit is reached', async ({ page 
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
   await sheet.getByLabel('Name *').fill('One too many');
+  await sheet.getByRole('button', { name: 'Travel' }).click();
   await sheet.getByRole('button', { name: 'Create event' }).click();
   await expect(page.getByText('You can keep up to 50 events open. Close one first.')).toBeVisible();
   expect(sb.rows('spend_events')).toHaveLength(50);
@@ -196,6 +197,7 @@ test('offline: a new event saves at once, waits on the phone, and syncs later', 
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
   await sheet.getByLabel('Name *').fill('Offline trip');
+  await sheet.getByRole('button', { name: 'Travel' }).click();
   await context.setOffline(true);
   await sheet.getByRole('button', { name: 'Create event' }).click();
   await expect(sheet).toBeHidden();
@@ -499,6 +501,7 @@ test('+ New event… on Add an expense creates the event and picks it', async ({
   await sheet.getByLabel('Event (optional)').selectOption({ label: '+ New event…' });
   const ev = page.getByRole('dialog', { name: 'New event' });
   await ev.getByLabel('Name *').fill('Cousin wedding');
+  await ev.getByRole('button', { name: 'Travel' }).click();
   await ev.getByRole('button', { name: 'Create event' }).click();
   await expect(ev).toBeHidden();
   await expect.poll(() => sb.rows('spend_events').length).toBe(1);

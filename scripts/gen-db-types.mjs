@@ -28,6 +28,8 @@ const API_FUNCTIONS = [
   'bpt_save_invoice',
   'bpt_save_project',
   'bpt_copy_project',
+  'bill_pay',
+  'bill_unpay',
   'split_save_group',
   'split_save_expense',
   'admin_dashboard',

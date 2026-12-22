@@ -74,6 +74,9 @@ const newId = () =>
     ? crypto.randomUUID()
     : `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
+const toSection = (id: 'tabs' | 'events') =>
+  document.getElementById(id)?.scrollIntoView({ block: 'start' });
+
 /** Spending (Phase C): salary jars, two-tap logging, funds, month-end breakdown. */
 export function SpendPage() {
   const { t, lang } = useI18n();
@@ -111,8 +114,8 @@ export function SpendPage() {
   const toEvents = loc.hash === '#events';
   const ready = !!spendsQ.data;
   useEffect(() => {
-    if (toTabs && ready) document.getElementById('tabs')?.scrollIntoView({ block: 'start' });
-    if (toEvents && ready) document.getElementById('events')?.scrollIntoView({ block: 'start' });
+    if (toTabs && ready) toSection('tabs');
+    if (toEvents && ready) toSection('events');
   }, [toTabs, toEvents, ready]);
 
   if (!b) return <Loader queries={[settingsQ]} variant="form" />;
@@ -161,6 +164,13 @@ export function SpendPage() {
     <>
       <PageTitle lead={t('sp_lead')}>{t('sp_h')}</PageTitle>
       <SafeCard />
+      <div className={`${styles.chips} ${styles.pills}`} data-testid="spend-pills">
+        <Button onClick={() => toSection('tabs')}>{t('tab_h')}</Button>
+        <Button onClick={() => toSection('events')}>{t('evn_h')}</Button>
+        <Button variant="primary" onClick={() => openSheet({ kind: 'spendAdd' })}>
+          {t('sp_add_pill')}
+        </Button>
+      </div>
 
       <div data-tour="spend">
         <Panel title={t('sp_add')}>

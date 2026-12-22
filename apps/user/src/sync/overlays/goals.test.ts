@@ -16,6 +16,7 @@ const goalRow = (id: string, over: Partial<GoalRow> = {}): GoalRow => ({
   savings_account: true,
   achieved: false,
   is_sample: false,
+  note: null,
   created_at: '2026-12-01T00:00:00Z',
   updated_at: '2026-12-01T00:00:00Z',
   ...over,
@@ -54,7 +55,7 @@ describe('goals overlay', () => {
     const out = twice(op('goal.add', { id: 'g2', row }));
     expect(out).toHaveLength(2);
     expect(out[1]).toMatchObject({ id: 'g2', name: 'Wedding gift', cat: 'other', saved: 0 });
-    expect(out[1]!.row).toMatchObject({ savings_account: true, achieved: false });
+    expect(out[1]!.row).toMatchObject({ savings_account: true, achieved: false, note: null });
   });
 
   it('goal.update changes the row, done included', () => {

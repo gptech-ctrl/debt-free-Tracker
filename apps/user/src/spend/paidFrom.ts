@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { DebtRecord } from '@dft/api';
-import { useDebts } from '../debts/data';
+import { useAllDebts } from '../debts/data';
 
 const KEY = 'dft.paidFrom';
 
@@ -8,9 +8,9 @@ const KEY = 'dft.paidFrom';
 export const cardLabel = (d: Pick<DebtRecord, 'name' | 'lender'>) =>
   d.lender ? `${d.lender} · ${d.name}` : d.name;
 
-/** The user's open credit cards, for "Paid from". */
+/** The user's open cards, credit and debit, for "Paid from". */
 export function useOpenCards(): DebtRecord[] {
-  const { data } = useDebts();
+  const { data } = useAllDebts();
   return useMemo(() => (data ?? []).filter((d) => d.type === 'card' && !d.closed), [data]);
 }
 

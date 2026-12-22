@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker (user app + admin app) |
-| Version described | 2.0 with the F · Midnight Minimal redesign (live), plus Events, Edit spend and Split in the bottom bar (built 22 Dec, branch `claude/events`, not yet applied), plus offline sync (built 24 Dec, branch `claude/glass-undo`, not yet applied; §3.24), plus Add/Edit form parity (built 25 Dec, branch `claude/form-parity`, not yet applied; §3.25) |
-| Document date | 20 December 2026, updated 25 December 2026 |
+| Version described | 2.0 with the F · Midnight Minimal redesign (live), plus Events, Edit spend and Split in the bottom bar (built 22 Dec, branch `claude/events`, not yet applied), plus offline sync (built 24 Dec, branch `claude/glass-undo`, not yet applied; §3.24), plus Add/Edit form parity (built 25 Dec, branch `claude/form-parity`, not yet applied; §3.25), plus Cards, Others, Home, Spending, the + menu and Rent & bills (built 26 Dec, branch `claude/cards-home-sprint`, not yet applied; §3.26) |
+| Document date | 20 December 2026, updated 26 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin console at `/admin/`) |
 | Status | Describes what is built today. Section 9 (the F redesign) is built and applied; the navigation, Home and tour rows in section 3 describe the app after it. See also `SRS.md` and `BFRD.md`. |
 | Rule of precedence | **The code is the final word.** Where an older document disagrees with the code, this document follows the code and says so (see section 8.2). |
@@ -259,7 +259,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 
 | ID | Requirement |
 |---|---|
-| FR-HOME-01 | Home shows, top to bottom: (1) a greeting by time of day with the first name ("Good morning, Asha"), (2) the announcement, (3) the sample-data note, (4) habit banners, (5) the evening spend banner, then three blocks: (6) **safe to spend today** with a full-width lime "Add an expense" button, (7) the **debt-free card**, (8) **Due now**. The payoff chart, stat tiles, progress card and monthly summary are on Debts (FR-HOME-10, -11, -13, -18). (Before the F redesign Home had 16 parts, including those and the money tools.) |
+| FR-HOME-01 | Home shows, top to bottom: (1) a greeting by time of day with the first name ("Good morning, Asha"), (2) the announcement, (3) the sample-data note, (4) habit banners, (5) the evening spend banner, then four blocks: (6) **safe to spend today** with a full-width lime "Add an expense" button, (7) **Monthly expenditure** (FR-HOME-20), (8) **Due now**, (9) the **debt-free card**. The payoff chart, stat tiles, progress card and monthly summary are on Debts (FR-HOME-10, -11, -13, -18). (Before the F redesign Home had 16 parts, including those and the money tools.) |
 | FR-HOME-02 | **Announcement:** when the admin has set one, it shows at the top for all users. |
 | FR-HOME-03 | **Habit banners:** on salary day a banner prompts the user to pay debts and set aside savings; on the Money Date day a banner invites the user to do the Money Date. |
 | FR-HOME-04 | **Evening banner:** after the evening reminder time (7 PM or 8 PM, set in Reminders), if no spend was logged today, Home asks "Did you spend anything today?" with "Add today's spend" and "Nothing today". |
@@ -275,9 +275,10 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-HOME-14 | **Money tools:** shown only on the empty Home (no debts yet): shortcuts to Spending, Monthly report, Money rules, Loan payoff, Small expenses, Salary hike, EMI calculator, Prepayment calculator, Money Date, Learn; flagged tools hidden when off. With debts, the same tools are on More › Tools and learning and More › Money. |
 | FR-HOME-15 | **Due now** list: one row per debt due this month, each with its icon, name, amount and status ("Overdue · 3 days late", "22 Dec · in 2 days", "Paid · 5 Dec"). Unpaid rows have **Mark paid** ("Received" for money lent), which pays the full amount due. Tapping a row opens the debt's details, where Record payment (any amount) is. Each payment shows once. |
 | FR-HOME-16 | Due now orders debts overdue first, then upcoming, then paid, and by date within each. |
-| FR-HOME-17 | Due now ends with investments and premiums due in the next 15 days, each with Mark paid. |
+| FR-HOME-17 | Due now ends with investments and premiums due in the next 15 days, each with Mark paid. Personal rent and bills that are overdue or due this month come first in the list (FR-BILL-05). |
 | FR-HOME-18 | **Monthly summary** (on Debts, at the bottom): a table of this month's figures with a "Copy summary" button that copies plain text. |
 | FR-HOME-19 | **Empty state:** with no debts, Home shows "No debts yet" with "Add first debt" and "Load sample data". |
+| FR-HOME-20 | (26 Dec) **Monthly expenditure:** six bars, one per salary month, this month highlighted, the amount above each. Counts Needs and Wants, not money put in the Savings jar. Hidden until there is a spend. Rule BR-SPEND-06. |
 
 ### 3.4 Debts (DEBT)
 
@@ -286,7 +287,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-DEBT-01 | A debt has one of seven types: Loan / EMI, Gold loan, Credit card, Chitty / Kuri, Pay Later, Money lent, Money borrowed. |
 | FR-DEBT-02 | Sub-types: Loan — home, vehicle, personal, education, phone, co-operative, other. Chitty — KSFE, private. Pay Later — Amazon, Flipkart, Simpl, LazyPay, other. |
 | FR-DEBT-03 | Fields per type (\* = required): **Loan:** sub-type, name\*, lender, balance\*, rate, EMI or tenure (EMI is worked out from tenure if left blank), due day\*, notes. **Gold:** name\*, lender, balance\*, rate, monthly interest (worked out as balance × rate ÷ 1200 if blank), renewal date, due day, notes. **Card:** name\*, bank, limit\*, balance\*, minimum due, rate, due day\*, statement day, notes. **Chitty:** sub-type, name\*, instalment\*, total months\*, months paid, chitty value, prize taken, due day\*, notes. **Pay Later:** sub-type, name\*, balance\*, due date\*, notes. **Lent:** name\*, amount\*, expected-back date, notes. **Borrowed:** name\*, amount\*, rate, due date, notes. |
-| FR-DEBT-04 | Adding a **new card** asks only: name\*, bank, limit\*, rate, statement day\*, due day\*, notes. After saving, a toast "Card added…" offers "Add current bill". Editing a card shows all card fields. |
+| FR-DEBT-04 | (Credit or Debit is asked first: FR-CARD-05.) Adding a **new credit card** asks only: name\*, bank, limit\*, rate, statement day\*, due day\*, notes. After saving, a toast "Card added…" offers "Add current bill". Editing a card shows all card fields. |
 | FR-DEBT-05 | Validation: required fields must be filled; no negative numbers; due day and statement day 1–31; rate 0–60%. Errors show next to the field. |
 | FR-DEBT-06 | For a chitty, months paid is capped at total months and the balance is (total months − months paid) × instalment. |
 | FR-DEBT-07 | **Card bill:** from the day after the statement day, a prompt asks the user to enter the bill. The bill sheet is prefilled with what the card owed plus spends logged on that card since. Saving sets the balance, minimum due and the "last bill entered" date. |
@@ -296,7 +297,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-DEBT-11 | Each debt can be edited, closed, reopened and deleted (delete asks to confirm). Its payment history is shown. |
 | FR-DEBT-12 | **Payoff plan** (`payoff` flag): choose Avalanche or Snowball; set extra from ₹0 to ₹50,000 in steps of ₹500; see the debt-free date, total interest, the order debts close, and a comparison table of both strategies and minimums only. |
 | FR-DEBT-13 | **Breakdown** (`breakdown` flag): totals by type, by lender (top 8), and a monthly interest cost table; rates of 24% or more are shown in red. |
-| FR-DEBT-14 | **Cards view** (`cards` flag): total card usage with a 30% marker; for each card its level (Good / Caution / High), the minimum to pay, and the interest charged if only the minimum is paid. |
+| FR-DEBT-14 | **Cards view** (`cards` flag; layout since 26 Dec in FR-CARD-04): for credit cards, total card usage with a 30% marker; for each card its level (Good / Caution / High), the minimum to pay, and the interest charged if only the minimum is paid. |
 | FR-DEBT-15 | Money lent is shown under "Money to collect" and is not counted in total owed or the payoff plan. |
 | FR-DEBT-16 | Money lent and borrowed can also be created from Split's "Track in Debts" (FR-SPLIT-08). |
 
@@ -334,9 +335,9 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | ID | Requirement |
 |---|---|
 | FR-SPEND-01 | Logging a spend takes two taps after typing the amount: type the amount, tap a category, done. Date defaults to today; note is optional. |
-| FR-SPEND-02 | Categories: **Needs** — Rent, Groceries, Petrol, Bills, Health; **Wants** — Tea/snacks, Eating out, Shopping, Fun, Other; **Savings** — Saved; plus each fund. |
-| FR-SPEND-03 | "Paid from" is one dropdown with "Savings / bank", each open credit card, and a group "Shop tabs" listing open tabs. The last choice is remembered on the device (`dft.paidFrom`). |
-| FR-SPEND-04 | A spend paid by card is recorded against that card for the next bill prefill, but **does not change the card balance** immediately. |
+| FR-SPEND-02 | Categories: **Needs** — Rent, Groceries, Petrol, Bills, Health; **Wants** — Tea/snacks, Eating out, Shopping, Fun, Others; **Savings** — Saved; plus each fund. |
+| FR-SPEND-03 | "Paid from" is one dropdown with "Savings / bank", each open card ("Bank · Name · Credit" or "· Debit"), and a group "Shop tabs" listing open tabs. The last choice is remembered on the device (`dft.paidFrom`). |
+| FR-SPEND-04 | A spend paid by credit card is recorded against that card for the next bill prefill, but **does not change the card balance** immediately. |
 | FR-SPEND-05 | A spend can be on a card or on a shop tab, never both. |
 | FR-SPEND-06 | **Offline:** the spend is saved in the sync queue on the device (per user) with its own id and shown with a "Waiting to sync" tag. The queue retries every 30 seconds while changes wait, when back online and whenever the app comes back to the front. If the server says the spend already exists, it counts as sent (no duplicates). See §3.24. |
 | FR-SPEND-07 | The Spending page shows safe to spend, spent so far by jar, the salary cycle dates, and "Where the money went" for the current cycle by category. |
@@ -594,7 +595,7 @@ Added 22 Dec 2026 from the v2.1 addendum §1 (addendum ids FR-CAUSE-01…07, BR-
 
 | ID | Requirement |
 |---|---|
-| FR-EV-01 | (FR-CAUSE-01) An event has a name\* (1–60), a type (Travel, Medical, Wedding, Festival, Home repair, Education, Other; default Other), a start date\* (default today), an optional end date (not before the start), an optional budget (0 to 1,000,000,000) and optional notes (≤ 300). It is open or closed. Events are personal: never shared with Split or Business. At most **50 open events** per user (message `event_limit`); reopening a closed event counts. |
+| FR-EV-01 | (FR-CAUSE-01) An event has a name\* (1–60), a type (Travel, Medical, Wedding, Festival, Home repair, Education, Others; none is picked at first and one must be), a start date\* (default today), an optional end date (not before the start), an optional budget (0 to 1,000,000,000) and optional notes (≤ 300). It is open or closed. Events are personal: never shared with Split or Business. At most **50 open events** per user (message `event_limit`); reopening a closed event counts. |
 | FR-EV-02 | (FR-CAUSE-02) Add an expense has an **Event (optional)** field: None, the open events, then "+ New event…" (opens the event sheet; the new event comes back picked). Opened from an event page, that event is picked. After a save the pick stays for the next spend in the same sheet; it is not remembered after the sheet closes. The toast names the event ("Saved ₹850 to Petrol & travel · Goa trip"). Edit spend can add, change or clear the event. |
 | FR-EV-03 | (FR-CAUSE-03) A spend in an event still counts once, everywhere it counts today: the month, the salary jars, Safe to spend today, card bills, shop tabs and the monthly report. |
 | FR-EV-04 | (FR-CAUSE-04) The Spend page has an **Events** section (`#events`, under Shop tabs) with one card per open event (name, total spent, dates such as "12 – 16 Dec · 9 spends" or "From 2 Dec", and with a budget a bar: good under 85%, caution from 85%, high over 100%, with "₹x left" or "₹x over"). Closed events are folded under "1 closed event". "+ New event" is at the bottom. Empty: "No events yet. Group spends for a hospital visit, trip or wedding." More › Money has an **Events** item that opens it. |
@@ -632,6 +633,26 @@ names FR-FORM-01…05; their wording here follows the design
 | FR-FORM-03 | Delete is inside the Edit form for debts, investments, goals, split expenses, shop tabs and spend funds (funds gain an Edit form), not on detail screens or one-tap × buttons. Business project delete stays on its Settings tab and needs the project name typed (trimmed, any case). |
 | FR-FORM-04 | Every payment can be edited and deleted from its own Edit form (tap its row): debt, investment, shop tab, business bill and order payments. Amount limits count the payment being edited as unpaid. Debt balances are worked out again on the server (`update_debt_payment`). Edits save at once and sync later through the offline queue; an edit of a payment deleted elsewhere shows in "Couldn't sync". Deleting a debt payment or a business bill payment offers Undo for 5 s; the delete waits on the phone meanwhile. |
 | FR-FORM-05 | Owner-only controls (split group name and member removal; business project fields) show disabled to others with "Only the owner can change this.", and the server refuses them. Removing a split member or business partner who has entries keeps the button and shows an inline error on that row. Every form footer fits a 320 px phone in Malayalam. |
+
+### 3.26 Cards, Others, Spending pills, + menu, Rent & bills
+
+Added 26 Dec 2026. Design: `docs/superpowers/specs/2026-12-26-cards-home-sprint-design.md`.
+**Status: all done** (branch `claude/cards-home-sprint`).
+
+| ID | Requirement |
+|---|---|
+| FR-CARD-04 | One list, **Cards**, with every card drawn as a card and a **Credit** or **Debit** pill. Credit shows bank, name, bill, due text, "% of limit used" and a meter; tapping opens the detail (with minimum due, limit and interest). Debit shows bank, name, "Spent this month" and "Pays from savings · No bill"; tapping opens Edit card. Pay bill, Enter this month's bill, Add current bill and Edit are under the card. The three usage tiles count credit cards only and hide when there are none. |
+| FR-CARD-05 | **Add a Card** and **Edit card** ask Credit or Debit first. Debit asks for name, bank and notes. Credit asks for what it asked before. Credit → Debit only at ₹0; otherwise "Pay off this card's {x} bill first, then switch it to Debit." and nothing is saved. Debit → Credit any time, at balance ₹0, with limit, statement day and due day required. Spends keep their link to the card. |
+| FR-CARD-06 | A **debit card is never a debt**: not in the debt-free date, totals, usage, dues, calendar, reminders, the report's debts or the admin totals. A spend paid with one changes no balance. |
+| FR-OTH-01 | Picking **Others** as a spend category, loan or Pay Later type, goal, event, Split expense or Business expense shows "Describe it \*". Saving it blank shows "Add a short description for Others." Spaces only is blank. Other spend categories still save in one tap; Others with a note already typed saves at once. Old records are asked when next edited. Shop tab purchases filed under Others by the app do not ask. |
+| FR-SPEND-13 | Under Safe to spend, Spending has three pills: **Shop tabs**, **Events** (each scrolls to its section) and **Add expense +**. |
+| FR-NAV-15 | The **+** menu shows an icon and a one-line description beside each option, and has **Rent & bills**. More › Money starts with **Add a Card** (hidden with the `cards` flag) and **Rent & bills**. |
+| FR-BILL-01 | **Rent & bills** the person pays: type (Rent, Electricity, Water, Gas, Internet, Phone, Others), name\*, details (required for Others), amount\*, frequency (monthly, every 2 months, quarterly, yearly) and first due date\*. Personal ones are on `/bills`; a Business project has its own on its Expenses tab. At most 50 per person and 50 per project. |
+| FR-BILL-02 | **Mark paid** shows the amount, filled from last time and editable; the amount paid becomes the next one shown. It moves the bill to its next date, with Undo. Two phones can't record the same payment twice. |
+| FR-BILL-03 | A personal payment is saved as a Needs spend from savings / bank (category Rent, or Bills for the rest). A project payment is saved as a fully paid expense (category Others, described by the bill's name) with a "Paid by" partner. |
+| FR-BILL-04 | **Reminders** 2 days before, on the day, then every day until marked paid, at the person's reminder time: in the bell, and on the phone when notifications are on. A project's bill reminds every linked partner. A closed project reminds nobody. |
+| FR-BILL-05 | Overdue bills and those due this month show in Home's Due now (personal only). In a closed or locked project, bills are read-only. |
+| FR-BILL-06 | Bills work offline and are in the backup, restore and erase. |
 
 ---
 
@@ -759,6 +780,8 @@ These rules live in `packages/core` (a copy is used by the Edge Functions in `su
 | BR-SPEND-03 | **Safe to spend today** = floor((Needs + Wants − the larger of 0 and (monthly minimums − Debt jar) − spent on Needs and Wants this cycle − unspent fund money) ÷ days left in cycle, including today). Never below ₹0. Example: Needs + Wants ₹40,000, minimums exceed the Debt jar by ₹2,000, spent ₹18,000, unspent funds ₹4,000, 12 days left → floor(16,000 ÷ 12) = ₹1,333. |
 | BR-SPEND-04 | Spends in the "Saved" category count as saving, not spending. |
 | BR-SPEND-05 | A spend on a card does not change the card balance; it is added to the next bill prefill. |
+| BR-SPEND-06 | **Monthly expenditure** = Needs + Wants spent in a salary cycle (BR-SPEND-01), for this cycle and the five before. A cycle is named after the month it starts in, or the next month when the salary day is after the 15th. Example: salary day 25, the cycle from 25 Nov is "Dec". |
+| BR-BILL-01 | **Next due date** = first due date + times paid × months between payments; a day past the month's end uses its last day. Example: first due 31 Jan, monthly, paid once → 28 Feb. Changing the date or the frequency sets times paid to 0. |
 | BR-HAB-01 | **Salary-day streak** counts consecutive months with a debt payment within 3 days of salary day. |
 | BR-HAB-02 | Money Date has 6 steps. |
 
@@ -1071,7 +1094,7 @@ something the code doesn't do; read them as the right-hand column. `SRS.md` §8.
 |---|---|---|
 | FR-ONB-08 | The tour points at five marked elements | Stop 5 points at the More tab link |
 | FR-UX-03 | Red only for late | Warnings use amber; the armed (confirm) delete button is also red |
-| FR-UX-06 | Home shows only three things | Three blocks, plus the greeting and any banners (announcement, sample note, habit, evening) |
+| FR-UX-06 | Home shows only three things | Four blocks since 26 Dec (Monthly expenditure added at the owner's request), plus the greeting and any banners (announcement, sample note, habit, evening) |
 | FR-REM-08 | Renewal reminders for gold loans and insurance | Gold loans only |
 | BR-DEBT-04 | Gold is a lump-sum type | The lump-sum types are Pay Later, Money lent and Money borrowed |
 | BR-BIZ-03 | Pending = billed − received | Worked out per order |

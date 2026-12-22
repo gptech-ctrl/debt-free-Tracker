@@ -68,6 +68,7 @@ export async function fetchDebts(client: DftClient, userId: string): Promise<Deb
 export type DebtForm = Partial<Record<DebtField, string>> & {
   type: DebtType;
   prizeTaken?: boolean;
+  cardKind?: 'credit' | 'debit';
 };
 export type DebtField =
   | 'sub'
@@ -159,9 +160,18 @@ export const DEBT_FIELDS: Record<DebtType, readonly (readonly [DebtField, boolea
 /** A card's optional "Bill details": blank is no bill yet (balance 0). */
 export const CARD_BILL_FIELDS: ReadonlySet<DebtField> = new Set<DebtField>(['balance', 'minDue']);
 
+const DEBIT_FIELDS: readonly (readonly [DebtField, boolean])[] = [
+  ['name', true],
+  ['lender', false],
+  ['notes', false],
+];
+
 /** The form's fields, in order; Add and Edit are the same. */
-export function debtFields(type: DebtType): readonly (readonly [DebtField, boolean])[] {
-  return DEBT_FIELDS[type];
+export function debtFields(
+  type: DebtType,
+  cardKind?: 'credit' | 'debit',
+): readonly (readonly [DebtField, boolean])[] {
+  return cardKind === 'debit' ? DEBIT_FIELDS : DEBT_FIELDS[type];
 }
 
 export const SUB_TYPES: Partial<Record<DebtType, readonly string[]>> = {
@@ -186,7 +196,8 @@ const NUMERIC: ReadonlySet<DebtField> = new Set([
   'statementDay',
 ]);
 
-export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg' | 'err_min';
+export type DebtFormError =
+  'err_req' | 'err_day' | 'err_rate' | 'err_neg' | 'err_min' | 'err_other';
 
 /** Validate and turn form values into a debts row (§7.2 validation and auto-fill). */
 export function debtFormToRow(
@@ -194,8 +205,10 @@ export function debtFormToRow(
 ):
   | { ok: true; row: Omit<TablesInsert<'debts'>, 'user_id'> }
   | { ok: false; error: DebtFormError; field: DebtField } {
-  const fields = debtFields(f.type);
-  const v = (k: DebtField) => (f[k] ?? '').trim();
+  const fields = debtFields(f.type, f.cardKind);
+  const has = (k: DebtField) => fields.some(([x]) => x === k);
+  // What was typed in a field that is now hidden (credit switched to debit) doesn't count.
+  const v = (k: DebtField) => (has(k) ? (f[k] ?? '').trim() : '');
   const num = (k: DebtField): number | null => (v(k) === '' ? null : Number(v(k)));
   for (const [k, req] of fields)
     if (req && v(k) === '' && !(f.type === 'chitty' && k === 'balance'))
@@ -216,8 +229,8 @@ export function debtFormToRow(
   const minDue = num('minDue');
   if (f.type === 'card' && minDue !== null && minDue > (num('balance') ?? 0))
     return { ok: false, error: 'err_min', field: 'minDue' };
+  if (v('sub') === 'other' && !v('notes')) return { ok: false, error: 'err_other', field: 'notes' };
 
-  const has = (k: DebtField) => fields.some(([x]) => x === k);
   let balance = num('balance') ?? 0;
   let emiV = has('emi') ? num('emi') : null;
   const tenure = has('tenure') ? num('tenure') : null;
@@ -255,6 +268,7 @@ export function debtFormToRow(
       due_date: has('dueDate') ? v('dueDate') || null : null,
       statement_day: has('statementDay') ? stmt : null,
       notes: v('notes') || null,
+      card_kind: f.type === 'card' ? (f.cardKind ?? 'credit') : null,
     },
   };
 }
@@ -285,6 +299,7 @@ export function debtToForm(d: DebtRecord): DebtForm {
     statementDay: s(d.statementDay),
     notes: s(d.notes),
     prizeTaken: d.prizeTaken,
+    ...(d.type === 'card' ? { cardKind: d.cardKind ?? 'credit' } : {}),
   };
 }
 

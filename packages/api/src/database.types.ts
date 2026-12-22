@@ -218,6 +218,7 @@ export type Database = {
           updated_at: string;
           supplier: string | null;
           due_date: string | null;
+          note: string | null;
         };
         Insert: {
           id?: string;
@@ -235,6 +236,7 @@ export type Database = {
           updated_at?: string;
           supplier?: string | null;
           due_date?: string | null;
+          note?: string | null;
         };
         Update: {
           id?: string;
@@ -252,6 +254,7 @@ export type Database = {
           updated_at?: string;
           supplier?: string | null;
           due_date?: string | null;
+          note?: string | null;
         };
         Relationships: [];
       };
@@ -720,6 +723,7 @@ export type Database = {
           updated_at: string;
           statement_day: number | null;
           last_bill_on: string | null;
+          card_kind: string | null;
         };
         Insert: {
           id?: string;
@@ -753,6 +757,7 @@ export type Database = {
           updated_at?: string;
           statement_day?: number | null;
           last_bill_on?: string | null;
+          card_kind?: string | null;
         };
         Update: {
           id?: string;
@@ -786,6 +791,7 @@ export type Database = {
           updated_at?: string;
           statement_day?: number | null;
           last_bill_on?: string | null;
+          card_kind?: string | null;
         };
         Relationships: [];
       };
@@ -850,6 +856,7 @@ export type Database = {
           is_sample: boolean;
           created_at: string;
           updated_at: string;
+          note: string | null;
         };
         Insert: {
           id?: string;
@@ -866,6 +873,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          note?: string | null;
         };
         Update: {
           id?: string;
@@ -882,6 +890,7 @@ export type Database = {
           is_sample?: boolean;
           created_at?: string;
           updated_at?: string;
+          note?: string | null;
         };
         Relationships: [];
       };
@@ -1266,6 +1275,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      recurring_bills: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          project_id: string | null;
+          kind: string;
+          name: string;
+          details: string | null;
+          amount: number;
+          every_months: number;
+          start_date: string;
+          paid_count: number;
+          last_entry: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string | null;
+          project_id?: string | null;
+          kind: string;
+          name: string;
+          details?: string | null;
+          amount: number;
+          every_months: number;
+          start_date: string;
+          paid_count?: number;
+          last_entry?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string | null;
+          project_id?: string | null;
+          kind?: string;
+          name?: string;
+          details?: string | null;
+          amount?: number;
+          every_months?: number;
+          start_date?: string;
+          paid_count?: number;
+          last_entry?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       spend_events: {
         Row: {
           id: string;
@@ -1348,6 +1405,7 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          note: string | null;
         };
         Insert: {
           id?: string;
@@ -1361,6 +1419,7 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          note?: string | null;
         };
         Update: {
           id?: string;
@@ -1374,6 +1433,7 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          note?: string | null;
         };
         Relationships: [];
       };
@@ -1682,6 +1742,27 @@ export type Database = {
           total_count: number;
           match_count: number;
         }[];
+      };
+      bill_pay: {
+        Args: {
+          p_id: string;
+          p_paid_count: number;
+          p_entry: string;
+          p_amount: number;
+          p_paid_by?: string;
+          p_paid_on?: string;
+          p_pay?: string;
+        };
+        Returns: Json;
+      };
+      bill_unpay: {
+        Args: {
+          p_id: string;
+          p_paid_count: number;
+          p_entry: string;
+          p_amount: number;
+        };
+        Returns: Json;
       };
       bpt_copy_project: {
         Args: {

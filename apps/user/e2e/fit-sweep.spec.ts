@@ -29,6 +29,8 @@ const SCREENS = [
   '/notifications',
   '/sync',
   '/spend',
+  '/bills',
+  '/more',
   '/report',
   '/money-date',
   '/profile',
@@ -104,6 +106,32 @@ async function signIn(page: Page, lang: string) {
   });
   sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
   seedTab(sb, u.id);
+  // Rent with long words, on Rent & bills and in Home's Due now.
+  sb.rows('recurring_bills').push({
+    id: 'fit-bill',
+    user_id: u.id,
+    project_id: null,
+    kind: 'rent',
+    name: 'House rent for the flat near the railway station',
+    details: 'Paid to Sree Krishna Menon by bank transfer',
+    amount: 1234567,
+    every_months: 1,
+    start_date: '2026-11-28',
+    paid_count: 0,
+    last_entry: null,
+  });
+  // A debit card on the Cards page. Very long names are cut on purpose; cards.spec.ts checks those.
+  sb.rows('debts').push({
+    id: 'fit-debit',
+    user_id: u.id,
+    type: 'card',
+    card_kind: 'debit',
+    name: 'Salary account for the household',
+    lender: 'South Indian Bank',
+    balance: 0,
+    closed: false,
+    created_at: '2026-12-01T00:00:00Z',
+  });
   // A long inbox line with an unread count on the bell.
   sb.rows('app_notifications').push({
     id: 1,

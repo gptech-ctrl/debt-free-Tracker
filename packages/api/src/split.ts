@@ -212,6 +212,8 @@ export interface ExpenseDraft {
   category: SplitCategory;
   mode: SplitMode;
   parts: Record<string, number>;
+  /** What Others was for; left out: the saved one stays. */
+  note?: string | null;
 }
 
 /** The expense row as it is stored, for the save and for telling our own landed send apart. */
@@ -222,6 +224,7 @@ export const expenseRow = (d: ExpenseDraft) => ({
   spent_on: d.date,
   category: d.category,
   mode: d.mode,
+  ...(d.note === undefined ? {} : { note: d.note?.trim() || null }),
 });
 
 /** Each member's share of an expense, as it is stored. */

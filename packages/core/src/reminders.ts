@@ -4,6 +4,7 @@ import {
   daysBetween,
   dueOn,
   parseDate,
+  parseLocalISODate,
   toLocalISODate,
   type ISODate,
 } from './dates.ts';
@@ -82,6 +83,14 @@ export interface ReminderInput {
     projectId: string;
     due: ISODate;
     left: number;
+  }[];
+  /** Rent and utility bills to pay, mine and my open projects', with the next due date. */
+  recurring?: {
+    id: string;
+    name: string;
+    amount: number;
+    due: ISODate;
+    project?: { id: string; name: string };
   }[];
 }
 
@@ -262,6 +271,23 @@ export function remindersDue(
       amount: b.left,
       days: n,
       url: `/business/${b.projectId}/expenses?show=topay`,
+    });
+  }
+
+  // Always 2 days before, on the day, then every day until paid; logged by the day it is sent.
+  for (const { id, name, amount, due, project } of input.recurring ?? []) {
+    const n = daysBetween(today, parseLocalISODate(due));
+    if (n > 2 || n === 1) continue;
+    out.push({
+      kind: n < 0 ? 'overdue' : 'due',
+      logKind: 'due',
+      refType: 'bill',
+      refId: id,
+      dueDate: toLocalISODate(today),
+      name: project ? `${name} · ${project.name}` : name,
+      amount,
+      days: n,
+      url: project ? `/business/${project.id}/expenses` : '/bills',
     });
   }
   return out;

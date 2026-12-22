@@ -30,6 +30,8 @@ test('an empty account: samples load, six stops, then clear them', async ({ page
   await expect.poll(() => sb.rows('debts').filter((d) => d.is_sample).length).toBeGreaterThan(0);
   await expect(page).toHaveURL(/\/$/);
   await expect(tourCard(page, 1)).toContainText('Your debt-free date');
+  // It scrolls to the debt-free card, the last block on Home.
+  await expect(page.locator('[data-tour="debtfree"]')).toBeInViewport({ ratio: 1 });
   // Focus moves to the card, so the keyboard works straight away.
   await expect(tourCard(page, 1)).toBeFocused();
 

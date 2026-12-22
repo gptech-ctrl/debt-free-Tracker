@@ -6,6 +6,7 @@ import {
   cycleBack,
   fundUse,
   jarBudget,
+  monthlySpend,
   safeToSpend,
   salaryCycle,
   type Debt,
@@ -46,6 +47,41 @@ describe('salary cycle', () => {
     expect(cleanSalaryDay(15)).toBe(15);
     expect(ymd(cycleBack(D(2026, 12, 16), 1, 1).start)).toBe('2026-11-1');
     expect(ymd(cycleBack(D(2027, 1, 5), 1, 1).start)).toBe('2026-12-1');
+  });
+});
+
+describe('monthly spend', () => {
+  it('gives the last six salary months, oldest first, without savings', () => {
+    const spends = [
+      ex(100, 'needs', 'rent', '2026-11-25'),
+      ex(40, 'wants', 'tea', '2026-12-22'),
+      ex(500, 'savings', 'saved', '2026-12-01'),
+      ex(7, 'wants', 'tea', '2026-11-24'),
+    ];
+    const r = monthlySpend(spends, D(2026, 12, 22), 25);
+    expect(r.map((x) => ymd(x.month))).toEqual([
+      '2026-7-1',
+      '2026-8-1',
+      '2026-9-1',
+      '2026-10-1',
+      '2026-11-1',
+      '2026-12-1',
+    ]);
+    expect(r.map((x) => x.total)).toEqual([0, 0, 0, 0, 7, 140]);
+    expect([ymd(r[5]!.start), ymd(r[5]!.end)]).toEqual(['2026-11-25', '2026-12-25']);
+  });
+  it('never repeats a month name, whatever the salary day', () => {
+    const names = (day: number) =>
+      monthlySpend([], D(2027, 3, 31), day, 6).map((x) => x.month.getMonth() + 1);
+    expect(names(15)).toEqual([10, 11, 12, 1, 2, 3]);
+    for (const day of [16, 31]) expect(names(day)).toEqual([11, 12, 1, 2, 3, 4]);
+  });
+  it('uses calendar months without a salary day', () => {
+    const r = monthlySpend([ex(9, 'needs', 'rent', '2026-11-30')], D(2026, 12, 22), null, 2);
+    expect(r).toEqual([
+      { month: D(2026, 11, 1), start: D(2026, 11, 1), end: D(2026, 12, 1), total: 9 },
+      { month: D(2026, 12, 1), start: D(2026, 12, 1), end: D(2027, 1, 1), total: 0 },
+    ]);
   });
 });
 

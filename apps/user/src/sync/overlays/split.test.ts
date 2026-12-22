@@ -41,6 +41,7 @@ const server: GroupRecord[] = splitGroupsFromRows(
         spent_on: '2026-12-02',
         category: 'stay',
         mode: 'equal',
+        note: null,
         created_by: 'a',
         created_at: at,
         updated_at: at,
@@ -155,7 +156,7 @@ describe('split overlay', () => {
     });
     const g = twice(o)[0]!;
     const e = g.expenses.find((x) => x.id === 'e2')!;
-    expect(e).toMatchObject({ title: 'Dinner', amount: 900, paid_by: 'm1' });
+    expect(e).toMatchObject({ title: 'Dinner', amount: 900, paid_by: 'm1', note: null });
     expect(e.shares).toHaveLength(3);
     expect(e.parts).toEqual({ m1: 1, m2: 1, m3: 1 });
     // I paid 3,900 and owe 1,300 of it.
@@ -175,6 +176,15 @@ describe('split overlay', () => {
       ['m1', 1000],
       ['m2', 1000],
     ]);
+  });
+
+  it('an expense note shows, and stays when the edit carries none', () => {
+    const save = (over: Partial<ExpenseDraft>) =>
+      op('split.expense.save', { id: 'e1', groupId: 'g1', memberIds: ['m1'], draft: draft(over) });
+    const noted = twice(save({ note: ' For Amma ' }));
+    expect(noted[0]!.expenses[0]!.note).toBe('For Amma');
+    expect(twice(save({}), noted)[0]!.expenses[0]!.note).toBe('For Amma');
+    expect(twice(save({ note: null }), noted)[0]!.expenses[0]!.note).toBeNull();
   });
 
   it('deletes an expense, and a payment is added, edited and deleted', () => {

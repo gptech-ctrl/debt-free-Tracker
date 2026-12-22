@@ -593,6 +593,8 @@ export interface BizExpenseDraft {
    * an id made on the phone; the bill's own payment keeps its id and is updated.
    */
   pay: (BillPayDraft & { id: string }) | null;
+  /** What Others was for; left out: the saved one stays. */
+  note?: string | null;
 }
 const money = (x: number) => Math.round(x * 100) / 100;
 /** The bill row as it is stored, for the save and for telling our own landed send apart. */
@@ -605,6 +607,7 @@ export const billRow = (d: BizExpenseDraft) => ({
   receipt_path: d.receipt ?? '',
   supplier: d.supplier.trim().slice(0, 80),
   due_date: d.due ?? '',
+  ...(d.note === undefined ? {} : { note: d.note?.trim() || null }),
 });
 /**
  * Save a bill and its first payment in one database call. `isNew`: create bill `id` (a repeat

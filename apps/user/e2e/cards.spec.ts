@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits } from './fits';
 
-/** Credit cards: "Paid from" on spends, Add expense from the + menu, and the monthly bill. */
+/** Cards: "Paid from" on spends, Add expense from the + menu, the monthly bill, and debit cards. */
 const PW = 'Str0ng!Passw0rd';
 let sb: FakeSupabase;
 let uid: string;
@@ -69,7 +69,7 @@ test('+ → Add expense, paid with a card; the card balance does not change', as
     .click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Amount (₹)').fill('450');
-  await sheet.getByLabel('Paid from').selectOption({ label: 'HDFC Bank · Regalia' });
+  await sheet.getByLabel('Paid from').selectOption({ label: 'HDFC Bank · Regalia · Credit' });
   await sheet.getByRole('button', { name: 'Groceries' }).click();
   await expect(page.getByText('Saved ₹450 · Groceries')).toBeVisible();
   await expect.poll(() => sb.rows('expenses')[0]?.paid_with).toBe('card-1');
@@ -175,7 +175,7 @@ test('Add card shows Bill details (optional) with Current bill and Minimum due, 
 }) => {
   await signIn(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
-  await page.getByRole('button', { name: 'Credit card' }).click();
+  await page.getByRole('button', { name: 'Card', exact: true }).click();
   const sheet = page.getByRole('dialog');
   expect(await formLabels(page)).toEqual(CARD_FORM);
   await expect(sheet.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
@@ -208,7 +208,7 @@ test('Add card shows Bill details (optional) with Current bill and Minimum due, 
   await page.goto('/debts/cards');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Debt or loan' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Credit card', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Card', exact: true }).click();
   await sheet.getByLabel('Name *').fill('Amazon Pay');
   await sheet.getByLabel('Credit limit (₹) *').fill('50000');
   await sheet.getByLabel('Statement date (day of month) *').fill('10');
@@ -293,4 +293,273 @@ test('Edit payment on a card: Full bill counts the payment being edited', async 
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   // Sent once its Undo is over.
   await expect.poll(() => sb.rows('debts')[0]?.balance, { timeout: 10_000 }).toBe(0);
+});
+
+const addDebit = (over: Record<string, unknown> = {}) =>
+  addCard({
+    id: 'debit-1',
+    name: 'Salary account',
+    lender: 'SBI',
+    card_kind: 'debit',
+    balance: 0,
+    original_amount: 0,
+    interest_rate: 0,
+    credit_limit: null,
+    min_due: null,
+    due_day: null,
+    ...over,
+  });
+function addSpend(id: string, amount: number, spent_on: string, paid_with: string) {
+  sb.rows('expenses').push({
+    id,
+    user_id: uid,
+    amount,
+    jar: 'needs',
+    category: 'groceries',
+    note: null,
+    spent_on,
+    paid_with,
+    created_at: `${spent_on}T10:00:00Z`,
+  });
+}
+const patches = () => sb.calls.filter((c) => c.path.startsWith('PATCH /rest/v1/debts')).length;
+const face = (page: Page, name: RegExp) =>
+  page.getByRole('main').getByRole('button', { name }).first();
+/** Cards page → the card's Edit sheet. */
+async function editCard(page: Page) {
+  await page.goto('/debts/cards');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Edit card' })).toBeVisible();
+  return sheet;
+}
+
+test('Add a Card: Debit asks for the name, bank and notes only', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/debts/cards');
+  await page.getByRole('main').getByRole('button', { name: 'Add a Card' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Add a Card' })).toBeVisible();
+  const pill = (name: string) =>
+    sheet.getByRole('group', { name: 'Card type' }).getByRole('button', { name });
+  await expect(pill('Credit')).toHaveAttribute('aria-pressed', 'true');
+  expect(await formLabels(page)).toEqual(CARD_FORM);
+  await sheet.getByLabel('Credit limit (₹) *').fill('5000');
+  await pill('Debit').click();
+  await expect(pill('Debit')).toHaveAttribute('aria-pressed', 'true');
+  expect(await formLabels(page)).toEqual([
+    'Name *',
+    'Bank that issued the card',
+    'Notes (optional)',
+  ]);
+  await expect(sheet.getByText('Spends paid with this card come from your savings.')).toBeVisible();
+  await sheet.getByLabel('Name *').fill('Salary account');
+  await sheet.getByLabel('Bank that issued the card').fill('SBI');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  const toast = page.getByRole('status').filter({ hasText: 'Debit card added.' });
+  await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(toast.getByRole('button', { name: /View plan|Add current bill/ })).toHaveCount(0);
+  await expect.poll(() => sb.rows('debts')[0]?.card_kind).toBe('debit');
+  expect(sb.rows('debts')[0]).toMatchObject({ lender: 'SBI', balance: 0, credit_limit: null });
+});
+
+test('Cards: one list, each card with its pill; tapping opens the bill details or Edit', async ({
+  page,
+}) => {
+  const now = new Date();
+  addCard();
+  addDebit();
+  addSpend('e1', 2000, iso(now), 'debit-1');
+  addSpend('e2', 1200, iso(new Date(now.getFullYear(), now.getMonth(), 1)), 'debit-1');
+  // The salary month starts on the 1st: the day before is last month's.
+  addSpend('e3', 999, iso(new Date(now.getFullYear(), now.getMonth(), 0)), 'debit-1');
+  addSpend('e4', 50, iso(now), 'card-1');
+  await signIn(page);
+  await page.goto('/debts/cards');
+  const credit = face(page, /Regalia/);
+  await expect(credit).toContainText('Credit');
+  await expect(credit).toContainText('₹12,000');
+  await expect(credit).toContainText('6% of limit used');
+  const debit = face(page, /Salary account/);
+  await expect(debit).toContainText('Debit');
+  await expect(debit).toContainText('Spent this month₹3,200');
+  await expect(debit).toContainText('Pays from savings · No bill');
+  // One Pay bill, the credit card's; the usage tiles count that card alone.
+  await expect(page.getByRole('button', { name: 'Pay bill' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Add current bill' })).toHaveCount(0);
+  await expect(page.getByText('₹1,88,000')).toBeVisible();
+
+  const sheet = page.getByRole('dialog');
+  await credit.click();
+  for (const text of ['Credit limit (₹)', 'Minimum due (₹)', '₹399/mo'])
+    await expect(sheet.getByText(text)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await debit.click();
+  await expect(sheet.getByRole('heading', { name: 'Edit card' })).toBeVisible();
+});
+
+test('a card with a bill cannot switch to Debit until the bill is paid', async ({ page }) => {
+  addCard({ balance: 12400, statement_day: 20 });
+  await signIn(page);
+  let sheet = await editCard(page);
+  // A card from before the kind is credit: saving it unchanged sends nothing.
+  await sheet.getByRole('button', { name: 'Credit' }).click();
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sheet).toBeHidden();
+  sheet = await editCard(page);
+  // The saved bill counts, not what is typed.
+  await sheet.getByLabel('Current bill (₹)').fill('0');
+  await sheet.getByRole('button', { name: 'Debit' }).click();
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sheet.getByRole('alert')).toHaveText(
+    "Pay off this card's ₹12,400 bill first, then switch it to Debit.",
+  );
+  await expect(sheet.getByRole('button', { name: 'Debit' })).toBeFocused();
+  expect(patches()).toBe(0);
+  await page.keyboard.press('Escape');
+
+  // Paying in full closes the card; switched to Debit it is back on the Cards page.
+  await page.getByRole('button', { name: 'Pay bill' }).click();
+  await sheet.getByRole('button', { name: 'Full bill · ₹12,400' }).click();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.closed).toBe(true);
+  await page.goto('/debts');
+  await page
+    .getByRole('button', { name: /Regalia/ })
+    .first()
+    .click();
+  sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Debit' }).click();
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.card_kind).toBe('debit');
+  await page.goto('/debts/cards');
+  await expect(face(page, /Regalia/)).toContainText('Debit');
+});
+
+test('a ₹0 card switches to Debit and back to Credit; its spends stay linked', async ({ page }) => {
+  addCard({ balance: 0, min_due: null, statement_day: 20 });
+  addSpend('e1', 300, iso(new Date()), 'card-1');
+  await signIn(page);
+  let sheet = await editCard(page);
+  await sheet.getByRole('button', { name: 'Debit' }).click();
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved/ })).toBeVisible();
+  await expect.poll(() => sb.rows('debts')[0]?.card_kind).toBe('debit');
+  expect(sb.rows('debts')[0]).toMatchObject({ credit_limit: null, statement_day: null });
+
+  sheet = await editCard(page);
+  await sheet.getByRole('button', { name: 'Credit' }).click();
+  for (const [label, value] of [
+    ['Credit limit (₹) *', '90000'],
+    ['Statement date (day of month) *', '18'],
+    ['Due day of the month *', '5'],
+  ] as const) {
+    await sheet.getByRole('button', { name: 'Save changes' }).click();
+    await expect(sheet.getByLabel(label)).toBeFocused();
+    await sheet.getByLabel(label).fill(value);
+  }
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.card_kind).toBe('credit');
+  expect(sb.rows('debts')[0]).toMatchObject({ balance: 0, credit_limit: 90000, due_day: 5 });
+  expect(sb.rows('expenses')[0]!.paid_with).toBe('card-1');
+});
+
+test('switching to Debit when the server has a newer bill: Couldn’t sync, and the bill stays', async ({
+  page,
+}) => {
+  addCard({ balance: 0, min_due: null, statement_day: 20 });
+  await signIn(page);
+  const sheet = await editCard(page);
+  await sheet.getByRole('button', { name: 'Debit' }).click();
+  // Entered on another phone meanwhile.
+  sb.rows('debts')[0]!.balance = 700;
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('main').getByText("Couldn't sync", { exact: true })).toBeVisible();
+  expect(patches()).toBe(1);
+  expect(sb.rows('debts')[0]!.balance).toBe(700);
+  expect(sb.rows('debts')[0]!.card_kind).not.toBe('debit');
+});
+
+test('Paid from names each card’s kind; a debit spend works offline and changes no balance', async ({
+  page,
+  context,
+}) => {
+  addCard();
+  addDebit();
+  await signIn(page);
+  await page.goto('/spend');
+  await expect(page.getByLabel('Paid from').locator('option')).toHaveText([
+    'Savings / bank',
+    'HDFC Bank · Regalia · Credit',
+    'SBI · Salary account · Debit',
+  ]);
+  await context.setOffline(true);
+  await page.getByLabel('Paid from').selectOption({ label: 'SBI · Salary account · Debit' });
+  await page.getByLabel('Amount (₹)').fill('450');
+  await page.getByRole('button', { name: 'Groceries' }).click();
+  await expect(page.getByText('Saved ₹450 · Groceries')).toBeVisible();
+  expect(sb.rows('expenses')).toHaveLength(0);
+  await context.setOffline(false);
+  await expect.poll(() => sb.rows('expenses')[0]?.paid_with).toBe('debit-1');
+  expect(sb.rows('debts').map((d) => d.balance)).toEqual([12000, 0]);
+  await page.goto('/report');
+  await expect(page.getByTestId('rp-source').getByText('SBI · Salary account')).toBeVisible();
+});
+
+test('with only a debit card, every debt screen is as it is with no debts', async ({ page }) => {
+  const main = page.getByRole('main');
+  const paths = ['/', '/debts', '/debts/plan', '/debts/breakdown', '/calendar', '/reminders'];
+  await signIn(page);
+  const before: string[] = [];
+  for (const path of paths) {
+    await page.goto(path);
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(main.locator('[aria-busy="true"]')).toHaveCount(0);
+    before.push(await main.innerText());
+  }
+  addDebit();
+  await page.goto('/debts/cards');
+  await expect(face(page, /Salary account/)).toBeVisible();
+  await expect(page.getByText('Available')).toHaveCount(0);
+  await expect(page.getByRole('meter')).toHaveCount(0);
+  for (const [i, path] of paths.entries()) {
+    await page.goto(path);
+    await expect.poll(() => main.innerText(), path).toBe(before[i]);
+  }
+});
+
+test('a credit card with a due line keeps the card shape at 390px', async ({ page }) => {
+  addCard();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await page.goto('/debts/cards');
+  const face = page.locator('main button', { has: page.getByText('Credit', { exact: true }) });
+  await expect(face).toContainText(/due/i);
+  const ratio = await face.evaluate((e: HTMLElement) => e.offsetWidth / e.offsetHeight);
+  expect(ratio).toBeGreaterThan(1.57);
+});
+
+test('a 120-character name fits at 320px in Malayalam, and the pill stays whole', async ({
+  page,
+}) => {
+  const name = 'ശമ്പള അക്കൗണ്ട് കാർഡ് '.repeat(6).slice(0, 120);
+  addCard({ name, lender: name });
+  addDebit({ name, lender: name });
+  sb.users[0]!.lang = 'ml';
+  await page.addInitScript(() => localStorage.setItem('dft.lang', 'ml'));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/signin');
+  await page.locator('input[type=password]').fill(PW);
+  await page.locator('input[name=identifier], input[type=text]').first().fill('asha@example.com');
+  await page.locator('form button[type=submit]').click();
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await page.goto('/debts/cards');
+  for (const kind of ['ക്രെഡിറ്റ്', 'ഡെബിറ്റ്']) {
+    const pill = page.locator('main button').getByText(kind, { exact: true });
+    await pill.scrollIntoViewIfNeeded();
+    await expect(pill).toBeInViewport({ ratio: 1 });
+    expect(await pill.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  }
+  await expectFits(page.getByRole('main'));
 });

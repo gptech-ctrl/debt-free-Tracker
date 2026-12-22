@@ -53,6 +53,16 @@ test('dashboard, users, detail with actions and audit', async ({ page }) => {
     due_day: 5,
     closed: false,
   });
+  // A debit card is not a debt.
+  sb.rows('debts').push({
+    id: 'd2',
+    user_id: asha.id,
+    type: 'card',
+    card_kind: 'debit',
+    name: 'Salary account',
+    balance: 0,
+    closed: false,
+  });
   await signIn(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await expect(page.getByText('Admins: 1')).toBeVisible();
@@ -74,6 +84,7 @@ test('dashboard, users, detail with actions and audit', async ({ page }) => {
   await expect(
     page.getByRole('cell', { name: 'SBI home loan' }).or(page.getByText('SBI home loan')),
   ).toBeVisible();
+  await expect(page.getByText('Salary account')).toHaveCount(0);
   expect(sb.audit).toContainEqual({ action: 'view_user', target: asha.id });
 
   await page.getByRole('button', { name: 'Temporary password' }).click();

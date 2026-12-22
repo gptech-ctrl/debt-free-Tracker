@@ -38,6 +38,7 @@ import {
   useToast,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { BillList } from '../bills/BillList';
 import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { supabase } from '../lib/supabase';
@@ -317,7 +318,15 @@ function Project() {
       )}
       <Routes>
         <Route index element={<Overview p={p} />} />
-        <Route path="expenses" element={<Expenses p={p} />} />
+        <Route
+          path="expenses"
+          element={
+            <>
+              <Expenses p={p} />
+              <BillList project={p} />
+            </>
+          }
+        />
         <Route path="products" element={<Products p={p} />} />
         <Route path="orders" element={<Orders p={p} />} />
         <Route path="settle" element={<Settle p={p} />} />
@@ -546,7 +555,7 @@ function Expenses({ p }: { p: ProjectRecord }) {
   const who = (ids: readonly string[]) =>
     [...new Set(ids)].map((x) => partnerName(p, x, you)).join(', ');
   const sub = (e: BillRecord) => {
-    const cat = t(`bz_c_${e.category}` as Key);
+    const cat = t(`bz_c_${e.category}` as Key) + (e.note ? ` · ${e.note}` : '');
     if (e.status === 'unpaid')
       return [e.supplier || cat, e.due_date ? t('bl_due_d', { d: day(e.due_date) }) : null]
         .filter(Boolean)

@@ -295,6 +295,7 @@ test('an event created offline can take a spend offline', async ({ page, context
   await page.getByRole('button', { name: '+ New event' }).click();
   const ev = page.getByRole('dialog', { name: 'New event' });
   await ev.getByLabel('Name *').fill('Cousin wedding');
+  await ev.getByRole('button', { name: 'Travel' }).click();
   await ev.getByRole('button', { name: 'Create event' }).click();
   await expect(ev).toBeHidden({ timeout: 500 });
   const section = page.getByRole('region', { name: 'Events' });

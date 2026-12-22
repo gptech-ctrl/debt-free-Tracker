@@ -1,8 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { formatMoney } from '../lib/money';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { toLocalISODate, amountDue, startOfDay } from '@dft/core';
+import { toLocalISODate, amountDue, isDebitCard, startOfDay } from '@dft/core';
 import {
   fetchDebts,
   fetchPlanSettings,
@@ -35,7 +35,8 @@ const db = () => {
 
 export const debtsKey = (uid: string | undefined) => ['debts', uid] as const;
 
-export function useDebts() {
+/** Every saved row, debit cards included. Only for screens that list or name cards. */
+export function useAllDebts() {
   const { session } = useAuth();
   const uid = session?.user.id;
   const q = useQuery({
@@ -45,6 +46,13 @@ export function useDebts() {
   });
   // With the changes still waiting on this phone shown over it.
   return { ...q, data: useOverlaid('debts', q.data) };
+}
+
+/** What the user owes or is owed: a debit card is not a debt. */
+export function useDebts() {
+  const q = useAllDebts();
+  const data = useMemo(() => q.data?.filter((d) => !isDebitCard(d)), [q.data]);
+  return { ...q, data };
 }
 
 export function usePlanSettings() {
@@ -116,13 +124,16 @@ export function useDebtActions() {
         { rows: [id], creates: [id], label: label(row) },
       );
       if (!op) return false;
+      const debit = row.card_kind === 'debit';
       // "Card added. Add its current bill now…" only when that is the next step.
-      toast.show(t(row.type === 'card' && next ? 'ok_card_added' : 'ok_debt_added'), {
+      toast.show(t(debit ? 'ok_debit_added' : next ? 'ok_card_added' : 'ok_debt_added'), {
         onUndo: undo(op.id, () => change('debt.delete', { id }, { id, name: row.name })),
-        action: next?.(id) ?? {
-          label: t('ok_view_plan'),
-          onClick: () => nav('/debts/plan'),
-        },
+        action: debit
+          ? undefined
+          : (next?.(id) ?? {
+              label: t('ok_view_plan'),
+              onClick: () => nav('/debts/plan'),
+            }),
       });
       return true;
     },
@@ -134,7 +145,7 @@ export function useDebtActions() {
         { id: d.id, name: patch.name ?? d.name },
       );
       if (!op) return false;
-      toast.show(t('ok_debt_saved'), {
+      toast.show(t((patch.card_kind ?? d.cardKind) === 'debit' ? 'toast_saved' : 'ok_debt_saved'), {
         onUndo: undo(op.id, () => change('debt.update', { id: d.id, patch: before }, d)),
       });
       return true;

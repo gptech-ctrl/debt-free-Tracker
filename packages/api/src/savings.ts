@@ -304,6 +304,8 @@ export interface GoalForm {
   saved: string;
   needBy: string;
   bank: boolean;
+  /** What a goal under Others is for. */
+  note: string;
 }
 export const newGoalForm = (thisMonth: string): GoalForm => ({
   name: '',
@@ -314,6 +316,7 @@ export const newGoalForm = (thisMonth: string): GoalForm => ({
   saved: '',
   needBy: '',
   bank: true,
+  note: '',
 });
 export const goalToForm = (g: GoalRecord): GoalForm => ({
   name: g.name,
@@ -324,12 +327,15 @@ export const goalToForm = (g: GoalRecord): GoalForm => ({
   saved: g.saved ? String(g.saved) : '',
   needBy: g.needBy ?? '',
   bank: !!g.bank,
+  note: g.row.note ?? '',
 });
 
 type GoalIns = Omit<TablesInsert<'goals'>, 'user_id'>;
 export function goalFormToRow(
   f: GoalForm,
-): { ok: true; row: GoalIns } | { ok: false; error: 'err_req' | 'err_neg'; field: keyof GoalForm } {
+):
+  | { ok: true; row: GoalIns }
+  | { ok: false; error: 'err_req' | 'err_neg' | 'err_other'; field: keyof GoalForm } {
   const monthly = r2(Number(f.monthly) || 0);
   const target = r2(Number(f.target) || 0);
   const saved = r2(Number(f.saved) || 0);
@@ -340,6 +346,9 @@ export function goalFormToRow(
   if (!target) return { ok: false, error: 'err_req', field: 'target' };
   if (!f.startMonth) return { ok: false, error: 'err_req', field: 'startMonth' };
   if (saved < 0) return { ok: false, error: 'err_neg', field: 'saved' };
+  // A form kept in the tab from before the note has none.
+  const note = f.cat === 'other' ? f.note?.trim() : null;
+  if (f.cat === 'other' && !note) return { ok: false, error: 'err_other', field: 'note' };
   return {
     ok: true,
     row: {
@@ -349,6 +358,7 @@ export function goalFormToRow(
       target_amount: target,
       already_saved: saved,
       savings_account: f.bank,
+      note,
       ...goalMonthsToRow(f.startMonth, f.needBy || null),
     },
   };

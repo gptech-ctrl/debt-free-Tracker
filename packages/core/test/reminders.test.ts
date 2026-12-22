@@ -238,3 +238,41 @@ describe('v2 reminders: evening, month-end, business bills', () => {
     );
   });
 });
+
+describe('rent and utility bills', () => {
+  const kseb = { id: 'r1', name: 'KSEB', amount: 1850, due: '2026-12-26' };
+  const on = (day: number, bill = kseb) =>
+    remindersDue(
+      { debts: [], investments: [], daysBefore: 1, recurring: [bill] },
+      new Date(2026, 11, day),
+    );
+  it('2 days before, on the day and every day after, whatever "days before" is', () => {
+    const days = [22, 23, 24, 25, 26, 27, 28, 31].filter((d) => on(d).length);
+    expect(days).toEqual([24, 26, 27, 28, 31]);
+    // Logged by the day it is sent, so each day's goes out once.
+    expect(on(24)).toEqual([
+      {
+        kind: 'due',
+        logKind: 'due',
+        refType: 'bill',
+        refId: 'r1',
+        dueDate: '2026-12-24',
+        name: 'KSEB',
+        amount: 1850,
+        days: 2,
+        url: '/bills',
+      },
+    ]);
+    expect(on(28)[0]).toMatchObject({ kind: 'overdue', dueDate: '2026-12-28' });
+  });
+  it('stops once paid: the due date has moved on', () => {
+    expect(on(28, { ...kseb, due: '2027-01-26' })).toEqual([]);
+  });
+  it("a project's bill names the project and opens its Expenses tab", () => {
+    const bill = { ...kseb, project: { id: 'p1', name: 'Plum cake' } };
+    expect(on(26, bill)[0]).toMatchObject({
+      name: 'KSEB · Plum cake',
+      url: '/business/p1/expenses',
+    });
+  });
+});

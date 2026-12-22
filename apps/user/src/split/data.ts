@@ -60,6 +60,7 @@ const draftOf = (e: ExpenseRecord): ExpenseDraft => ({
   category: e.category,
   mode: e.mode,
   parts: e.parts,
+  note: e.note,
 });
 const settlementDraft = (s: SettlementRow): SettlementDraft => ({
   from: s.from_member,

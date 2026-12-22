@@ -1,6 +1,6 @@
 # Debt-Free Tracker: UI/UX and functionality specification
 
-Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5); offline sync and the Sync page added 24 December 2026 (A2.17 Sync, A3.4). Written from the code in this repo (`apps/user`, `apps/admin`,
+Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5); offline sync and the Sync page added 24 December 2026 (A2.17 Sync, A3.4); Cards, Others, the new Home order, Spending pills, + menu icons and Rent & bills added 26 December 2026 (A1.7, A2.0, A2.2, A2.4, A2.6, A2.6a). Written from the code in this repo (`apps/user`, `apps/admin`,
 `packages/ui`, `packages/i18n`, `packages/api`, `packages/core`) and the "F · Midnight Minimal"
 design board.
 
@@ -15,7 +15,7 @@ This document has two parts.
 
 Labels in "quotes" are the real English words from `packages/i18n/src/en.json`. The key is
 sometimes shown in `code` so a developer can find it. Every label also exists in Malayalam
-(`ml.json`, 2,009 keys in each file).
+(`ml.json`, 2,162 keys in each file).
 
 Related documents (read these for detail this document only points to):
 
@@ -89,7 +89,7 @@ All of these sit inside the **app frame** (header, tabs, menu).
 | `/debts` | Debts › My debts | none | Debts tab |
 | `/debts/plan` | Debts › Payoff plan | `payoff` | Debts sub-tabs |
 | `/debts/breakdown` | Debts › Breakdown | `breakdown` | Debts sub-tabs |
-| `/debts/cards` | Debts › Credit cards | `cards` | Debts sub-tabs |
+| `/debts/cards` | Debts › Cards | `cards` | Debts sub-tabs |
 | `/savings` | Opens the last Savings sub-tab you used (first one the first time) | at least one of the five below | Savings tab |
 | `/savings/investments` | Investments and insurance | `invest` | Savings sub-tabs |
 | `/savings/goals` | Goals | `goals` | Savings sub-tabs |
@@ -98,6 +98,7 @@ All of these sit inside the **app frame** (header, tabs, menu).
 | `/savings/budget` | Budget rules (salary jars) | `budget` | Savings sub-tabs |
 | `/split`, `/split/<group>` | Split expenses, one group | `split` | Split tab (the bar's Split item from 22 Dec) |
 | `/calendar` | Calendar | `calendar` | Calendar tab |
+| `/bills` | Rent & bills | none | More › Rent & bills, the + menu (26 Dec) |
 | `/spend` | Spending | none | Menu, Home "Add an expense" link, Home tools grid |
 | `/spend/tabs/<id>` | One shop tab | none | Spending › Shop tabs, Home "Open shop tabs" |
 | `/spend#events` | Spending, scrolled to Events | none | Spending, More › Events |
@@ -146,7 +147,7 @@ Sticky at the top. Left to right:
 - Tabs, in order: **Home**, **Debts**, **Savings** (hidden if all five Savings flags are off),
   **Split** (flag `split`), **Calendar** (flag `calendar`). Each has an icon and a label.
 - Debts and Savings have their own **sub-tabs** under the page title (a row of text links):
-  - Debts: "My debts", "Payoff plan", "Breakdown", "Credit cards".
+  - Debts: "My debts", "Payoff plan", "Breakdown", "Cards".
   - Savings: "Investments", "Goals", "Retirement", "Compare", "Budget".
   - Sub-tabs for switched-off features are hidden; if only one remains, the row is hidden.
 
@@ -185,15 +186,17 @@ Opens from the avatar; slides in from the left. Closes on backdrop tap, the × b
 
 ### A1.7 The Add menu (+)
 
-Sheet titled "What do you want to add?". Large option cards (title and one-line description):
+Sheet titled "What do you want to add?". Large option cards: an icon tile, a title and a one-line
+description (icons and these descriptions since 26 Dec):
 
 | Card | Description | Opens | Shown when |
 |---|---|---|---|
-| "Expense" | "Log what you spent, from savings or a credit card" | Add an expense sheet | always |
-| "Debt or loan" | "Loan, gold loan, card, chitty, Pay Later, money lent" | New debt (type picker) | always |
-| "Investment or insurance" | "SIP, RD, FD, PPF, NPS, term or health policy" | Investment type picker | flag `invest` |
-| "Savings goal" | "Trip, festival, school fees, emergency fund" | New goal | flag `goals` |
-| "Shared expense" | "Split a bill with friends, family or flatmates" | "Which group?" picker | flag `split` |
+| "Expense" | "Daily spending, bills & purchases" | Add an expense sheet | always |
+| "Debt or loan" | "Loans, credit cards & repayments" | New debt (type picker) | always |
+| "Rent & bills" | "Rent, electricity, water & more" | Add rent or bill sheet | always |
+| "Investment or insurance" | "Portfolios & coverage policies" | Investment type picker | flag `invest` |
+| "Savings goal" | "Targets for future dreams & funds" | New goal | flag `goals` |
+| "Shared expense" | "Split costs with friends or family" | "Which group?" picker | flag `split` |
 
 ### A1.8 Deep links and address extras
 
@@ -253,6 +256,9 @@ user app" at the bottom.
 - **Owner-only** fields show disabled with "Only the owner can change this." once. Removing a
   member or partner who has entries keeps the button; a tap shows an inline error on that row.
   A business project is deleted on its Settings tab by typing its name.
+- **Others (26 Dec).** Where a person can pick "Others" (spend category, loan or Pay Later type, goal,
+  event, Split expense, Business expense), a field "Describe it *" ("e.g. Gift for Amma") appears.
+  Saving it blank shows "Add a short description for Others." under it.
 - **Saving** disables the Save button until the answer comes back (no double saves).
 - **Success** is a toast saying what happened and what happens next.
 - **Server errors** show as a toast or a red line under the heading, using:
@@ -377,7 +383,21 @@ Choose a new one to continue." Fields "New password" (meter) and "Confirm passwo
 
 Purpose: the whole picture on one screen.
 
-**Top to bottom when you have debts:**
+**Order since 26 Dec 2026** (after the greeting, announcement, sample note and banners):
+
+1. **Safe to spend today**, with the lime "Add an expense".
+2. **Monthly expenditure** ("Last 6 months"): six bars, this month in `--fill`, the rest in
+   `--field-line`, a short amount above each and the month under it. Hidden until there is a spend.
+3. **Due now:** card bill prompts, open shop tabs, then one list: rent and bills that are overdue or due
+   this month, debts, and investments due in the next 15 days.
+4. **The debt-free card** (tour stop 1), which opens Debts.
+
+With no debts: due bills (if any), Safe to spend, Monthly expenditure, then the empty panel.
+
+The list below is Home as it was before the redesign; the chart, tiles, progress and monthly summary are
+on Debts now.
+
+**Top to bottom when you have debts (before the redesign):**
 
 1. **Announcement** (amber note) if the admin set one.
 2. **Sample note** if any sample data exists: "This is sample data, so you can see how the app
@@ -456,11 +476,11 @@ closes the sheet. Works offline (the expense is queued, A3.4).
 
 | Type | Label | Sub-kinds ("Kind") |
 |---|---|---|
-| loan | "Loan / EMI" | Home loan, Vehicle loan, Personal loan, Education loan, Phone / gadget EMI, Co-op bank loan, Other |
+| loan | "Loan / EMI" | Home loan, Vehicle loan, Personal loan, Education loan, Phone / gadget EMI, Co-op bank loan, Others |
 | gold | "Gold loan" | — |
-| card | "Credit card" | — |
+| card | "Card" (Credit or Debit) | — |
 | chitty | "Chitty / Kuri" | KSFE, Private chitty |
-| paylater | "Pay Later" | Amazon Pay Later, Flipkart Pay Later, Simpl, LazyPay, Other |
+| paylater | "Pay Later" | Amazon Pay Later, Flipkart Pay Later, Simpl, LazyPay, Others |
 | lent | "Money lent" | — |
 | borrowed | "Money borrowed" | — |
 
@@ -490,7 +510,7 @@ Tap a row → **Debt detail sheet**. Empty → the "No debts yet" panel with "Ad
 #### New debt: type picker sheet
 
 Title "What kind of debt?". A grid of 7 buttons, each with the type icon and name. Tap one → the
-form. (From Credit cards "Add a credit card" the type is already chosen.)
+form. (From Cards "Add a Card" the type is already chosen.)
 
 #### New debt / Edit debt sheet
 
@@ -574,21 +594,27 @@ each month." Panels: bars by type; "By lender" bars; "What your debts cost each 
 charged this month, highest first. This money does not reduce what you owe.") as a table (Name,
 Rate, Interest / month) with "Total interest this month". Read only.
 
-#### Credit cards (`/debts/cards`)
+#### Cards (`/debts/cards`, redrawn 26 Dec 2026)
 
-1. Title "Credit cards" with a "+ Add a credit card" button.
-2. Lead "Usage against your limit, this month's bills, and what paying only the minimum costs."
-3. Three tiles: "All cards" (usage %, coloured; "Good / Caution / High · ≤ 30%"), "Bill" (total;
-   "{n} cards"), "Available" (green; "/ total limit").
-4. Overall usage bar with a marker at 30%.
-5. One panel per card: card icon, name, due status; "{n}% of limit used" and level word; usage
-   bar; facts "Bill", "Minimum due", "Credit limit", "Interest if you pay only the minimum"
-   (red, "/mo"). Buttons: "Pay bill" (primary, if there is a balance; opens payment sheet with the
-   Full/Minimum chips), "Enter bill" (when a statement is out) or "Add current bill" (a new card
-   with no bill yet), "Edit".
-6. Footnote "Keep usage under 30% of your limit to protect your credit score."
+1. Title "Cards" with an "Add a Card" button. Lead "Your credit and debit cards. See each credit card's
+   bill and how much of its limit you use, and what you spent with each debit card."
+2. Three tiles for credit cards only, hidden when there are none: "All cards" (usage %, coloured; "Good /
+   Caution / High · ≤ 30%"), "Bill", "Available"; then the overall usage bar with a marker at 30%.
+3. One list. Every card is drawn as a card: ratio 1.586, radius 22 px, white text, a white **Credit** or
+   **Debit** pill top right. Credit is `--card-credit` #3a2a7d and debit `--card-debit` #0f5550, the same
+   in light and dark. Long names end in "…"; the pill never moves or shrinks.
+   - **Credit:** bank, name, bill, due text, "{n}% of limit used" and a meter. Tap: the card's detail,
+     which has the minimum due, limit and interest.
+   - **Debit:** bank, name, "Spent this month" and the amount, "Pays from savings · No bill". Tap: Edit card.
+4. Under each credit card: "Pay bill", "Enter bill" or "Add current bill", and "Edit". Under a debit card: "Edit".
+5. Footnote "Keep usage under 30% of your limit to protect your credit score."
 
-Empty: "Credit cards / No credit cards added." with "Add a credit card".
+Empty: "Cards / No cards added." with "Add a Card".
+
+**Add a Card / Edit card:** "Card type" pills Credit and Debit come first. Debit then asks for name, bank
+and notes, with "Spends paid with this card come from your savings. No bill or balance." Credit asks for
+the fields in the table above. Choosing Debit on a card with a bill shows, under the pills, "Pay off this
+card's {x} bill first, then switch it to Debit." and saves nothing.
 
 #### Card bill sheet ("{Bank · Card}: this month's bill")
 
@@ -669,7 +695,7 @@ Empty: "No goals yet / Add a trip, a festival, school fees or an emergency fund.
 **Goal sheet** ("New goal" / "Edit goal"): "Goal name *", "Category" (Travel, House / down
 payment, Education, Wedding, Festivals, Birthdays and gifts, Family emergency fund, Vehicle, Phone
 and gadgets, Medical, Home repairs, Gold and jewellery, Pilgrimage, Child's future, Parents' care,
-Yearly bills, Own business, Charity and offerings, Pets, Other), "Saving each month (₹)", "Amount
+Yearly bills, Own business, Charity and offerings, Pets, Others), "Saving each month (₹)", "Amount
 you need (₹)", "Starting month", "Already saved (₹) optional", "Need it by (optional)", checkbox
 "Keep it in a savings account" ("adds 3% a year simple interest, credited every quarter"). Live
 preview: payments needed, without interest, ready by, interest earned, late warning. Success: "Goal
@@ -743,9 +769,11 @@ Budget).
 
 1. Title "Spending"; lead "Log what you spend in two taps. Your salary jars show what's left."
 2. **Safe to spend today** card: big amount and "{x} left for {n} days, until salary on {date}".
+   Under it three pills (26 Dec): "Shop tabs" and "Events" (each scrolls to its section) and a lime
+   "Add expense +" (opens Add an expense).
 3. **"Add an expense" panel** (tour stop 4) with the expense form:
    - "Amount (₹)" (large box).
-   - "Paid from": "Savings / bank" (default), each open credit card ("Bank · Card"), and a group
+   - "Paid from": "Savings / bank" (default), each open card ("Bank · Card · Credit" or "· Debit"), and a group
      "Shop tabs" with each open tab ("Shop · purpose"). The last choice is remembered on this
      device.
    - "Date" (today; no future dates).
@@ -754,10 +782,10 @@ Budget).
    - Hint "Type the amount, then tap what it was for. It saves straight away."
    - **Category chips in three rows** (row label coloured by jar):
      - Needs: your funds in Needs, then "Rent", "Groceries", "Petrol & travel", "Bills", "Health".
-     - Wants: your funds in Wants, then "Tea & snacks", "Eating out", "Shopping", "Fun", "Other".
+     - Wants: your funds in Wants, then "Tea & snacks", "Eating out", "Shopping", "Fun", "Others".
      - Savings: your funds in Savings, then "Saved".
-   - **Tapping a chip saves the spend at once.** No amount: "Enter an amount first." Pressing Enter
-     in the amount saves it as Wants › Other.
+   - **Tapping a chip saves the spend at once.** "Others" first asks for a
+     description, unless a note is already typed. No amount: "Enter an amount first."
    - Toast: "Saved ₹x · Groceries. Counted in today's safe to spend." The same offline; the entry
      shows "Waiting to sync" until it lands.
 4. **This month's jars**: Needs, Wants, Savings; each "{spent} of {budget}" with a bar (red when
@@ -776,6 +804,29 @@ Budget).
 8. **Salary day**: "Salary comes on day" (dropdown; "Not set (1st)"), hint "Your month runs from one
    salary to the next.", link "Change income or the split in Budget".
 9. Footnote (rules of thumb).
+
+---
+
+### A2.6a Rent & bills (`/bills`, added 26 Dec 2026)
+
+Rent and utility bills the person pays, personal here or for one project on its Expenses tab.
+
+1. Title "Rent & bills"; lead "Rent, electricity, water and other bills you pay again and again."; "Add rent
+   or bill".
+2. One row per bill: icon, name, "{date} · in {n} days" or red "Overdue · {n} days late", how often,
+   details; the amount; "Mark paid". Tap a row to edit. The same rows show in Home's Due now.
+
+Empty: "No rent or bills yet / Add it once. Each time you mark it paid, the next due date shows here."
+
+**Add / Edit rent or bill:** type chips Rent, Electricity, Water, Gas, Internet, Phone, Others; name *;
+details (optional; required for Others); amount *; frequency (monthly, every 2 months, quarterly, yearly);
+"First due date" *. In Edit: "If you change this or the frequency, dates start again from here."
+
+**Mark paid:** the amount, filled from last time and editable; a project also asks "Paid by". The bill moves
+to its next date and the toast has Undo.
+
+A closed or locked project shows its bills read-only, and no section when it has none. At 50 bills: "You can
+keep up to 50 bills in a list. Delete one first."
 
 ---
 
@@ -849,8 +900,8 @@ classes only (the Shop tabs pattern, the Add an expense form, `Meter`, `Sheet`, 
 #### New event / Edit event sheet
 
 Fields: "Name" (placeholder "Goa trip"), "Budget (optional)", "Starts" (default today), "Ends
-(optional)", "Type" chips (Travel, Medical, Wedding, Festival, Home repair, Education, Other; Other
-by default), "Notes (optional)". Buttons "Create event" or "Save changes". Edit adds the note
+(optional)", "Type" chips (Travel, Medical, Wedding, Festival, Home repair, Education, Others; none
+picked at first: "Pick what kind of event this is."), "Notes (optional)". Buttons "Create event" or "Save changes". Edit adds the note
 "Deleting an event keeps its spends as ordinary spends." and a two-tap "Delete event" (toast
 "Event deleted; spends kept"). Messages: "Enter a name for the event." / "The end date can't be
 before the start date." / "Enter a budget of 0 or more, or leave it empty." / "You can keep up to
@@ -922,7 +973,7 @@ one other person's name, for example Ravi." / "Enter a valid email or Indian mob
 Success "Group created. Add the first expense to start splitting."
 
 **Add / Edit expense sheet:** "What was it for?" ("Dinner, fuel, rent"), "Amount (₹)", "Paid by",
-"Date", "Category" (Food, Travel, Stay, Fuel, Groceries, Rent, Bills, Shopping, Fun, Other), "Split"
+"Date", "Category" (Food, Travel, Stay, Fuel, Groceries, Rent, Bills, Shopping, Fun, Others), "Split"
 chips "Equally / Exact amounts / Percent / Shares", then a row per member with a checkbox and a
 number; live line "{x} each for {n} people" or "{x} still to assign" / "{x} too much". Error "Fix
 the split so it adds up." Save / Cancel.
@@ -1015,11 +1066,12 @@ Opening a project marks partner changes as seen.
    "Personal", "Paid", "{x} left · Pay", "Not paid · Pay" (tapping a Pay tag opens the pay sheet);
    "View receipt". "To pay" with none: "No bills to pay. 🎉".
 3. Side panels "By category" and "By partner".
+4. **"Rent & bills"** section (26 Dec): the project's own rent and utility bills (A2.6a).
 Empty: "No expenses yet / Add what you spend on materials, packing and delivery."
 
 **Add / Edit expense sheet (business)**
 - "What was it for?" ("e.g. Cake boxes"), "Amount" ("e.g. 2400"), "Date", "Supplier (optional)".
-- "Category" chips: Materials, Packing, Printing, Delivery, Marketing, Other.
+- "Category" chips: Materials, Packing, Printing, Delivery, Marketing, Others.
 - Switch "Personal (not a business cost)". Personal: "Personal expenses are paid in full by the
   partner." plus "Paid by" and "Paid with".
 - "Paid?" chips: **"Paid in full"** ("Paid by", "Paid with (optional)": UPI, Cash, Bank, Card),
@@ -1238,6 +1290,9 @@ business bills due, and partner activity (the same lines as Recent activity).
 11. Panel "Export to calendar (.ics)": "Adds your due dates to Google Calendar, Apple Calendar or
     Outlook, with an alert." + button.
 
+Rent and bills (26 Dec) always remind 2 days before, on the day, then every day until marked paid, at the
+send time; no switch here changes that.
+
 Every change saves at once (toast "Reminder settings saved"). Your phone's time zone is saved once
 per session so server reminders arrive at local time.
 
@@ -1358,7 +1413,7 @@ Title "Help"; lead "How to use each screen, answers to common questions, and a q
   "No questions match "{q}". / Try fewer or simpler words, or browse the guides. People often ask:"
   (card spends, offline, statement date) + "Clear search" + "Browse the guides".
 
-**The ? button → guide:** cards → Credit cards; plan → Payoff plan; breakdown → Breakdown; other
+**The ? button → guide:** cards → Cards; plan → Payoff plan; breakdown → Breakdown; other
 debts → Debts; goals, retirement, budget, compare → their guide; other savings → Investments; split →
 Split; business reports → Business reports; a project's expenses → Bills to pay; business → Business
 tracker; calendar; shop tab page → Shop tabs; spending → Spending; report; money date; reminders;
@@ -2003,6 +2058,8 @@ go under **Loans** (see B4). Interactive: the three segments, card rows.
 
 ### B3.4 Credit cards (F-Cards)
 
+(As drawn on the board. What is built since 26 Dec is in A2.4 "Cards".)
+
 1. Header: round **Back** left, "Credit cards" centred.
 2. **Card visual** (swipe; dots under it). Card 1 "HDFC Bank / Millennia •••• 4021, Bill ₹48,200, 2 days
    late"; card 2 "SBI Card / SimplySave •••• 7730, Bill ₹9,800, Due in 2 days".
@@ -2121,7 +2178,7 @@ chevron; a value on the right where useful):
 
 ### B4.2 Home banners and nudges in F
 
-Keep Home to three blocks. Show at most **one** strip at the very top, above the greeting line, as a
+Keep Home to its blocks (three then; four since 26 Dec, A2.2). Show at most **one** strip at the very top, above the greeting line, as a
 `surf` card with an icon tile, one sentence and one text action (never lime, so the lime button stays the
 only one). Priority: admin announcement → card statement out → salary day → evening nudge ("Did you spend
 anything today?" with "Add" and "Nothing today") → Money Date → sample data note ("Sample data · Clear").

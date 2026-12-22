@@ -2,11 +2,13 @@
  * Offline sync (spec 2026-12-24): every queued change is an op of one kind, sent here. Each
  * payload carries every id it writes, so a repeat send never makes anything twice.
  */
-import type { Spend } from '@dft/core';
+import type { BillKind, Spend } from '@dft/core';
 import { profileRow, savePrefs, type ProfileInput } from './account';
 import {
   casDelete,
+  casUpdate,
   echoVersion,
+  insertShared,
   sameKids,
   SyncConflict,
   type Parent,
@@ -72,6 +74,7 @@ import {
 import type { TablesInsert } from './database.types';
 import { saveEvent, deleteEvent, setEventClosed, type EventDraft } from './events';
 import { deleteNotification, markRead } from './notifications';
+import type { BillFields } from './recurring';
 import { saveReminderSettings } from './reminders';
 import {
   deleteGoal,
@@ -126,6 +129,23 @@ import type { TabDraft, TabPaymentDraft } from './tabs';
 type Id = string;
 type New = { id: Id; isNew: boolean };
 type InProject = { id: Id; projectId: Id };
+
+/** Mark a bill as paid: `entry` is the id of the spend (or the project's expense) it makes. */
+type BillPay = {
+  id: Id;
+  /** The bill's `paid_count` on this phone: moved on the server, it was paid already. */
+  paidCount: number;
+  entry: Id;
+  amount: number;
+  paidOn: string;
+  /** The bill's, to show the entry while it waits. */
+  kind: BillKind;
+  name: string;
+} & (
+  | { projectId: null }
+  /** The partner who paid, and the id of the expense's payment. */
+  | { projectId: Id; paidBy: Id; payId: Id }
+);
 
 /** What each kind of queued change carries. */
 export interface OpPayloads {
@@ -213,6 +233,12 @@ export interface OpPayloads {
   'biz.income.remove': { id: Id };
   'biz.receipt.upload': { projectId: Id; path: string };
   'biz.receipt.remove': { projectId: Id; path: string };
+  'bill.add': { bill: BillFields & { id: Id; project_id: Id | null } };
+  'bill.edit': { id: Id; projectId: Id | null; patch: BillFields };
+  'bill.delete': { id: Id; projectId: Id | null };
+  'bill.pay': BillPay;
+  /** The pay's own `id`, `projectId`, `paidCount` and `entry`; `amount`: the bill's before it. */
+  'bill.unpay': Pick<BillPay, 'id' | 'projectId' | 'paidCount' | 'entry' | 'amount'>;
   'prefs.save': { userId: Id; prefs: { lang?: 'en' | 'ml'; currency?: string } };
   'habits.save': { userId: Id; habits: Habits };
   'reminders.save': { userId: Id; settings: ReminderSettings };
@@ -259,6 +285,11 @@ export const SHARED_KINDS: ReadonlySet<OpKind> = new Set<OpKind>([
   'biz.invoice.delete',
   'biz.receipt.upload',
   'biz.receipt.remove',
+  'bill.add',
+  'bill.edit',
+  'bill.delete',
+  'bill.pay',
+  'bill.unpay',
 ]);
 
 /** Database errors that pass with time: serialization, deadlock, connection, load, timeout. */
@@ -284,6 +315,7 @@ const HINT_KEYS: Record<string, string> = {
   tab_closed: 'tab_closed_err',
   event_limit: 'evn_err_limit',
   event_closed: 'evn_err_closed',
+  bill_limit: 'rb_err_limit',
   group_locked: 'split_locked',
   owner_only: 'bz_owner_only',
   project_closed: 'bz_closed_banner',
@@ -335,6 +367,7 @@ const PARTNER_COLS = ['id', 'share_pct', 'fixed_fee'];
 
 const onGroup = (id: Id): Parent => ({ table: 'split_groups', id });
 const onProject = (id: Id): Parent => ({ table: 'bpt_projects', id });
+const billOwner = (projectId: Id | null) => (projectId ? onProject(projectId) : undefined);
 const v = (id: Id, at: string): SendResult => ({ versions: { [id]: at } });
 
 /**
@@ -587,6 +620,43 @@ const SEND: Senders = {
     return uploadReceipt(x.c, p.path, x.blob);
   },
   'biz.receipt.remove': (p, x) => removeReceipt(x.c, p.path),
+
+  'bill.add': async ({ bill }, x) =>
+    v(
+      bill.id,
+      await insertShared(x.c, 'recurring_bills', {
+        ...bill,
+        user_id: bill.project_id ? null : x.uid,
+      }),
+    ),
+  'bill.edit': async (p, x) =>
+    v(p.id, await casUpdate(x.c, 'recurring_bills', p.id, x.base, p.patch, billOwner(p.projectId))),
+  'bill.delete': (p, x) => casDelete(x.c, 'recurring_bills', p.id, x.base, billOwner(p.projectId)),
+  'bill.pay': async (p, x) => {
+    const project = p.projectId ? p : undefined;
+    const r = await x.c.rpc('bill_pay', {
+      p_id: p.id,
+      p_paid_count: p.paidCount,
+      p_entry: p.entry,
+      p_amount: p.amount,
+      p_paid_on: p.paidOn,
+      p_paid_by: project?.paidBy,
+      p_pay: project?.payId,
+    });
+    must(r);
+    const versions = r.data as Record<string, string>;
+    return withVersion(x, { versions }, 'bpt_expense_payments', project?.payId);
+  },
+  'bill.unpay': async (p, x) => {
+    const r = await x.c.rpc('bill_unpay', {
+      p_id: p.id,
+      p_paid_count: p.paidCount,
+      p_entry: p.entry,
+      p_amount: p.amount,
+    });
+    must(r);
+    return { versions: r.data as Record<string, string> };
+  },
 
   'prefs.save': (p, x) => savePrefs(x.c, p.userId, p.prefs),
   'habits.save': (p, x) => saveHabits(x.c, p.userId, p.habits),

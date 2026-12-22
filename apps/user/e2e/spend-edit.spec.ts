@@ -209,7 +209,7 @@ test('editing a card purchase keeps the card', async ({ page }) => {
   await signIn(page);
   const sheet = await openEdit(page, 'Shoes');
   await expect(sheet.getByLabel('Paid from')).toHaveValue('card-1');
-  await sheet.getByLabel('Note').fill('Shoes (blue)');
+  await sheet.getByLabel('Describe it *').fill('Shoes (blue)');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
   await expect
@@ -243,7 +243,7 @@ test('Edit spend ends with Save changes and a Delete link under it, no Cancel', 
 });
 
 test('Add an expense and Edit spend show the same fields in the same order', async ({ page }) => {
-  sb.rows('expenses').push(spend('Taxi'));
+  sb.rows('expenses').push(spend('Taxi', { category: 'bills' }));
   await signIn(page);
   const labels = (el: Element) =>
     [...el.querySelectorAll('form label > span:first-child')].map((x) => x.textContent?.trim());

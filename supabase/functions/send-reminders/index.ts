@@ -7,7 +7,13 @@ import {
   investmentFromRow,
   spendFromRow,
 } from '../_shared/api/mappers.ts';
-import { budgetFromSettings, cycleBack, toLocalISODate } from '../_shared/core/index.ts';
+import {
+  billDue,
+  budgetFromSettings,
+  cycleBack,
+  isDebitCard,
+  toLocalISODate,
+} from '../_shared/core/index.ts';
 import en from '../_shared/i18n/en.json' with { type: 'json' };
 import ml from '../_shared/i18n/ml.json' with { type: 'json' };
 import { handle, type BillsData, type Deps } from './handler.ts';
@@ -127,7 +133,11 @@ const deps: Deps = {
     const from = toLocalISODate(
       new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1),
     );
-    const [d, dp, i, ip, g, e, ct, te, tp, mine] = await Promise.all([
+    const billsOf = (col: 'user_id' | 'project_id', ids: string[]) =>
+      allRows((a, b) =>
+        admin.from('recurring_bills').select('*').in(col, ids).order('id').range(a, b),
+      );
+    const [d, dp, i, ip, g, e, ct, te, tp, mine, rb] = await Promise.all([
       admin.from('debts').select('*').eq('user_id', userId),
       admin.from('debt_payments').select('*').eq('user_id', userId),
       admin.from('investments').select('*').eq('user_id', userId),
@@ -142,6 +152,7 @@ const deps: Deps = {
         .not('tab_id', 'is', null),
       admin.from('tab_payments').select('tab_id, amount').eq('user_id', userId),
       admin.from('bpt_partners').select('project_id').eq('user_id', userId),
+      billsOf('user_id', [userId]),
     ]);
     // Open shop tabs with money still due.
     const paise = (n: unknown) => Math.round(Number(n) * 100);
@@ -160,17 +171,21 @@ const deps: Deps = {
     const pids = [...new Set((mine.data ?? []).map((m) => m.project_id as string))];
     const bills = { total: 0, count: 0, due: [] as NonNullable<BillsData['due']> };
     if (pids.length) {
-      const [pr, be, bp] = await Promise.all([
+      const [pr, be, bp, prb] = await Promise.all([
         admin.from('bpt_projects').select('id, name, status').in('id', pids),
         admin
           .from('bpt_expenses')
           .select('id, project_id, title, amount, due_date')
           .in('project_id', pids),
         admin.from('bpt_expense_payments').select('expense_id, amount').in('project_id', pids),
+        billsOf('project_id', pids),
       ]);
       const live = new Map(
         (pr.data ?? []).filter((x) => x.status !== 'closed').map((x) => [x.id, x.name as string]),
       );
+      for (const b of prb)
+        if (live.has(b.project_id))
+          rb.push({ ...b, project: { id: b.project_id, name: live.get(b.project_id)! } });
       for (const b of be.data ?? []) {
         if (!live.has(b.project_id)) continue;
         const left =
@@ -193,18 +208,27 @@ const deps: Deps = {
       }
     }
     return {
-      debts: (d.data ?? []).map((r) =>
-        debtFromRow(
-          r,
-          (dp.data ?? []).filter((p) => p.debt_id === r.id),
-        ),
-      ),
+      debts: (d.data ?? [])
+        .map((r) =>
+          debtFromRow(
+            r,
+            (dp.data ?? []).filter((p) => p.debt_id === r.id),
+          ),
+        )
+        .filter((x) => !isDebitCard(x)),
       investments: (i.data ?? []).map((r) => investmentFromRow(r, ip.data ?? [])),
       goals: (g.data ?? []).map(goalFromRow),
       budget: st?.budget,
       spends: (e.data ?? []).map(spendFromRow),
       tabs: { total: tabsTotal / 100, count: tabsCount },
       bills: { ...bills, total: bills.total / 100 },
+      recurring: rb.map((b) => ({
+        id: b.id,
+        name: b.name,
+        amount: Number(b.amount),
+        due: billDue(b.start_date, b.every_months, b.paid_count),
+        project: b.project,
+      })),
     };
   },
   async sentKeys(userId, reminders) {
@@ -212,7 +236,9 @@ const deps: Deps = {
       .from('notifications_log')
       .select('kind, ref_type, ref_id, due_date')
       .eq('user_id', userId)
-      .in('ref_id', [...new Set(reminders.map((r) => r.refId))]);
+      .in('ref_id', [...new Set(reminders.map((r) => r.refId))])
+      // An unpaid bill adds a row a day: only these dates, or the answer outgrows 1000 rows.
+      .in('due_date', [...new Set(reminders.map((r) => r.dueDate))]);
     return new Set((data ?? []).map((r) => `${r.kind}|${r.ref_type}|${r.ref_id}|${r.due_date}`));
   },
   async logSent(userId, r) {

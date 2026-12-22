@@ -198,6 +198,7 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
           project_id: pid,
           paid_by: null,
           mode: null,
+          note: null,
           created_by: op.uid,
           ...fields,
           ...stamps(op),
@@ -389,6 +390,38 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
   }
 }
 
+/** A project's bill marked as paid (or its undo), as the change to its expense that it makes. */
+function asExpenseOp(op: Op): Op {
+  if (op.kind === 'bill.pay') {
+    const p = op.payload as OpPayloads['bill.pay'];
+    if (!p.projectId) return op;
+    const { amount, paidOn: date } = p;
+    const payload: OpPayloads['biz.expense.save'] = {
+      id: p.entry,
+      projectId: p.projectId,
+      isNew: true,
+      draft: {
+        title: p.name,
+        note: p.name,
+        amount,
+        date,
+        category: 'other',
+        personal: false,
+        receipt: null,
+        supplier: '',
+        due: null,
+        pay: { id: p.payId, amount, date, paidBy: p.paidBy, mode: null },
+      },
+    };
+    return { ...op, kind: 'biz.expense.save', payload };
+  }
+  if (op.kind === 'bill.unpay') {
+    const { entry: id, projectId } = op.payload as OpPayloads['bill.unpay'];
+    return { ...op, kind: 'biz.expense.delete', payload: { id, projectId } };
+  }
+  return op;
+}
+
 /** The project an op changes, made or copied by it. */
 const projectOf = (op: Op): string | undefined => {
   const p = op.payload as { id?: string; projectId?: string };
@@ -396,7 +429,8 @@ const projectOf = (op: Op): string | undefined => {
 };
 
 /** A waiting business change shown on the projects. Safe to apply again. */
-export function applyBizOp(list: ProjectRecord[], op: Op): ProjectRecord[] {
+export function applyBizOp(list: ProjectRecord[], op0: Op): ProjectRecord[] {
+  const op = asExpenseOp(op0);
   // Profit income and receipt files change no project row.
   if (!op.kind.startsWith('biz.') || /^biz\.(income|receipt)\./.test(op.kind)) return list;
   const id = projectOf(op);

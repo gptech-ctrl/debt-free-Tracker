@@ -46,6 +46,7 @@ const debtRow: Tables<'debts'> = {
   split_group_id: null,
   statement_day: null,
   last_bill_on: null,
+  card_kind: null,
   ...stamp,
 };
 
@@ -156,6 +157,7 @@ describe('investments and goals', () => {
       savings_account: false,
       achieved: false,
       is_sample: false,
+      note: null,
       ...stamp,
     };
     const g = goalFromRow(row);

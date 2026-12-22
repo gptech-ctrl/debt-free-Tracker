@@ -95,7 +95,7 @@
   margin: 0 0 12px;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--amber-soft, #fff4e0);
+  background: color-mix(in srgb, var(--warn) 16%, var(--bg));
   color: var(--ink);
   font-size: 15px;
 }

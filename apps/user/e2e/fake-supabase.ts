@@ -136,6 +136,7 @@ export class FakeSupabase {
     'credit_tabs',
     'tab_payments',
     'incomes',
+    'recurring_bills',
   ];
   /** Like export_my_data: everything of the user's, groups and projects they are in. */
   private exportFor(u: FakeUser): Record<string, unknown> {
@@ -613,6 +614,9 @@ export class FakeSupabase {
         if (t.startsWith('bpt_') && t !== 'bpt_order_lines')
           this.tables[t] = this.rows(t).filter((r) => !ids.has(r.project_id));
       for (const i of this.rows('incomes')) if (ids.has(i.bpt_project_id)) i.bpt_project_id = null;
+      this.tables.recurring_bills = this.rows('recurring_bills').filter(
+        (b) => !ids.has(b.project_id),
+      );
       return;
     }
     if (table === 'bpt_orders') {
@@ -705,6 +709,10 @@ export class FakeSupabase {
       .reduce((s, x) => s + Number(x.amount), 0);
     return !bill || paid + amount > Number(bill.amount) + 1e-9;
   }
+  /** Like both expense saves: an edit without a `note` key keeps the old one. */
+  private savedNote(e: Record<string, unknown>, old?: Record<string, unknown>) {
+    return 'note' in e ? String(e.note ?? '').trim() || null : (old?.note ?? null);
+  }
   /** Like bpt_save_expense: the bill and (optionally) a first payment in one step. */
   private bptSaveExpense(
     route: Route,
@@ -756,6 +764,7 @@ export class FakeSupabase {
       receipt_path: e.receipt_path || null,
       supplier: String(e.supplier ?? '').trim() || null,
       due_date: e.due_date || null,
+      note: this.savedNote(e, bill),
     };
     const now = this.stamp();
     // The payment checked before anything is written: the server's call is one transaction.
@@ -843,6 +852,77 @@ export class FakeSupabase {
       this.bptInserted('bpt_expense_payments', [row], u);
     }
     return json(200, { id: bill.id, updated_at: bill.updated_at });
+  }
+  /** Like the recurring_bills policy: my own bill, or one of a project I am in. */
+  private seesBill(b: Record<string, unknown>, uid: unknown): boolean {
+    return (!!uid && b.user_id === uid) || this.inProject(b.project_id, uid);
+  }
+  /** Like bill_pay and bill_unpay: the entry and the bill's next date in one step, once. */
+  private async billPay(
+    undo: boolean,
+    route: Route,
+    body: unknown,
+    json: (status: number, data: unknown) => Promise<void>,
+  ) {
+    const u = this.byToken(route);
+    const b = body as Record<string, unknown>;
+    const bill = this.rows('recurring_bills').find(
+      (x) => x.id === b.p_id && this.seesBill(x, u?.id),
+    );
+    if (!u || !bill) return json(409, { code: 'PT409', message: 'deleted', hint: 'deleted' });
+    if (this.bptClosed('recurring_bills', [bill], null))
+      return json(403, {
+        code: '42501',
+        message: 'This project is closed.',
+        hint: 'project_closed',
+      });
+    const table = bill.project_id ? 'bpt_expenses' : 'expenses';
+    const entry = () => this.rows(table).find((x) => x.id === b.p_entry);
+    const old = entry();
+    const count = Number(b.p_paid_count);
+    const fits = undo
+      ? bill.last_entry === b.p_entry && bill.paid_count === count + 1
+      : bill.paid_count === count;
+    if (undo === !!old && !fits)
+      return json(409, { code: 'PT409', message: 'changed', hint: 'changed' });
+    if (undo ? fits : !old) {
+      if (undo) {
+        this.tables[table] = this.rows(table).filter((x) => x !== old);
+        if (old && bill.project_id) this.bptDeleted(table, [old], u);
+      } else if (bill.project_id) {
+        const pay = { amount: b.p_amount, paid_on: b.p_paid_on };
+        const p_expense = { ...pay, title: bill.name, note: bill.name, spent_on: b.p_paid_on };
+        const p_payment = { ...pay, id: b.p_pay, paid_by: b.p_paid_by };
+        const p = { p_project: bill.project_id, p_id: b.p_entry, p_new: true };
+        await this.bptSaveExpense(route, { ...p, p_expense, p_payment }, async () => {});
+      } else {
+        const now = this.stamp();
+        this.rows('expenses').push({
+          id: b.p_entry,
+          user_id: u.id,
+          amount: b.p_amount,
+          jar: 'needs',
+          category: bill.kind === 'rent' ? 'rent' : 'bills',
+          note: bill.name,
+          spent_on: b.p_paid_on,
+          paid_with: null,
+          tab_id: null,
+          event_id: null,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+      Object.assign(bill, {
+        paid_count: undo ? count : count + 1,
+        last_entry: undo ? null : b.p_entry,
+        amount: b.p_amount,
+        updated_at: this.stamp(),
+      });
+    }
+    return json(200, {
+      [String(bill.id)]: bill.updated_at,
+      ...(!undo && bill.project_id ? { [String(b.p_entry)]: entry()?.updated_at } : {}),
+    });
   }
   private bptSaveInvoice(
     route: Route,
@@ -1213,6 +1293,7 @@ export class FakeSupabase {
       spent_on: e.spent_on ?? x?.spent_on ?? now.slice(0, 10),
       category: e.category ?? x?.category ?? 'other',
       mode: e.mode ?? x?.mode ?? 'equal',
+      note: this.savedNote(e, x),
     };
     if (x) Object.assign(x, fields, { updated_at: now });
     else {
@@ -1776,6 +1857,8 @@ export class FakeSupabase {
     if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_expense') return this.bptSaveExpense(route, body, json);
+    if (path === '/rest/v1/rpc/bill_pay') return this.billPay(false, route, body, json);
+    if (path === '/rest/v1/rpc/bill_unpay') return this.billPay(true, route, body, json);
     if (path === '/rest/v1/rpc/has_accounts') return json(200, this.users.length > 0);
     if (path.startsWith('/rest/v1/rpc/admin_')) {
       const u = this.byToken(route);
@@ -1959,7 +2042,9 @@ export class FakeSupabase {
           ? this.inGroup(r.id, u?.id)
           : tm[1] === 'bpt_projects'
             ? this.inProject(r.id, u?.id)
-            : true;
+            : tm[1] === 'recurring_bills'
+              ? this.seesBill(r, u?.id)
+              : true;
       const mayRead = (r: Record<string, unknown>) =>
         (!owned || r.user_id === u?.id || adminRead) && (adminRead || member(r));
       const match = (r: Record<string, unknown>) =>
@@ -2024,6 +2109,14 @@ export class FakeSupabase {
           method === 'POST'
             ? ((Array.isArray(body) ? body : [body]) as Record<string, unknown>[])
             : rows.filter(match);
+        // Like debts_card_kind and debts_debit_no_balance.
+        const badCard = (r: Record<string, unknown>) =>
+          r.card_kind != null &&
+          (r.type !== 'card' ||
+            !['credit', 'debit'].includes(String(r.card_kind)) ||
+            (r.card_kind === 'debit' && Number(r.balance) !== 0));
+        if (tm[1] === 'debts' && touched.some((r) => badCard({ ...r, ...(body as object) })))
+          return json(400, { code: '23514', message: 'violates check constraint' });
         const hint = this.lockedHint(tm[1]!, touched);
         if (hint)
           return json(403, {
@@ -2033,7 +2126,7 @@ export class FakeSupabase {
             hint,
           });
       }
-      if (bpt && method !== 'GET') {
+      if ((bpt || tm[1] === 'recurring_bills') && method !== 'GET') {
         const touched =
           method === 'POST'
             ? ((Array.isArray(body) ? body : [body]) as Record<string, unknown>[])
@@ -2076,6 +2169,19 @@ export class FakeSupabase {
             message: 'Up to 50 open events.',
             hint: 'event_limit',
           });
+        // Like guard_recurring_bill: at most 50 bills per person, and per project.
+        if (
+          tm[1] === 'recurring_bills' &&
+          items.some(
+            (it) =>
+              rows.filter(
+                (r) =>
+                  r.id !== it.id &&
+                  (it.project_id ? r.project_id === it.project_id : r.user_id === it.user_id),
+              ).length >= 50,
+          )
+        )
+          return json(400, { code: '22023', message: 'Up to 50 bills.', hint: 'bill_limit' });
         // Like the primary key: a row with an id that exists already is refused.
         if (items.some((it) => it.id != null && rows.some((r) => r.id === it.id)))
           return json(409, {
@@ -2105,6 +2211,8 @@ export class FakeSupabase {
             r.note ??= null;
             r.paid_on ??= today;
           }
+        if (tm[1] === 'recurring_bills')
+          for (const r of made) Object.assign(r, { paid_count: 0, last_entry: null });
         if (tm[1] === 'spend_events') for (const r of made) this.eventDefaults(r, today);
         if (tm[1] === 'expenses') {
           for (const r of made) {
@@ -2190,6 +2298,13 @@ export class FakeSupabase {
         }
         const before = hit.map((r) => ({ ...r }));
         for (const r of hit) Object.assign(r, body, { updated_at: this.stamp() });
+        // Like restart_bill_count: a new date or frequency starts counting again.
+        if (tm[1] === 'recurring_bills')
+          hit.forEach((r, i) => {
+            const was = before[i]!;
+            if (r.start_date !== was.start_date || r.every_months !== was.every_months)
+              r.paid_count = 0;
+          });
         if (bpt) hit.forEach((r, i) => this.bptUpdated(tm[1]!, before[i]!, r, u));
         return out(hit);
       }

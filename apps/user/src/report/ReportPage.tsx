@@ -17,7 +17,7 @@ import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { useAuth } from '../auth/AuthProvider';
-import { useDebts } from '../debts/data';
+import { useAllDebts, useDebts } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { useInvestments, useSavingsSettings } from '../savings/data';
 import { useSpendBudget } from '../spend/data';
@@ -57,6 +57,7 @@ export function ReportPage() {
   const b = useSpendBudget();
   const settingsQ = useSavingsSettings().query;
   const debtsQ = useDebts();
+  const allDebts = useAllDebts().data ?? [];
   const invsQ = useInvestments();
   const spendsQ = useSpendsFrom(`${month}-01`);
   const incQ = useIncomes();
@@ -70,7 +71,7 @@ export function ReportPage() {
       />
     );
 
-  const cards = debtsQ.data
+  const cards = allDebts
     .filter((d) => d.type === 'card')
     .map((d) => ({ id: d.id, name: cardLabel(d) }));
   const investmentPaid = invsQ.data

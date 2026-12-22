@@ -44,6 +44,10 @@
   --c-insure: #8a63e6;
   --c-goal: #c98a12;
   --c-split: #2f8fc4;
+  /* Card faces, the same in light and dark. */
+  --card-credit: #3a2a7d;
+  --card-debit: #0f5550;
+  --card-chip: #d8c38a;
 
   --disp: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;
   --text: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;

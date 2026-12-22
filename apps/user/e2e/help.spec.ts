@@ -31,14 +31,14 @@ test('Help in the menu opens Getting started; its steps link to the screens', as
   await expect(page).toHaveURL(/\/savings\/budget$/);
 });
 
-test('"?" on the cards screen opens the Credit cards guide', async ({ page }) => {
+test('"?" on the cards screen opens the Cards guide', async ({ page }) => {
   await signIn(page);
   await page.goto('/debts/cards');
   await page.getByRole('button', { name: 'Help for this screen' }).click();
   await expect(page).toHaveURL(/\/help\/guides\/cards$/);
-  const guide = page.getByRole('button', { name: 'Credit cards', exact: true });
+  const guide = page.getByRole('button', { name: 'Cards', exact: true });
   await expect(guide).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText(/Tap Add a credit card and enter its name/)).toBeVisible();
+  await expect(page.getByText(/Tap Add a Card, pick Credit or Debit/)).toBeVisible();
   // The other guides stay closed.
   await expect(page.getByRole('button', { name: 'Payoff plan', exact: true })).toHaveAttribute(
     'aria-expanded',

@@ -40,6 +40,7 @@ const debtRow = (id: string, over: Partial<DebtRow> = {}): DebtRow => ({
   split_group_id: null,
   statement_day: null,
   last_bill_on: null,
+  card_kind: null,
   ...stamp,
   ...over,
 });
@@ -171,7 +172,11 @@ describe('debts overlay', () => {
       closed: false,
       paymentRows: [],
     });
-    expect(shown[1]!.row).toMatchObject({ user_id: 'a', created_at: '2026-12-20T10:00:00Z' });
+    expect(shown[1]!.row).toMatchObject({
+      user_id: 'a',
+      created_at: '2026-12-20T10:00:00Z',
+      card_kind: null,
+    });
   });
 
   it('a payment on a debt added offline shows on it', () => {

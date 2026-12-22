@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useDraft } from '../lib/drafts';
 import {
   JAR_KEYS,
   SPEND_CATEGORIES,
   fundCategory,
+  isDebitCard,
   startOfDay,
   toLocalISODate,
   type Fund,
@@ -12,10 +14,13 @@ import {
 } from '@dft/core';
 import { Chip, Field, FieldGrid, FormActions, Icon, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
-import { useDebts } from '../debts/data';
+import { useAllDebts } from '../debts/data';
 import { formatMoney } from '../lib/money';
+import { focusField } from '../lib/fieldErrors';
+import { OtherNote } from '../lib/OtherNote';
 import { useSpendActions } from './data';
 import { CATEGORY_ICON, JAR_COLORS, useCategoryName } from './categories';
+import type { DebtRecord } from '@dft/api';
 import { cardLabel, useOpenCards, usePaidFrom } from './paidFrom';
 import { useOpenTabs, useTabs } from './tabsData';
 import { useEvents } from './eventsData';
@@ -53,7 +58,9 @@ export function SpendForm({
   const cards = useOpenCards();
   const tabs = useOpenTabs();
   const allTabs = useTabs().data ?? [];
-  const allCards = useDebts().data ?? [];
+  const allCards = useAllDebts().data ?? [];
+  const cardOption = (c: DebtRecord) =>
+    `${cardLabel(c)} · ${t(isDebitCard(c) ? 'card_debit' : 'card_credit')}`;
   const { events } = useEvents();
   const choices = [...cards, ...tabs.map((x) => ({ id: `tab:${x.id}` }))];
   const [remembered, setRemembered] = usePaidFrom(choices);
@@ -102,6 +109,8 @@ export function SpendForm({
     () => edit?.spentOn ?? toLocalISODate(today),
   );
   const [err, setErr] = useState('');
+  const [noteErr, setNoteErr] = useState('');
+  const form = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
 
   /** Where the spend was paid from: untouched when editing and Paid from wasn't changed. */
@@ -114,6 +123,16 @@ export function SpendForm({
     };
   }
 
+  /** Others without a description: ask for it (an error once it has been asked) and don't save. */
+  function askNote(category: string) {
+    if (category !== 'other' || note.trim()) return false;
+    setNoteErr(pick.cat === 'other' ? t('oth_err') : '');
+    // Enter in the Note field unmounts it: swapped first, or focusField sees focus moved and skips.
+    flushSync(() => setPick({ ...pick, cat: category }));
+    focusField(form.current, 'note');
+    return true;
+  }
+
   async function save() {
     const amt = Number(amount);
     if (!(amt > 0) || amt > 1e9) {
@@ -122,6 +141,7 @@ export function SpendForm({
     }
     if (busy || !edit || !pick.jar) return;
     setErr('');
+    if (askNote(pick.cat)) return;
     setBusy(true);
     const ok = await acts.update(edit.id, {
       id: edit.id,
@@ -143,6 +163,7 @@ export function SpendForm({
   async function log(jar: Jar, category: string) {
     if (edit) {
       setPick({ jar, cat: category });
+      setNoteErr('');
       return;
     }
     const amt = Number(amount);
@@ -152,6 +173,7 @@ export function SpendForm({
     }
     if (busy) return;
     setErr('');
+    if (askNote(category)) return;
     setBusy(true);
     const ok = await acts.add({
       amount: amt,
@@ -171,6 +193,7 @@ export function SpendForm({
       toast.show(`${saved}. ${t('ok_spend_next')}`);
       setAmount('');
       setNote('');
+      setPick({ jar: '', cat: '' });
       clearAmount();
       clearNote();
       onLogged?.();
@@ -180,6 +203,7 @@ export function SpendForm({
   return (
     <>
       <form
+        ref={form}
         // Spends can be logged and changed offline: they wait on the phone and sync later.
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -204,10 +228,10 @@ export function SpendForm({
               <option value="">{t('sp_paid_savings')}</option>
               {cards.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {cardLabel(c)}
+                  {cardOption(c)}
                 </option>
               ))}
-              {keptCard && <option value={keptCard.id}>{cardLabel(keptCard)}</option>}
+              {keptCard && <option value={keptCard.id}>{cardOption(keptCard)}</option>}
               {(tabs.length > 0 || keptTab) && (
                 <optgroup label={t('tab_h')}>
                   {keptTab && (
@@ -234,9 +258,21 @@ export function SpendForm({
               onChange={(e) => setDate(e.target.value || toLocalISODate(today))}
             />
           </Field>
-          <Field label={t('sp_note')}>
-            <input maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
+          {pick.cat === 'other' ? (
+            <OtherNote
+              value={note}
+              onChange={(v) => {
+                setNote(v);
+                setNoteErr('');
+              }}
+              error={noteErr || undefined}
+              maxLength={120}
+            />
+          ) : (
+            <Field label={t('sp_note')}>
+              <input maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />
+            </Field>
+          )}
           <Field label={t('sp_event')}>
             <select
               value={evPick}
@@ -255,6 +291,13 @@ export function SpendForm({
             </select>
           </Field>
         </FieldGrid>
+        {!edit &&
+          (pick.cat === 'other' ? (
+            <FormActions primary={t('sp_save_exp')} busy={busy} />
+          ) : (
+            // Enter needs a submit button. With a note typed it would save as Others, unpicked.
+            !note.trim() && <button type="submit" hidden />
+          ))}
       </form>
       {!edit && tab && Number(amount) > 0 && (
         <p className="small muted" role="status" style={{ margin: '10px 0 0' }}>

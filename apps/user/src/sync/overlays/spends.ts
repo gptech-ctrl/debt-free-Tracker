@@ -35,6 +35,19 @@ export function applySpendOp(list: Spend[], op: Op): Spend[] {
       const { id } = op.payload as OpPayloads['spend.delete'];
       return list.filter((x) => x.id !== id);
     }
+    case 'bill.pay': {
+      const p = op.payload as OpPayloads['bill.pay'];
+      if (p.projectId) return list;
+      const category = p.kind === 'rent' ? 'rent' : 'bills';
+      return upsert(
+        list,
+        toSpend(p.entry, { ...p, jar: 'needs', category, note: p.name, spentOn: p.paidOn }),
+      );
+    }
+    case 'bill.unpay': {
+      const { entry } = op.payload as OpPayloads['bill.unpay'];
+      return list.filter((x) => x.id !== entry);
+    }
     case 'spend.undoDelete':
       return upsert(list, (op.payload as OpPayloads['spend.undoDelete']).spend);
     // The server unlinks a deleted tab's or event's spends.

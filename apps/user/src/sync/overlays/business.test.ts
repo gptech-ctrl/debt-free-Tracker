@@ -162,6 +162,28 @@ describe('business overlay', () => {
     expect(p!.summary.toPay).toBe(600);
   });
 
+  it("a project's rent marked as paid shows as a paid expense, and its undo takes it off", () => {
+    const paid = {
+      id: 'r1',
+      projectId: 'p1',
+      paidCount: 0,
+      entry: 'e1',
+      amount: 5000,
+      paidOn: '2026-12-05',
+      kind: 'rent',
+      name: 'Shop rent',
+      paidBy: 'riya',
+      payId: 'bp1',
+    };
+    const out = twice(server, op('bill.pay', paid));
+    expect(out[0]!.expenses).toMatchObject([
+      { id: 'e1', title: 'Shop rent', note: 'Shop rent', category: 'other', status: 'paid' },
+    ]);
+    expect(out[0]!.expenses[0]!.pays).toMatchObject([{ id: 'bp1', paid_by: 'riya', amount: 5000 }]);
+    expect(twice(out, op('bill.unpay', paid))).toEqual(server);
+    expect(applyBizOp(server, op('bill.pay', { ...paid, projectId: null }))).toBe(server);
+  });
+
   it('then a payment of the rest makes it paid', () => {
     const made = applyBizOp(
       server,
@@ -190,6 +212,17 @@ describe('business overlay', () => {
     const e = twice(made, ed)[0]!.expenses[0]!;
     expect(e).toMatchObject({ title: 'Maida', receipt_path: 'p1/r.jpg', paid: 400 });
     expect(twice(server, ed)[0]!.expenses).toHaveLength(0);
+  });
+
+  it('a bill note shows, and stays when the edit carries none', () => {
+    const save = (isNew: boolean, over: Partial<BizExpenseDraft>) =>
+      op('biz.expense.save', { id: 'e1', isNew, projectId: 'p1', draft: bill(over) });
+    const note = (list: ProjectRecord[]) => list[0]!.expenses[0]!.note;
+    expect(note(twice(server, save(true, {})))).toBeNull();
+    const noted = twice(server, save(true, { note: ' For Amma ' }));
+    expect(note(noted)).toBe('For Amma');
+    expect(note(twice(noted, save(false, {})))).toBe('For Amma');
+    expect(note(twice(noted, save(false, { note: null })))).toBeNull();
   });
 
   it('biz.order.save replaces the lines', () => {

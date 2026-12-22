@@ -103,7 +103,17 @@ export function Icon({ name, size = 20, strokeWidth = 1.8, label, ...rest }: Ico
   );
 }
 
-export type TileKind = DebtType | 'invest' | 'savings' | 'insure' | 'goal' | 'split' | 'business';
+export type TileKind =
+  | DebtType
+  | 'invest'
+  | 'savings'
+  | 'insure'
+  | 'goal'
+  | 'split'
+  | 'business'
+  | 'spend'
+  | 'rent'
+  | 'bills';
 
 const TILE_ICON: Record<TileKind, IconName> = {
   loan: 'loan',
@@ -119,6 +129,9 @@ const TILE_ICON: Record<TileKind, IconName> = {
   goal: 'goal',
   split: 'split',
   business: 'business',
+  spend: 'bag',
+  rent: 'c_rent',
+  bills: 'c_bills',
 };
 
 /** The 40px tile at the start of list rows: a calm surface tile with a line icon. The type's

@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
+import { expectFits, overlaps } from './fits';
 
 const PW = 'Str0ng!Passw0rd';
 let sb: FakeSupabase;
 
-async function signIn(page: Page) {
+async function signIn(page: Page, seed = () => {}) {
   const u = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
   sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+  seed();
   await page.goto('/signin');
   await page.getByLabel('Email or mobile number').fill('asha@example.com');
   await page.getByLabel('Password', { exact: true }).fill(PW);
@@ -19,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   await sb.install(page);
 });
 
-test('home: announcement, sample data, three blocks, due now, clear', async ({ page }) => {
+test('home: announcement, sample data, the blocks, due now, clear', async ({ page }) => {
   sb.announcement = 'Maintenance on Sunday night.';
   await signIn(page);
   await expect(page.getByText('Maintenance on Sunday night.')).toBeVisible();
@@ -67,4 +69,122 @@ test('calendar: month grid, day selection, navigation', async ({ page }) => {
   await expect(page.getByText('SBI Home Loan')).toBeVisible();
   await page.getByRole('button', { name: 'Next month' }).click();
   await expect(page.getByRole('heading', { level: 1, name: monthName })).toHaveCount(0);
+});
+
+/** A spend `back` months ago; without a salary day a month is a calendar month. */
+function addSpend(amount: number, back = 0, jar = 'needs') {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+  const spent_on = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  sb.rows('expenses').push({
+    id: `s${sb.rows('expenses').length}`,
+    user_id: sb.users[0]!.id,
+    amount,
+    jar,
+    category: jar === 'savings' ? 'saved' : 'groceries',
+    note: null,
+    spent_on,
+    created_at: `${spent_on}T01:00:00Z`,
+  });
+}
+const setIncome = () =>
+  (sb.rows('user_settings')[0]!.budget = { income: 60000, preset: 'jars', salary_day: null });
+const graph = (page: Page) => page.getByRole('img', { name: /^Monthly expenditure: / });
+const months = (locale = 'en-IN') =>
+  [5, 4, 3, 2, 1, 0].map((back) => {
+    const now = new Date();
+    return new Intl.DateTimeFormat(locale, { month: 'short' }).format(
+      new Date(now.getFullYear(), now.getMonth() - back, 1),
+    );
+  });
+
+test('order: Safe to spend, Monthly expenditure, Due now, the debt-free card last', async ({
+  page,
+}) => {
+  await signIn(page, () => {
+    setIncome();
+    addSpend(18400);
+  });
+  await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect(page.getByRole('region', { name: 'Due now' })).toBeVisible();
+  const ys = await Promise.all(
+    [
+      page.getByTestId('safe-card'),
+      page.getByRole('heading', { name: 'Monthly expenditure' }),
+      page.getByRole('region', { name: 'Due now' }),
+      page.locator('[data-tour="debtfree"]'),
+    ].map(async (l) => (await l.boundingBox())!.y),
+  );
+  expect(ys).toEqual([...ys].sort((a, b) => a - b));
+  const gap = () =>
+    page.locator('[data-tour="debtfree"]').evaluate((card) => {
+      const due = card.previousElementSibling!;
+      return card.getBoundingClientRect().top - due.getBoundingClientRect().bottom;
+    });
+  await expect.poll(gap).toBeCloseTo(16, 0);
+});
+
+test('monthly graph: six months, this month right, savings left out, no new request', async ({
+  page,
+}) => {
+  await signIn(page, () => {
+    setIncome();
+    addSpend(36000, 3);
+    addSpend(18000, 1);
+    addSpend(17000);
+    addSpend(1400);
+    addSpend(9000, 0, 'savings');
+  });
+  const [a, b, c, d, e, f] = months();
+  await expect(graph(page)).toHaveAttribute(
+    'aria-label',
+    `Monthly expenditure: ${a} ₹0, ${b} ₹0, ${c} ₹36,000, ${d} ₹0, ${e} ₹18,000, ${f} ₹18,400`,
+  );
+  const col = graph(page).locator('> div');
+  await expect(col).toHaveText([`₹0${a}`, `₹0${b}`, `₹36K${c}`, `₹0${d}`, `₹18K${e}`, `₹18K${f}`]);
+  // The bars keep their proportions with the amounts above them.
+  const h = await graph(page)
+    .locator('i')
+    .evaluateAll((els) => els.map((x) => (x as HTMLElement).offsetHeight));
+  expect(Math.abs(h[2]! / h[4]! - 2)).toBeLessThan(0.1);
+  // No debts: Safe to spend, the graph, then the empty state.
+  const y = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y;
+  const at = await y(graph(page));
+  expect(at).toBeGreaterThan(await y(page.getByTestId('safe-card')));
+  expect(at).toBeLessThan(await y(page.getByRole('heading', { name: 'No debts yet' })));
+  await page.waitForLoadState('networkidle');
+  // As before the graph: one for the spends, one for the shop tabs.
+  expect(sb.calls.filter((x) => x.path.startsWith('GET /rest/v1/expenses'))).toHaveLength(2);
+});
+
+test('monthly graph: a spend still waiting to sync counts at once', async ({ page }) => {
+  await signIn(page, setIncome);
+  // No spends yet: no graph.
+  await expect(page.getByTestId('safe-card')).toBeVisible();
+  await expect(graph(page)).toHaveCount(0);
+  await page.route(/\/rest\/v1\/expenses/, (r) =>
+    r.request().method() === 'POST' ? r.abort('internetdisconnected') : r.fallback(),
+  );
+  await page.goto('/spend');
+  await page.getByLabel('Amount (₹)').fill('120');
+  await page.getByRole('button', { name: 'Tea & snacks' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
+  await expect(graph(page)).toHaveAttribute('aria-label', new RegExp(`${months()[5]} ₹120$`));
+  expect(sb.rows('expenses')).toHaveLength(0);
+});
+
+test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
+  await signIn(page, () => {
+    setIncome();
+    for (const back of [0, 1, 2, 3, 4, 5]) addSpend(1_25_000 + back * 10_000, back);
+  });
+  sb.users[0]!.lang = 'ml';
+  await page.evaluate(() => localStorage.setItem('dft.lang', 'ml'));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.reload();
+  const img = page.getByRole('img', { name: /^മാസച്ചെലവ്: / });
+  await expect(img).toContainText(months('ml-IN')[5]!);
+  await expectFits(page.getByRole('main'));
+  await img.scrollIntoViewIfNeeded();
+  expect(await overlaps(img)).toEqual([]);
 });

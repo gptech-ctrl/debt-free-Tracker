@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase, type FakeUser } from './fake-supabase';
+import { expectFits } from './fits';
 
 const PW = 'Str0ng!Passw0rd';
 let sb: FakeSupabase;
@@ -182,4 +183,31 @@ test('Home shows the money tools one tap away', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('home-tools').getByRole('link', { name: /Learn/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
+});
+
+test('More has Add a Card, which opens the card form with Credit picked', async ({ page }) => {
+  await signIn(page);
+  await openItem(page, 'Add a Card');
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Credit', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('with Cards switched off More has no Add a Card', async ({ page }) => {
+  sb.features.cards = false;
+  await signIn(page);
+  await page.goto('/more');
+  await expect(drawer(page).getByRole('button', { name: 'Events', exact: true })).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Add a Card' })).toHaveCount(0);
+});
+
+test('Add a Card on More fits at 320px in Malayalam', async ({ page }) => {
+  await signIn(page);
+  me.lang = 'ml';
+  await page.evaluate(() => localStorage.setItem('dft.lang', 'ml'));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/more');
+  const row = page.getByRole('main').getByRole('button', { name: 'കാർഡ് ചേർക്കുക', exact: true });
+  await expect(row).toBeVisible();
+  await expectFits(row);
 });

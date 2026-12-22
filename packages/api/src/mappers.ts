@@ -53,6 +53,7 @@ export function debtFromRow(row: DebtRow, payments: readonly DebtPaymentRow[] = 
     closed: row.closed,
     statementDay: row.statement_day,
     lastBillOn: row.last_bill_on,
+    cardKind: row.card_kind as Debt['cardKind'],
     createdAt: istDate(row.created_at),
     payments: payments
       .filter((p) => p.debt_id === row.id)

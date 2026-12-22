@@ -4,6 +4,8 @@ import type { EventRecord } from '@dft/api';
 import { ChipGroup, Field, FieldGrid, FormActions, Sheet, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { focusField } from '../lib/fieldErrors';
+import { FieldNote } from '../lib/FieldNote';
+import { OtherNote } from '../lib/OtherNote';
 import { useEventActions } from './eventsData';
 
 /** Chip order on screen: the likeliest first. */
@@ -33,7 +35,7 @@ export function EventSheet({
   const toast = useToast();
   const acts = useEventActions();
   const [name, setName] = useState(event?.name ?? '');
-  const [kind, setKind] = useState<EventKind>(event?.kind ?? 'other');
+  const [kind, setKind] = useState<EventKind | ''>(event?.kind ?? '');
   const [budget, setBudget] = useState(event?.budget != null ? String(event.budget) : '');
   const [start, setStart] = useState(event?.startDate ?? toLocalISODate(startOfDay()));
   const [end, setEnd] = useState(event?.endDate ?? '');
@@ -53,13 +55,19 @@ export function EventSheet({
           ? { field: 'budget', msg: t('evn_err_budget') }
           : end && end < start
             ? { field: 'end', msg: t('evn_err_end') }
-            : null;
+            : !kind
+              ? { field: 'kind', msg: t('evn_err_kind') }
+              : kind === 'other' && !notes.trim()
+                ? { field: 'note', msg: t('oth_err') }
+                : null;
     setBad(b);
+    if (b?.field === 'kind')
+      return form.current?.querySelector<HTMLElement>('[aria-pressed]')?.focus();
     if (b) return focusField(form.current, b.field);
     if (busy) return;
     setBusy(true);
     const id = await acts.save(
-      { name, kind, startDate: start, endDate: end || null, budget: amt, notes },
+      { name, kind: kind as EventKind, startDate: start, endDate: end || null, budget: amt, notes },
       event?.id,
     );
     setBusy(false);
@@ -113,19 +121,33 @@ export function EventSheet({
           <ChipGroup
             label={t('evn_kind')}
             value={kind}
-            onChange={(v) => setKind(v as EventKind)}
+            onChange={(v) => {
+              setKind(v);
+              setBad(null);
+            }}
+            describedBy={bad?.field === 'kind' ? 'evn-kind-err' : undefined}
             options={KIND_ORDER.map((k) => ({ value: k, label: t(`evn_k_${k}`) }))}
           />
+          {bad?.field === 'kind' && <FieldNote id="evn-kind-err">{bad.msg}</FieldNote>}
         </div>
         <div style={{ marginTop: 12 }}>
-          <Field label={t('evn_notes')}>
-            <input
-              name="notes"
-              maxLength={300}
+          {kind === 'other' ? (
+            <OtherNote
               value={notes}
-              onChange={(x) => setNotes(x.target.value)}
+              onChange={setNotes}
+              error={bad?.field === 'note' ? bad.msg : undefined}
+              maxLength={300}
             />
-          </Field>
+          ) : (
+            <Field label={t('evn_notes')}>
+              <input
+                name="notes"
+                maxLength={300}
+                value={notes}
+                onChange={(x) => setNotes(x.target.value)}
+              />
+            </Field>
+          )}
         </div>
         <FormActions
           primary={t(event ? 'save_changes' : 'evn_create')}

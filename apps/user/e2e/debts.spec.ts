@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
+import { expectFits } from './fits';
 
 const PW = 'Str0ng!Passw0rd';
 let sb: FakeSupabase;
@@ -238,13 +239,13 @@ test('tap a payment in history: Edit payment, change the amount, balance follows
   await phone2.close();
 });
 
-test('credit cards view and the add menu', async ({ page }) => {
+test('cards view and the add menu', async ({ page }) => {
   await signIn(page);
   await page.goto('/debts/cards');
-  await expect(page.getByText('No credit cards added.')).toBeVisible();
+  await expect(page.getByText('No cards added.')).toBeVisible();
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Debt or loan' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Credit card', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Card', exact: true }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Name *').fill('HDFC card');
   await sheet.getByLabel('Credit limit (₹) *').fill('100000');
@@ -257,6 +258,41 @@ test('credit cards view and the add menu', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Save bill' }).click();
   await expect(page.getByText('45% of limit used')).toBeVisible();
   await expect(page.getByText('Caution').first()).toBeVisible();
+});
+
+// The phone and desktop projects run this at 390px and 1280px.
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`the + menu: six options, each with an icon and a line under it (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await signIn(page);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    const options = page.getByRole('dialog').locator('button[aria-pressed]');
+    await expect(options).toHaveText([
+      'ExpenseDaily spending, bills & purchases',
+      'Debt or loanLoans, credit cards & repayments',
+      'Rent & billsRent, electricity, water & more',
+      'Investment or insurancePortfolios & coverage policies',
+      'Savings goalTargets for future dreams & funds',
+      'Shared expenseSplit costs with friends or family',
+    ]);
+    for (const option of await options.all()) {
+      const icon = (await option.locator('svg').boundingBox())!;
+      const title = (await option.locator('b').boundingBox())!;
+      expect(icon.x + icon.width).toBeLessThan(title.x);
+    }
+    await expectFits(page.getByRole('dialog'));
+  });
+
+test('the + menu fits at 320px in Malayalam', async ({ page }) => {
+  (await signIn(page)).lang = 'ml';
+  await page.evaluate(() => localStorage.setItem('dft.lang', 'ml'));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.reload();
+  await page.getByRole('button', { name: 'ചേർക്കുക', exact: true }).click();
+  await expect(page.getByText('സുഹൃത്തുക്കളോ കുടുംബമോ ആയി ചെലവ് പങ്കിടുക')).toBeVisible();
+  await expectFits(page.getByRole('dialog'));
 });
 
 test('Undo of a payment delete: it waits on the phone while Undo shows', async ({

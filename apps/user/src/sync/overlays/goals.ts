@@ -10,6 +10,7 @@ const BLANK = {
   savings_account: true,
   achieved: false,
   is_sample: false,
+  note: null,
 };
 
 /** A waiting goal change shown on the goals list. Safe to apply again. */

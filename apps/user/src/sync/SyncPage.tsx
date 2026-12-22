@@ -26,6 +26,7 @@ const NO_KEEP = new Set([
   'biz.billPayment.update',
   'biz.project.status',
   'biz.business.save',
+  'bill.edit',
 ]);
 
 /** The "Couldn't sync" list (More › Sync): each stuck change, why, and what can be done. */
@@ -51,7 +52,9 @@ export function SyncPage() {
 
   // Keep mine for a clash, Try again for a refusal. Closed, view-only or removed: Discard only.
   const action = (op: Op) => {
-    if (op.status === 'blocked') return null;
+    // A bill paid from another phone can't be paid or undone again.
+    if (op.status === 'blocked' || (op.kind.endsWith('pay') && op.status === 'conflict'))
+      return null;
     if (op.reason === 'changed' || op.reason === 'deleted')
       return op.reason === 'deleted' && NO_KEEP.has(op.kind) ? null : (
         <Button size="sm" variant="primary" onClick={() => sync.keepMine(op.id)}>

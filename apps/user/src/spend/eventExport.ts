@@ -27,7 +27,7 @@ const KIND_EN: Record<EventKind, string> = {
   home_repair: 'Home repair',
   education: 'Education',
   festival: 'Festival',
-  other: 'Other',
+  other: 'Others',
 };
 const JAR_EN = { needs: 'Needs', wants: 'Wants', savings: 'Savings' } as const;
 

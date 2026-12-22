@@ -23,6 +23,7 @@ import {
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
 import { fixMessage, focusField } from '../lib/fieldErrors';
+import { OtherNote } from '../lib/OtherNote';
 import {
   goalFormToRow,
   goalToForm,
@@ -590,7 +591,11 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // The row as the form opened: an edit sends only what differs from it.
-  const [start] = useState(() => (goal ? goalFormToRow(goalToForm(goal)) : null));
+  // An old Others without a description would fail the check, so its note is put in after it.
+  const [start] = useState(() => {
+    const r = goal && goalFormToRow({ ...goalToForm(goal), note: '-' });
+    return r?.ok ? { ...r.row, note: goal!.row.note ?? null } : null;
+  });
   const set = <K extends keyof GoalForm>(k: K, v: GoalForm[K]) => {
     setF((o) => ({ ...o, [k]: v }));
     if (bad?.field === k) setBad(null);
@@ -613,7 +618,7 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
       return;
     }
     setBad(null);
-    const patch = start?.ok ? changedFields(start.row, r.row) : r.row;
+    const patch = start ? changedFields(start, r.row) : r.row;
     if (goal && !Object.keys(patch).length) return onClose();
     setBusy(true);
     const ok = goal ? await actions.editGoal(goal, patch) : await actions.addGoal(r.row);
@@ -677,6 +682,14 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
               ))}
             </select>
           </Field>
+          {f.cat === 'other' && (
+            <OtherNote
+              value={f.note}
+              onChange={(v) => set('note', v)}
+              error={err('note')}
+              maxLength={120}
+            />
+          )}
           {num('monthly', `${t('gf_monthly')} *`)}
           {num('target', `${t('gf_target')} *`)}
           <Field label={`${t('gf_start')} *`} error={err('startMonth')}>
@@ -770,7 +783,7 @@ function GoalDetailSheet({ g, onClose }: { g: GoalRecord; onClose: () => void })
   const s = goalSchedule(g, today);
   const color = GOAL_CATEGORY_COLORS[g.row.category] ?? '#666';
   const kv: [string, React.ReactNode][] = [
-    [t('gf_cat'), t(`c_${g.row.category}` as Key)],
+    [t('gf_cat'), t(`c_${g.row.category}` as Key) + (g.row.note ? ` · ${g.row.note}` : '')],
     [t('gf_monthly'), formatMoney(g.monthly)],
     [t('gf_target'), formatMoney(g.target)],
     [t('gf_start'), formatMonthLong(s.start, lang)],

@@ -208,7 +208,14 @@ export function VBars({
   bars,
   label,
 }: {
-  bars: readonly { label: string; value: number; color?: string; title?: string }[];
+  bars: readonly {
+    label: string;
+    value: number;
+    color?: string;
+    title?: string;
+    /** Drawn above the bar, e.g. a short amount. */
+    display?: string;
+  }[];
   label: string;
 }) {
   const max = niceMax(Math.max(0, ...bars.map((b) => b.value)));
@@ -216,9 +223,12 @@ export function VBars({
     <div className={styles.vbars} role="img" aria-label={label}>
       {bars.map((b, i) => (
         <div key={i} title={b.title}>
+          {b.display && <span>{b.display}</span>}
           <i
             style={{
               height: `${(Math.max(0, b.value) / max) * 100}%`,
+              // With text above and below, only the room between them is the bar's.
+              ...(b.display && { height: `calc(${Math.max(0, b.value) / max} * (100% - 42px))` }),
               background: b.color ?? 'var(--blue)',
               ['--i' as string]: i,
             }}

@@ -11,6 +11,7 @@ export type DebtSheet =
   | { kind: 'payEdit'; id: string; payment: string }
   | { kind: 'addMenu' }
   | { kind: 'spendAdd' }
+  | { kind: 'billAdd' }
   | { kind: 'cardBill'; id: string }
   | { kind: 'invType' }
   | { kind: 'invAdd'; type: InvestmentKind }

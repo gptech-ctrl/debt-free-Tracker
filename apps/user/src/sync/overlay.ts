@@ -15,6 +15,7 @@ export type Family =
   | 'split'
   | 'business'
   | 'incomes'
+  | 'bills'
   | 'notifications'
   | 'reminders'
   | 'habits'
@@ -94,6 +95,11 @@ export const FAMILIES: Record<OpKind, Family[]> = {
   'biz.receipt.remove': biz,
   'biz.income.save': ['incomes'],
   'biz.income.remove': ['incomes'],
+  'bill.add': ['bills'],
+  'bill.edit': ['bills'],
+  'bill.delete': ['bills'],
+  'bill.pay': ['bills', 'spends', 'business'],
+  'bill.unpay': ['bills', 'spends', 'business'],
   'prefs.save': ['profile'],
   'habits.save': ['habits'],
   'reminders.save': ['reminders'],

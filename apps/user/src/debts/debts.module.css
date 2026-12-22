@@ -162,22 +162,76 @@
   font-size: 20px;
   color: var(--blue);
 }
-.cardHead {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.cardHead b {
-  font-size: 17px;
-}
-.redText {
-  color: var(--red);
-}
 .cardGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
+}
+
+/* One card: dark in both themes, so the text and meter colours inside read on it. */
+.face {
+  color-scheme: dark;
+  --line: rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  aspect-ratio: 1.586;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card-credit);
+  color: #fff;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.face:focus-visible {
+  outline-offset: -5px;
+}
+.face b {
+  font-size: 18px;
+}
+.debit {
+  background: var(--card-debit);
+}
+.faceTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kind {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--acc-ink);
+  font-weight: 600;
+}
+.chip {
+  flex: none;
+  width: 40px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--card-chip);
+}
+.faceEnd {
+  display: grid;
+  margin-top: auto;
+}
+.faceBtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 /* A type filter with nothing left in it */

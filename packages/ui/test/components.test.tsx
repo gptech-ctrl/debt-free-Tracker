@@ -11,18 +11,36 @@ import {
   FormActions,
   FabMenu,
   Meter,
+  OptionCard,
   Sheet,
   Switch,
   TabNav,
   ToastProvider,
+  VBars,
   niceMax,
   useCountUp,
   useToast,
   DataTable,
 } from '../src/index';
 import btnStyles from '../src/components/Button.module.css';
+import chipStyles from '../src/components/Chips.module.css';
 
 afterEach(() => vi.useRealTimers());
+
+describe('OptionCard', () => {
+  it('without an icon keeps its markup: the title, then the description', () => {
+    const { container } = render(
+      <OptionCard pressed={false} title="Avalanche" description="Rate" />,
+    );
+    const card = container.querySelector('button')!;
+    expect(card.className).toBe(chipStyles.opt);
+    expect(card.innerHTML).toBe('<b>Avalanche</b><span>Rate</span>');
+  });
+  it('puts the icon before the title', () => {
+    render(<OptionCard pressed={false} icon={<i />} title="Expense" description="Bills" />);
+    expect(screen.getByRole('button').innerHTML).toBe('<i></i><b>Expense</b><span>Bills</span>');
+  });
+});
 
 describe('ConfirmButton', () => {
   it('needs two taps, and disarms after the timeout', async () => {
@@ -555,5 +573,21 @@ describe('FormActions', () => {
     expect(btn).toHaveAttribute('type', 'button');
     await userEvent.click(btn);
     expect(onPrimary).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VBars', () => {
+  const bars = [{ label: 'Nov', value: 30 }];
+  it('without display draws only the bar and its label', () => {
+    const { container } = render(<VBars label="Spent" bars={bars} />);
+    const col = screen.getByRole('img', { name: 'Spent' }).firstElementChild!;
+    expect([...col.children].map((e) => e.tagName)).toEqual(['I', 'SPAN']);
+    expect(container.querySelector('i')!.style.height).toBe('100%');
+  });
+  it('with display puts the text above the bar', () => {
+    render(<VBars label="Spent" bars={[{ ...bars[0]!, display: '₹30' }]} />);
+    const col = screen.getByRole('img', { name: 'Spent' }).firstElementChild!;
+    expect(col.firstElementChild).toHaveTextContent('₹30');
+    expect(col).toHaveTextContent('₹30Nov');
   });
 });

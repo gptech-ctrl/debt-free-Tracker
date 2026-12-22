@@ -17,6 +17,7 @@ import {
 } from '@dft/core';
 import { formatMoney } from '../lib/money';
 import { fixMessage, focusField } from '../lib/fieldErrors';
+import { OtherNote } from '../lib/OtherNote';
 import {
   CARD_BILL_FIELDS,
   debtFields,
@@ -34,6 +35,7 @@ import {
   ButtonRow,
   Checkbox,
   Chip,
+  ChipGroup,
   Field,
   FieldGrid,
   FormActions,
@@ -45,9 +47,10 @@ import {
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
-import { useDebtActions, useDebts } from './data';
+import { useAllDebts, useDebtActions } from './data';
 import { useSheets } from './sheets';
 import { SyncTag } from '../sync/SyncTag';
+import { BillSheet } from '../bills/BillSheet';
 import { DueText, subKey, typeKey } from './text';
 import styles from './debts.module.css';
 
@@ -64,7 +67,7 @@ export function DebtSheets() {
   // tap: the connection may be gone by then.
   useEffect(() => void loadSpendSheet().catch(() => {}), []);
   const { sheet, open, close } = useSheets();
-  const { data: debts = [] } = useDebts();
+  const { data: debts = [] } = useAllDebts();
   const find = (id: string) => debts.find((d) => d.id === id);
   // A payment taken off meanwhile (another phone, an Undo): back to its debt.
   const payGone =
@@ -74,6 +77,7 @@ export function DebtSheets() {
   }, [payGone, sheet, open]);
   if (!sheet) return null;
   if (sheet.kind === 'addMenu') return <AddMenu />;
+  if (sheet.kind === 'billAdd') return <BillSheet onClose={close} />;
   if (sheet.kind === 'spendAdd')
     return (
       <Suspense fallback={null}>
@@ -117,19 +121,29 @@ function AddMenu() {
       <div className={styles.menu}>
         <OptionCard
           pressed={false}
+          icon={<TypeIcon kind="spend" />}
           title={t('am_spend')}
           description={t('am_spend_d')}
           onClick={() => open({ kind: 'spendAdd' })}
         />
         <OptionCard
           pressed={false}
+          icon={<TypeIcon kind="loan" />}
           title={t('am_debt')}
           description={t('am_debt_d')}
           onClick={() => open({ kind: 'add' })}
         />
+        <OptionCard
+          pressed={false}
+          icon={<TypeIcon kind="rent" />}
+          title={t('rb_h')}
+          description={t('am_bill_d')}
+          onClick={() => open({ kind: 'billAdd' })}
+        />
         {features.invest && (
           <OptionCard
             pressed={false}
+            icon={<TypeIcon kind="invest" />}
             title={t('am_inv')}
             description={t('am_inv_d')}
             onClick={() => open({ kind: 'invType' })}
@@ -138,6 +152,7 @@ function AddMenu() {
         {features.goals && (
           <OptionCard
             pressed={false}
+            icon={<TypeIcon kind="goal" />}
             title={t('am_goal')}
             description={t('am_goal_d')}
             onClick={() => open({ kind: 'goalAdd' })}
@@ -146,6 +161,7 @@ function AddMenu() {
         {features.split && (
           <OptionCard
             pressed={false}
+            icon={<TypeIcon kind="split" />}
             title={t('am_exp')}
             description={t('am_exp_d')}
             onClick={() => open({ kind: 'pickGroup' })}
@@ -235,11 +251,15 @@ function DebtFormSheet({
     debt ? `sheet:debt:${debt.id}` : 'sheet:debt:new',
     () => (debt ? debtToForm(debt) : initialType ? { type: initialType } : null),
   );
-  const [bad, setBad] = useState<{ field: DebtField; msg: string } | null>(null);
+  const [bad, setBad] = useState<{ field: DebtField | 'cardKind'; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // The row as the form opened: an edit sends only what differs from it.
-  const [start] = useState(() => (debt ? debtFormToRow(debtToForm(debt)) : null));
+  // An old Others without a description would fail the check, so its notes are put in after it.
+  const [start] = useState(() => {
+    const r = debt && debtFormToRow({ ...debtToForm(debt), notes: '-' });
+    return r?.ok ? { ...r.row, notes: debt!.notes || null } : null;
+  });
 
   if (!form)
     return (
@@ -267,16 +287,23 @@ function DebtFormSheet({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (debt && debt.balance > 0 && form!.cardKind === 'debit') {
+      setBad({ field: 'cardKind', msg: t('card_debit_bill', { x: formatMoney(debt.balance) }) });
+      formRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+      return;
+    }
     const r = debtFormToRow(form!);
     if (!r.ok) {
       const label = fieldLabel(t, form!.type, r.field);
       const msg = r.error === 'err_min' ? t('cb_err_min') : fixMessage(t, r.error, label);
       setBad({ field: r.field, msg });
-      focusField(formRef.current, r.field);
+      focusField(formRef.current, r.error === 'err_other' ? 'note' : r.field);
       return;
     }
     setBad(null);
-    const patch = start?.ok ? changedFields(start.row, r.row) : r.row;
+    const patch = start ? changedFields(start, r.row) : r.row;
+    // Paying its bill in full closed the card; as a debit card it is in use.
+    if (debt?.closed && r.row.card_kind === 'debit') patch.closed = false;
     if (debt && !Object.keys(patch).length) return onClose();
     setBusy(true);
     const ok = debt
@@ -292,7 +319,8 @@ function DebtFormSheet({
     if (ok) onClose();
   }
 
-  const fields = debtFields(form.type);
+  const debit = form.cardKind === 'debit';
+  const fields = debtFields(form.type, form.cardKind);
   const bill = (k: DebtField) => form.type === 'card' && CARD_BILL_FIELDS.has(k);
   const field = ([k, req]: readonly [DebtField, boolean]) => {
     const error = bad?.field === k ? bad.msg : undefined;
@@ -311,9 +339,19 @@ function DebtFormSheet({
           </select>
         </Field>
       );
+    if (k === 'notes' && form.sub === 'other')
+      return (
+        <OtherNote
+          key="note"
+          value={form.notes ?? ''}
+          onChange={(v) => set('notes', v)}
+          error={error}
+          maxLength={1000}
+        />
+      );
     if (k === 'notes')
       return (
-        <Field key={k} label={`${label} (${t('optional')})`} className={styles.wide} error={error}>
+        <Field key={k} label={`${label} (${t('optional')})`} className={styles.wide}>
           <textarea
             name={k}
             rows={2}
@@ -345,15 +383,43 @@ function DebtFormSheet({
     <Sheet
       open
       onClose={onClose}
-      title={t(debt ? 'edit_debt' : 'new_debt')}
+      title={t(
+        form.type === 'card' ? (debt ? 'edit_card' : 'cc_add') : debt ? 'edit_debt' : 'new_debt',
+      )}
       closeLabel={t('close')}
     >
       <p className={styles.typeLine}>
         <TypeIcon kind={form.type} size={28} /> {t(typeKey(form.type))}
       </p>
       <form ref={formRef} onSubmit={submit} noValidate>
-        <FieldGrid>{fields.filter(([k]) => !bill(k)).map(field)}</FieldGrid>
         {form.type === 'card' && (
+          <ChipGroup
+            label={t('card_type')}
+            value={form.cardKind ?? 'credit'}
+            onChange={(cardKind) => {
+              setForm({ ...form, cardKind });
+              setBad(null);
+            }}
+            options={[
+              { value: 'credit', label: t('card_credit') },
+              { value: 'debit', label: t('card_debit') },
+            ]}
+            describedBy={debit ? 'card-kind' : undefined}
+          />
+        )}
+        {bad?.field === 'cardKind' ? (
+          <p id="card-kind" className={styles.err} role="alert">
+            {bad.msg}
+          </p>
+        ) : (
+          debit && (
+            <p id="card-kind" className="small muted">
+              {t('card_debit_note')}
+            </p>
+          )
+        )}
+        <FieldGrid>{fields.filter(([k]) => !bill(k)).map(field)}</FieldGrid>
+        {form.type === 'card' && !debit && (
           <>
             <h3 className={styles.h3}>{t('cb_details')}</h3>
             <FieldGrid>{fields.filter(([k]) => bill(k)).map(field)}</FieldGrid>
@@ -391,7 +457,8 @@ function DetailSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => vo
   const progress = original > 0 ? Math.max(0, Math.min(1, 1 - d.balance / original)) : 0;
   const money = (n: number | null | undefined) => formatMoney(+(n ?? 0));
   const rows: [string, string][] = [];
-  if (d.sub) rows.push([t('f_sub'), t(subKey(d.sub))]);
+  const other = d.sub === 'other' && d.notes;
+  if (d.sub) rows.push([t('f_sub'), t(subKey(d.sub)) + (other ? ` · ${d.notes}` : '')]);
   if (d.lender) rows.push([t('f_lender'), d.lender]);
   rows.push([fieldLabel(t, d.type, 'balance'), money(d.balance)]);
   if (d.rate) rows.push([t('f_rate'), `${+d.rate}%`]);
@@ -412,7 +479,9 @@ function DetailSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => vo
   }
   if (d.type === 'card') {
     rows.push([t('f_limit'), money(d.limit)]);
-    rows.push([t('f_minDue'), money(cardMinimum(d.balance, d.minDue))]);
+    const min = cardMinimum(d.balance, d.minDue);
+    rows.push([t('f_minDue'), money(min)]);
+    rows.push([t('cc_int'), money((d.balance - min) * debtRate(d)) + t('per_mo_s')]);
   }
   if (d.type === 'chitty') {
     rows.push([t('f_instalment'), money(d.instalment)]);
@@ -433,7 +502,7 @@ function DetailSheet({ debt: d, onClose }: { debt: DebtRecord; onClose: () => vo
       <div style={{ marginTop: 14 }}>
         <KeyValues items={rows} />
       </div>
-      {d.notes && <p className="small">{d.notes}</p>}
+      {d.notes && !other && <p className="small">{d.notes}</p>}
       <h3 className={styles.h3}>{t('history')}</h3>
       {last.length ? (
         <ul className={styles.hist}>

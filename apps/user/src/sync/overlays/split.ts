@@ -92,7 +92,14 @@ function apply(r: SplitTableRows, op: Op): SplitTableRows {
         ? r.expenses.map((e) => (e.id === p.id ? { ...e, ...fields } : e))
         : [
             ...r.expenses,
-            { id: p.id, group_id: p.groupId, ...fields, created_by: op.uid, ...stamps(op) },
+            {
+              id: p.id,
+              group_id: p.groupId,
+              note: null,
+              ...fields,
+              created_by: op.uid,
+              ...stamps(op),
+            },
           ];
       const shares = [
         ...r.shares.filter((s) => s.expense_id !== p.id),

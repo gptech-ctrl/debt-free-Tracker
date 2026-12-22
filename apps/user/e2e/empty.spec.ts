@@ -33,7 +33,7 @@ test('empty screens show a message and a next step, not a loader', async ({ page
     ['/debts', 'No debts yet', 'Add first debt'],
     ['/debts/plan', 'No debts yet', 'Add first debt'],
     ['/debts/breakdown', 'No debts yet', 'Add first debt'],
-    ['/debts/cards', 'No credit cards added', 'Add a credit card'],
+    ['/debts/cards', 'No cards added', 'Add a Card'],
     ['/savings/investments', 'Nothing added yet', 'Add investment'],
     ['/savings/goals', 'No goals yet', 'Add goal'],
     ['/split', 'No groups yet', 'New group'],

@@ -35,6 +35,7 @@ const BLANK = {
   split_group_id: null,
   statement_day: null,
   last_bill_on: null,
+  card_kind: null,
 };
 
 /** Debt `id` with its row changed by `f`. */

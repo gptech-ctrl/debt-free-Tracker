@@ -205,6 +205,23 @@ export function breakdown(
   };
 }
 
+/** Needs + Wants spent in each of the last `n` salary months, oldest first. */
+export function monthlySpend(
+  spends: readonly Spend[],
+  today: Date,
+  salaryDay: number | null,
+  n = 6,
+): { month: Date; start: Date; end: Date; total: number }[] {
+  return Array.from({ length: n }, (_, i) => {
+    const { start, end } = cycleBack(today, salaryDay, n - 1 - i);
+    const { needs, wants } = breakdown(spends, { start, end }).byJar;
+    // Named after the month it starts in, or the next one when salary comes after the 15th.
+    const next = cleanSalaryDay(salaryDay) > 15 ? 1 : 0;
+    const month = new Date(start.getFullYear(), start.getMonth() + next, 1);
+    return { month, start, end, total: needs + wants };
+  });
+}
+
 /** Spent so far this cycle from each fund. */
 export function fundUse(
   funds: readonly Fund[],

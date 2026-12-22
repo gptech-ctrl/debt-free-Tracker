@@ -59,6 +59,13 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* Three across on a 390px phone. */
+.pills {
+  margin-bottom: 16px;
+}
+.pills button {
+  padding: 0 16px;
+}
 @media (max-width: 420px) {
   .chipRow {
     grid-template-columns: minmax(0, 1fr);
@@ -155,6 +162,7 @@
 /* Shop tabs */
 .tabs {
   margin: 24px 0;
+  scroll-margin-top: 116px; /* clear of the sticky header */
 }
 .tabs h2 {
   margin: 0 0 4px;

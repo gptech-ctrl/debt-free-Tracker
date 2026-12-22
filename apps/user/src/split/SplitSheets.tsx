@@ -40,6 +40,7 @@ import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { FieldNote } from '../lib/FieldNote';
+import { OtherNote } from '../lib/OtherNote';
 import { newId } from '../sync/ids';
 
 const MODES: readonly SplitMode[] = ['equal', 'exact', 'percent', 'shares'];
@@ -328,6 +329,7 @@ function ExpenseForm({
   const [paidBy, setPaidBy] = useDraft(`${dk}:paidBy`, e?.paid_by ?? g.me ?? ids[0]!);
   const [date, setDate] = useDraft(`${dk}:date`, e?.spent_on ?? toLocalISODate(startOfDay()));
   const [cat, setCat] = useDraft<SplitCategory>(`${dk}:cat`, e?.category ?? 'food');
+  const [note, setNote] = useDraft(`${dk}:note`, e?.note ?? '');
   const [mode, setMode] = useDraft<SplitMode>(`${dk}:mode`, e?.mode ?? 'equal');
   const [on, setOn] = useDraft<Record<string, boolean>>(`${dk}:on`, () =>
     Object.fromEntries(ids.map((id) => [id, e ? (e.parts[id] ?? 0) > 0 : true])),
@@ -337,9 +339,10 @@ function ExpenseForm({
       ids.map((id) => [id, e && e.mode !== 'equal' ? String(e.parts[id] ?? '') : '']),
     ),
   );
-  const [badF, setBadF] = useState<{ field: 'title' | 'amount' | 'split'; msg: string } | null>(
-    null,
-  );
+  const [badF, setBadF] = useState<{
+    field: 'title' | 'amount' | 'note' | 'split';
+    msg: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const A = Number(amount) || 0;
@@ -387,7 +390,9 @@ function ExpenseForm({
         ? { field: 'amount' as const, msg: fixMessage(t, 'err_amt', '', { example: 1200 }) }
         : bad || !validateSplit({ amount: A, split: { mode, parts } }, ids).ok
           ? { field: 'split' as const, msg: `${t('err_split')} ${msg}`.trim() }
-          : null;
+          : cat === 'other' && !note.trim()
+            ? { field: 'note' as const, msg: t('oth_err') }
+            : null;
     setBadF(b);
     if (b) {
       if (b.field !== 'split') focusField(formRef.current, b.field);
@@ -397,7 +402,16 @@ function ExpenseForm({
     const ok = await split.saveExpense(
       g,
       e,
-      { title, amount: A, paidBy, date, category: cat, mode, parts },
+      {
+        title,
+        amount: A,
+        paidBy,
+        date,
+        category: cat,
+        mode,
+        parts,
+        note: cat === 'other' ? note : null,
+      },
       start,
     );
     setBusy(false);
@@ -457,6 +471,14 @@ function ExpenseForm({
               ))}
             </select>
           </Field>
+          {cat === 'other' && (
+            <OtherNote
+              value={note}
+              onChange={setNote}
+              error={badF?.field === 'note' ? badF.msg : undefined}
+              maxLength={120}
+            />
+          )}
         </FieldGrid>
         <div className="small" style={{ fontWeight: 500, margin: '12px 0 6px' }}>
           {t('split_how')}
@@ -532,6 +554,7 @@ function ExpenseView({ g, e, onClose }: { g: GroupRecord; e: ExpenseRecord; onCl
     <Sheet open onClose={onClose} title={e.title} closeLabel={t('close')}>
       <p className="muted" style={{ margin: '-6px 0 10px' }}>
         {formatDate(new Date(e.spent_on + 'T00:00'), lang)} · {t(`sc_${e.category}` as Key)} ·{' '}
+        {e.note && `${e.note} · `}
         {t(`sm_${e.mode}`)}
       </p>
       <div style={{ fontFamily: 'var(--disp)', fontSize: 34, fontWeight: 600 }} className="num">

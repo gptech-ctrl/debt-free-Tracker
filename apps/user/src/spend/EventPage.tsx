@@ -14,7 +14,7 @@ import { useI18n } from '../lib/i18n';
 import { SyncTag } from '../sync/SyncTag';
 import { Loader } from '../lib/Loader';
 import { formatMoney, moneyCurrency } from '../lib/money';
-import { useDebts } from '../debts/data';
+import { useAllDebts } from '../debts/data';
 import { canShareFiles, saveFile, shareFile } from '../business/share';
 import { useSpendBudget } from './data';
 import { JAR_COLORS, useCategoryName } from './categories';
@@ -72,7 +72,7 @@ export function EventPage() {
   const nav = useNavigate();
   const b = useSpendBudget();
   const catName = useCategoryName(b?.funds ?? []);
-  const debts = useDebts().data ?? [];
+  const debts = useAllDebts().data ?? [];
   const tabs = useTabs().data ?? [];
   const range = useRange();
   const [open, setOpen] = useState<Open>(null);
@@ -115,6 +115,7 @@ export function EventPage() {
       : t('evn_line_from', { a: `${formatDayMonth(parseLocalISODate(ev.startDate), lang)}` });
   const head = [
     t(`evn_k_${ev.kind}`),
+    ...(ev.kind === 'other' && ev.notes ? [ev.notes] : []),
     dates,
     s.count === 1 ? t('evn_n_spend') : t('evn_n_spends', { n: s.count }),
   ].join(' · ');

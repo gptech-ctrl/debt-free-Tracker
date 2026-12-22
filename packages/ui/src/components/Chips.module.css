@@ -77,7 +77,16 @@
 .opt b {
   font-size: 17px;
 }
-.opt span {
+.opt b + span {
   font-size: 14px;
   color: var(--mute);
+}
+/* The icon stands beside both lines. */
+.withIcon {
+  grid-template-columns: auto 1fr;
+  column-gap: 14px;
+}
+.withIcon > :first-child {
+  grid-row: span 2;
+  align-self: center;
 }

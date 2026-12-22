@@ -29,6 +29,8 @@ export function fixMessage(
       return t('fx_rate', { max: opts.maxRate ?? 60 });
     case 'err_amt':
       return t('fx_amt', { x: opts.example ?? 500 });
+    case 'err_other':
+      return t('oth_err');
     default:
       return t(error as Key);
   }

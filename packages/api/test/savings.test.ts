@@ -4,6 +4,7 @@ import {
   applyBudgetChange,
   goalFormToRow,
   investmentFormToRow,
+  newGoalForm,
   newInvestmentForm,
   patchBudget,
   sampleWealth,
@@ -48,11 +49,32 @@ describe('savings forms', () => {
       saved: '',
       needBy: '2027-08',
       bank: true,
+      note: '',
     });
     expect(r.ok && r.row).toMatchObject({
       start_month: '2026-12-01',
       need_by_month: '2027-08-01',
       already_saved: 0,
+    });
+  });
+  it('a goal under Others needs a description; other categories keep none', () => {
+    const f = {
+      ...newGoalForm('2026-12'),
+      name: 'Gift',
+      monthly: '100',
+      target: '1000',
+      cat: 'other' as const,
+    };
+    expect(goalFormToRow({ ...f, note: '  ' })).toEqual({
+      ok: false,
+      error: 'err_other',
+      field: 'note',
+    });
+    expect(goalFormToRow({ ...f, note: ' For Amma ' })).toMatchObject({
+      row: { note: 'For Amma' },
+    });
+    expect(goalFormToRow({ ...f, cat: 'travel', note: 'Old' })).toMatchObject({
+      row: { note: null },
     });
   });
   it('rounds amounts to paise, as the database stores them', () => {
@@ -85,6 +107,7 @@ describe('savings forms', () => {
       saved: '10.111',
       needBy: '',
       bank: true,
+      note: '',
     });
     expect(g.ok && g.row).toMatchObject({
       monthly_amount: 5000.01,

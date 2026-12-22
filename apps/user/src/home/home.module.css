@@ -44,6 +44,20 @@
   font-weight: 700;
   font-size: 14px;
 }
+.spentHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+  margin-bottom: 12px;
+}
+.spentHead h2 {
+  font-size: 22px;
+}
+.due {
+  margin-bottom: 16px;
+}
 .due > h2 {
   font-size: 22px;
   margin: 0 0 8px;
