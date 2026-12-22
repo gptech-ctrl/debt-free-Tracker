@@ -1552,6 +1552,7 @@
   "bz_billed": "Billed",
   "bz_received": "Received",
   "bz_add_order": "New order",
+  "bz_fab_menu": "Add to project",
   "bz_edit_order": "Edit order",
   "bz_delete_order": "Delete order",
   "bz_cust_name": "Customer name",

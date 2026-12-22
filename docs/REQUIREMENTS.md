@@ -340,8 +340,9 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-SPEND-06 | **Offline:** when offline, the spend is saved to an outbox on the device (per user) with its own id and shown with a "Waiting to send" tag. The outbox retries every 30 seconds and whenever the app comes back to the front. If the server says the spend already exists, it counts as sent (no duplicates). |
 | FR-SPEND-07 | The Spending page shows safe to spend, spent so far by jar, the salary cycle dates, and "Where the money went" for the current cycle by category. |
 | FR-SPEND-08 | The user sets the salary day (1–31; clamped to the month's last day). |
-| FR-SPEND-09 | Spends can be edited and deleted. **Edit spend** opens by tapping a spend in the Spend page's entries list (the month chosen in "Where the money went") or on an event page (any date). It is the Add form in edit mode: Amount, Paid from, Date, Note, Category and Event are filled in; Save changes; two-tap Delete spend. Editing needs the internet: offline, the form shows its offline note and Save is disabled. A spend still waiting in the offline outbox opens nothing (it keeps its × delete). A spend on a shop tab or card keeps that link unless Paid from is changed. |
+| FR-SPEND-09 | Spends can be edited and deleted. **Undo** after a delete (5 s) brings the spend back with everything you can see (amount, date, category, note, event, tab, card), even if its event or shop tab was closed since (one deleted since comes back unlinked); it may move to the top of its day; pressing it twice gives one spend. **Edit spend** opens by tapping a spend in the Spend page's entries list (the month chosen in "Where the money went") or on an event page (any date). It is the Add form in edit mode: Amount, Paid from, Date, Note, Category and Event are filled in; Save changes; two-tap Delete spend. Editing needs the internet: offline, the form shows its offline note and Save is disabled. A spend still waiting in the offline outbox opens nothing (it keeps its × delete). A spend on a shop tab or card keeps that link unless Paid from is changed. |
 | FR-SPEND-10 | A spend amount must be more than ₹0 and at most ₹1,00,00,00,000 (1e9); the note at most 120 characters; the date between 1 Jan 2000 and tomorrow. |
+| FR-SPEND-12 | **Floating + (24 Dec).** The Spend page has the same lime + button; it opens Add an expense. The two-tap save is unchanged. |
 
 ### 3.8 Shop tabs (TAB)
 
@@ -435,6 +436,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-BIZ-35 | Reports shows totals (billed, received, pending, expenses, profit, each person's share) and a row per project. |
 | FR-BIZ-36 | Reports can be saved as a PDF statement or a CSV file (with a byte-order mark so Excel opens it correctly) named `business-report-<period>-<who>.csv`. |
 | FR-BIZ-37 | With no matching projects, Reports says "No projects for {names} in {period}" with "Show all partners". |
+| FR-BIZ-38 | **Floating + (24 Dec).** One lime + button (54 px) sits bottom-right on every open project tab that adds something: on Overview it opens a small glass menu (Add expense, New order); on Expenses, Orders and Products it opens that Add form. It is not shown on Settle up, Settings, invoice or document screens, or on any tab of a closed or locked project (it returns on reopening, without a reload). On phones the top Add buttons are hidden (the + replaces them); on wider screens both show. Esc or a tap outside closes the menu; focus returns to the +. |
 
 ### 3.11 Monthly report (REP)
 

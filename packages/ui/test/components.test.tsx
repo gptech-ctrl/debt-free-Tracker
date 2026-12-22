@@ -6,6 +6,8 @@ import {
   AppHeader,
   ChipGroup,
   ConfirmButton,
+  Fab,
+  FabMenu,
   Meter,
   Sheet,
   Switch,
@@ -307,5 +309,114 @@ describe('AppHeader', () => {
     render(<AppHeader appName="Debt-Free Tracker" />);
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('Debt-Free Tracker')).toBeTruthy();
+  });
+});
+
+describe('Fab', () => {
+  it('calls onClick', async () => {
+    const onClick = vi.fn();
+    render(<Fab label="Add" onClick={onClick} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add' }));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FabMenu', () => {
+  const setup = (onSelect = vi.fn()) => {
+    const user = userEvent.setup();
+    render(
+      <FabMenu
+        label="Add to project"
+        items={[
+          { id: 'a', label: 'Add expense', onSelect },
+          { id: 'b', label: 'New order', onSelect: () => {} },
+        ]}
+      />,
+    );
+    return { user, fab: screen.getByRole('button', { name: 'Add to project' }) };
+  };
+
+  it('is closed at first', () => {
+    const { fab } = setup();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(fab).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens with the first item focused', async () => {
+    const { user, fab } = setup();
+    await user.click(fab);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(fab).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Add expense' })).toHaveFocus();
+  });
+
+  it('Esc closes it and focuses the +', async () => {
+    const { user, fab } = setup();
+    await user.click(fab);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(fab).toHaveFocus();
+    expect(fab).toHaveAttribute('aria-expanded', 'false');
+    expect(document.querySelector('[aria-hidden][class*=dim]')).toBeNull();
+  });
+
+  it('a click inside keeps it open; a click on the dim closes it and focuses the +', async () => {
+    const { user, fab } = setup();
+    await user.click(fab);
+    await user.click(screen.getByRole('menu'));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    const dim = screen.getByRole('menu').previousElementSibling as Element;
+    expect(dim.className).toMatch(/dim/);
+    await user.click(dim);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(fab).toHaveFocus();
+  });
+
+  it('an item closes the menu and has the + focused when onSelect runs', async () => {
+    let focused: Element | null = null;
+    const onSelect = vi.fn(() => {
+      focused = document.activeElement;
+    });
+    const { user, fab } = setup(onSelect);
+    await user.click(fab);
+    await user.click(screen.getByRole('menuitem', { name: 'Add expense' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(focused).toBe(fab);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('Esc after choosing an item that opens a Sheet closes only the Sheet', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <FabMenu
+            label="Add to project"
+            items={[{ id: 'a', label: 'Add expense', onSelect: () => setOpen(true) }]}
+          />
+          <Sheet
+            open={open}
+            onClose={() => {
+              onClose();
+              setOpen(false);
+            }}
+            title="Sheet"
+            closeLabel="Close"
+          >
+            <input aria-label="Amount" />
+          </Sheet>
+        </>
+      );
+    }
+    render(<Harness />);
+    await user.click(screen.getByRole('button', { name: 'Add to project' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Add expense' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

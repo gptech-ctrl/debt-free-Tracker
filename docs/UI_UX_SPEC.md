@@ -1593,7 +1593,7 @@ blank to hide it." with a text box and "Save announcement". Changes reach users 
 | Width | Behaviour |
 |---|---|
 | ≤ 600 px | Tables turn into stacked label/value rows |
-| ≤ 760 px | Tabs become a fixed bottom bar (64 px) |
+| ≤ 760 px | Tabs become a floating glass bottom bar (64 px pill, 12 px from the edges; 23 Dec) |
 | < 700 px | Sheets slide up from the bottom; ≥ 700 px they are centred dialogs |
 | < 860 px | Two-column areas become one column |
 | any | Content column at most 1,180 px wide, side gutter max(4vw, 16 px); header 64 px |
@@ -1766,7 +1766,7 @@ Malayalam needs a matching font (Noto Sans Malayalam) as fallback; see B5.
 - Row: 12 px top and bottom (11 px Business, 9–10 px compact), 14 px gap between tile, text and amount,
   1 px `line` under each row.
 - Card padding 16 × 18 px. Gap inside a card 12–14 px.
-- Content must clear the 80 px tab bar (add bottom padding of at least 96 px to scrolling content).
+- Content must clear the floating tab bar (64 px bar plus its 12 px gap; 23 Dec).
 
 ### B2.4 Radii
 
@@ -1788,14 +1788,39 @@ Malayalam needs a matching font (Noto Sans Malayalam) as fallback; see B5.
 ### B2.5 Components
 
 **Tab bar (bottom)**
-- Height 80 px, `surf` background, 1 px `line` top border, padding 12 px top / 10 px sides, items
-  start at the top (room for the phone's home bar).
+- **Phones, ≤ 760 px (23 Dec): a floating Liquid Glass pill**, replacing the full-width bar below.
+  12 px from the bottom (plus the safe area) and the left and right edges; min height 64 px;
+  padding 5 px; radius 32 px. Background `rgba(255,255,255,.64)` (light) or `rgba(18,27,69,.62)`
+  (dark) with `backdrop-filter: blur(30px) saturate(180%)`; 1 px edge `rgba(255,255,255,.85)` /
+  `.16`; a top shine gradient (white .55 / .10 fading to clear by 48%); shadow
+  `0 14px 34px` navy .16 (light) / black .45 (dark). The active tab sits in a capsule (radius 27 px,
+  `rgba(10,18,51,.07)` light / `rgba(255,255,255,.12)` dark, inset top highlight); its icon is
+  `fill`, its label `ink`; the sliding underline and the icon pill are hidden. Without
+  `backdrop-filter` the bar is solid `surf`. Page content and the toast sit above it. Six tabs fit
+  at 320 px in Malayalam, each at least 44 px tall. Wider screens keep the top tabs.
+- Earlier look (still the description of the item layout): height 80 px, `surf` background, 1 px
+  `line` top border, padding 12 px top / 10 px sides, items start at the top.
 - Up to six items, equal width: **Home, Spend, Debts, Business, Split, More** (22 Dec: Split added between Business and More, shown only when its flag is on; Business likewise; Split's icon is the one it had on More; `/split` makes it the active item). Each: 22 px line icon, label
   (11 px), and a 4 × 4 px dot under the label.
 - Active: icon stroke 2.0, label `ink` 700, **lime dot**; `aria-current="page"`. Inactive: stroke 1.7,
   `muted` 500, transparent dot.
 - Icons on the board: Home = house; Spend = bar chart; Debts = trending line with arrow; Business =
   briefcase; More = three dots.
+
+**Floating + (24 Dec)**
+- One shared component, `Fab` (+ `FabMenu`) in `@dft/ui`. A 54 × 54 px circle, `acc` (lime) background,
+  `acc-ink` plus icon, `z-index` 35 (bar 30, dim 34, Sheet 50, Drawer 58, Toast 60). Phones (≤ 760 px):
+  `right: 18px`, bottom = 12 px bar gap + 64 px bar + 16 px + the safe area, so it floats above the
+  glass bar. Desktop: `right: 24px; bottom: 24px`. An in-flow spacer keeps the last row clear of it.
+- **Where:** Business project Overview (opens the menu), Expenses, Orders, Products (open that Add
+  form) and the Spend page (opens Add an expense). Not on Settle up, Settings, invoice, document, or
+  any tab of a closed or locked project. Phones hide the old top Add buttons; desktop shows both.
+- **Menu (Overview only):** a dim backdrop (a tap on it closes the menu and refocuses the +) and a small glass card 10 px
+  above the + (`min-width: 210px`; the bar's glass at .72 with a top highlight, blur 30 px, saturate
+  180%; solid `surf` without `backdrop-filter`), radius 22 px, rows at least 48 px tall with hairline
+  dividers: a receipt icon + Add expense, a bag icon + New order (icons in `--fill`). Labels wrap at
+  320 px in Malayalam. Esc, a tap on the dim or Tab away closes it; focus returns to the +. Accessible names: Add to project (the +), Add expense, New order, Add
+  product, Add an expense.
 
 **Header**
 - Home: greeting (14 / 500 muted "Good evening") over the name (22 / 700) on the left; bell on the right.

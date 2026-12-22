@@ -17,6 +17,7 @@ const API_FUNCTIONS = [
   'export_my_data',
   'erase_my_data',
   'restore_my_data',
+  'undo_delete_spend',
   'bpt_mark_seen',
   'bpt_save_order',
   'bpt_save_expense',

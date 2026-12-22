@@ -20,6 +20,7 @@ import {
   insertSpend,
   isNetworkError,
   saveHabits,
+  undoDeleteSpend,
   updateSpend,
   type BudgetSettings,
   type Habits,
@@ -162,7 +163,9 @@ export function useSpendActions() {
           action: {
             label: t('undo'),
             onClick: () =>
-              void insertSpend(db(), s).then(refresh, (e: unknown) => toast.show(t(errorKey(e)))),
+              void undoDeleteSpend(db(), s).then(refresh, (e: unknown) =>
+                toast.show(t(errorKey(e))),
+              ),
           },
         });
       } catch (e) {

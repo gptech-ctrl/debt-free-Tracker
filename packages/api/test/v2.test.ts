@@ -10,6 +10,7 @@ import {
   saveTab,
   spendFromRow,
   tabsFromRows,
+  undoDeleteSpend,
   unreadCount,
 } from '../src';
 
@@ -265,5 +266,42 @@ describe('reminder settings v2', () => {
     });
     expect(REMINDER_DEFAULTS.evening_time).toBe('20:00');
     expect(REMINDER_DEFAULTS.no_spend_on).toBeNull();
+  });
+});
+
+describe('undoDeleteSpend', () => {
+  it('sends the whole spend, with its id and links, to the rpc', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    await undoDeleteSpend({ rpc } as unknown as DftClient, {
+      id: 's1',
+      amount: 120.5,
+      jar: 'needs',
+      category: 'groceries',
+      note: null,
+      spentOn: '2026-12-10',
+      paidWith: null,
+      tabId: 't1',
+      eventId: 'e1',
+    });
+    expect(rpc).toHaveBeenCalledWith('undo_delete_spend', {
+      p_spend: expect.objectContaining({ id: 's1', tab_id: 't1', event_id: 'e1', amount: 120.5 }),
+    });
+  });
+
+  it('throws when the rpc fails', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: new Error('nope') }));
+    await expect(
+      undoDeleteSpend({ rpc } as unknown as DftClient, {
+        id: 's1',
+        amount: 1,
+        jar: 'needs',
+        category: 'groceries',
+        note: null,
+        spentOn: '2026-12-10',
+        paidWith: null,
+        tabId: null,
+        eventId: null,
+      }),
+    ).rejects.toThrow('nope');
   });
 });

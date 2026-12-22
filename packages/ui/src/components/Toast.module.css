@@ -50,6 +50,6 @@
 }
 @media (max-width: 760px) {
   .region {
-    bottom: calc(84px + env(safe-area-inset-bottom, 0));
+    bottom: calc(88px + 12px + env(safe-area-inset-bottom, 0));
   }
 }

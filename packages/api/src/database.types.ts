@@ -1768,6 +1768,12 @@ export type Database = {
         };
         Returns: undefined;
       };
+      undo_delete_spend: {
+        Args: {
+          p_spend: Json;
+        };
+        Returns: undefined;
+      };
     };
     Enums: {
       debt_type: 'loan' | 'gold' | 'card' | 'chitty' | 'paylater' | 'lent' | 'borrowed';

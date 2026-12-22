@@ -1,0 +1,119 @@
+/* No box of its own: the page-enter animation puts a transform on direct children, and a transformed
+   wrapper would become the containing block of the fixed + and dim. */
+.root {
+  display: contents;
+}
+.fab,
+.menu {
+  --fab-bottom: calc(12px + 64px + 16px + env(safe-area-inset-bottom, 0px));
+}
+.fab {
+  position: fixed;
+  right: 18px;
+  bottom: var(--fab-bottom);
+  z-index: 35;
+  width: 54px;
+  height: 54px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: var(--acc);
+  color: var(--acc-ink);
+  box-shadow:
+    0 10px 24px light-dark(rgba(10, 18, 51, 0.28), rgba(0, 0, 0, 0.5)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  -webkit-tap-highlight-color: transparent;
+}
+.fab svg {
+  transition: transform 0.18s;
+}
+.fab[aria-expanded='true'] svg {
+  transform: rotate(45deg);
+}
+.fab:active {
+  transform: scale(0.94);
+}
+.space {
+  height: 70px;
+}
+.dim {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: light-dark(rgba(10, 18, 51, 0.18), rgba(0, 0, 0, 0.35));
+}
+.menu {
+  position: fixed;
+  right: 18px;
+  bottom: calc(var(--fab-bottom) + 54px + 10px);
+  z-index: 35;
+  min-width: 210px;
+  max-width: calc(100vw - 36px);
+  padding: 6px;
+  border-radius: 22px;
+  border: 1px solid light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+  background: light-dark(rgba(255, 255, 255, 0.72), rgba(18, 27, 69, 0.72));
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.22)),
+    0 14px 34px light-dark(rgba(10, 18, 51, 0.2), rgba(0, 0, 0, 0.5));
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.item + .item {
+  border-top: 1px solid light-dark(rgba(10, 18, 51, 0.08), rgba(255, 255, 255, 0.08));
+}
+.item svg {
+  flex: none;
+  color: var(--fill);
+}
+.item:hover,
+.item:focus-visible {
+  background: light-dark(rgba(10, 18, 51, 0.07), rgba(255, 255, 255, 0.12));
+}
+@media (min-width: 761px) {
+  .fab,
+  .menu {
+    --fab-bottom: 24px;
+  }
+  .fab {
+    right: 24px;
+  }
+  .space {
+    height: 78px;
+  }
+  .menu {
+    right: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fab svg {
+    transition: none;
+  }
+}
+/* No glass (older phones): a solid card keeps the labels readable. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .menu {
+    background: var(--surf);
+  }
+}

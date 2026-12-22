@@ -71,7 +71,7 @@ test('tabs and the profile menu stay on every signed-in screen', async ({ page }
     await expect(tabs.getByRole('link', { name: 'Debts' }), path).toBeInViewport();
     await expect(page.getByRole('button', { name: 'Menu' }), path).toBeInViewport();
     const box = (await tabs.boundingBox())!;
-    if (phone) expect(Math.round(box.y + box.height), path).toBe(vh);
+    if (phone) expect(Math.round(box.y + box.height), path).toBeLessThanOrEqual(vh - 12);
     else expect(box.y, path).toBeLessThan(120);
   }
 });
@@ -151,4 +151,32 @@ test('More has Events instead of Split, and Events opens Spend at #events', asyn
   await expect(more.getByRole('button', { name: 'Split', exact: true })).toHaveCount(0);
   await more.getByRole('button', { name: /^Events/ }).click();
   await expect(page).toHaveURL(/\/spend#events$/);
+});
+
+test('on phones the bar floats as a glass pill with a capsule on the current tab', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'phone');
+  const nav = page.getByRole('navigation', { name: 'Menu' });
+  const css = await nav.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const cur = el.querySelector('[aria-current="page"]')!;
+    return {
+      position: cs.position,
+      radius: cs.borderTopLeftRadius,
+      bottom: parseFloat(cs.bottom),
+      left: r.left,
+      right: window.innerWidth - r.right,
+      capsule: getComputedStyle(cur).backgroundColor,
+      ind: getComputedStyle(el.querySelector(':scope > i')!).display,
+    };
+  });
+  expect(css.position).toBe('fixed');
+  expect(css.radius).toBe('32px');
+  expect(css.bottom).toBeGreaterThanOrEqual(12);
+  expect(css.left).toBeGreaterThanOrEqual(12);
+  expect(css.right).toBeGreaterThanOrEqual(12);
+  expect(css.capsule).not.toBe('rgba(0, 0, 0, 0)');
+  expect(css.ind).toBe('none');
 });

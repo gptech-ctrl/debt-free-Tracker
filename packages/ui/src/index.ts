@@ -10,6 +10,7 @@ export * from './components/AppHeader';
 export * from './components/TabNav';
 export * from './components/Drawer';
 export * from './components/Sheet';
+export * from './components/Fab';
 export * from './components/Toast';
 export * from './components/Meter';
 export * from './components/Stats';

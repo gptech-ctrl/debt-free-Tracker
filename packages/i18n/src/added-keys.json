@@ -1345,5 +1345,6 @@
   "sp_delete_spend",
   "sp_saved_ev",
   "sp_updated_ok",
-  "sp_edit_offline"
+  "sp_edit_offline",
+  "bz_fab_menu"
 ]

@@ -160,6 +160,26 @@ for (const lang of ['en', 'ml'])
       await page.setViewportSize({ width, height: 740 });
       await signIn(page, lang);
       const out: string[] = [];
+      // Every tab in the bar is tall enough to tap and its label stays inside the pill.
+      const tabs = await page.locator('nav:has(> i)').evaluate((nav) => {
+        const n = nav.getBoundingClientRect();
+        return [...nav.querySelectorAll('a')].map((a) => {
+          const r = a.getBoundingClientRect();
+          const l = a.querySelector('span')!.getBoundingClientRect();
+          return {
+            name: a.textContent,
+            tall: r.height >= 44,
+            inside:
+              l.left >= n.left &&
+              l.right <= n.right &&
+              l.top >= n.top &&
+              l.bottom <= n.bottom &&
+              l.left >= r.left - 1 &&
+              l.right <= r.right + 1,
+          };
+        });
+      });
+      for (const t of tabs) if (!t.tall || !t.inside) out.push(`bar tab: ${JSON.stringify(t)}`);
       for (const s of ['/spend/tabs/fit-tab']) {
         await page.goto(s);
         await expect(page.locator('h1').first()).toBeVisible();
@@ -233,13 +253,13 @@ for (const lang of ['en', 'ml'])
       await page.keyboard.press('Escape');
       for (const tab of ['/expenses', '/products', '/orders']) {
         await page.goto(base + tab);
-        await page.locator('main button').filter({ hasText: /\S/ }).first().click();
+        await page.locator('main button').last().click();
         await check(page, `business${tab} form`, out);
         await page.keyboard.press('Escape');
       }
       // A bill not paid yet (v2): the form's three choices, the list row and the pay sheet.
       await page.goto(base + '/expenses');
-      await page.locator('main button').filter({ hasText: /\S/ }).first().click();
+      await page.locator('main button').last().click();
       const bill = page.getByRole('dialog');
       await bill.locator('input[name=title]').fill('Dry fruits and nuts from the wholesale market');
       await bill.locator('input[name=amount]').fill('1234567');

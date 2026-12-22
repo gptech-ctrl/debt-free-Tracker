@@ -1141,6 +1141,22 @@ export class FakeSupabase {
       );
       return json(status, out);
     }
+    if (path === '/rest/v1/rpc/undo_delete_spend') {
+      // Like undo_delete_spend: puts the spend back with its event and tab, closed or not.
+      const u = this.byToken(route);
+      if (!u) return json(401, { code: 'PGRST301', message: 'JWT expired' });
+      const sp = { ...(body as { p_spend: Record<string, unknown> }).p_spend };
+      // An event or tab that is missing or not yours comes back as no link.
+      const mine = (t: string, id: unknown) =>
+        this.rows(t).some((r) => r.id === id && r.user_id === u.id);
+      if (sp.event_id != null && !mine('spend_events', sp.event_id)) sp.event_id = null;
+      if (sp.tab_id != null && !mine('credit_tabs', sp.tab_id)) sp.tab_id = null;
+      if (!this.rows('expenses').some((r) => r.id === sp.id)) {
+        const now = new Date().toISOString();
+        this.rows('expenses').push({ ...sp, user_id: u.id, created_at: now, updated_at: now });
+      }
+      return json(200, null);
+    }
     if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_expense') return this.bptSaveExpense(route, body, json);

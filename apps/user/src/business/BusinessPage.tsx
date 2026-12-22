@@ -4,6 +4,7 @@ import {
   NavLink,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -30,6 +31,8 @@ import {
   Columns,
   ConfirmButton,
   EmptyState,
+  Fab,
+  FabMenu,
   List,
   Panel,
   Row,
@@ -236,6 +239,8 @@ function Home() {
 function Project() {
   const { id } = useParams();
   const { t } = useI18n();
+  const { pathname } = useLocation();
+  const { open } = useBizSheets();
   const q = useProjects();
   const refresh = useRefreshBiz();
   const p = q.data?.find((x) => x.id === id);
@@ -267,6 +272,33 @@ function Project() {
     [`${base}/settle`, 'bz_t_settle'],
     [`${base}/settings`, 'bz_t_settings'],
   ];
+  const tab = pathname.slice(base.length);
+  const fab =
+    tab === '' ? (
+      <FabMenu
+        label={t('bz_fab_menu')}
+        items={[
+          {
+            id: 'expense',
+            icon: 'receipt',
+            label: t('bz_add_exp'),
+            onSelect: () => open({ k: 'expense', p: p.id }),
+          },
+          {
+            id: 'order',
+            icon: 'bag',
+            label: t('bz_add_order'),
+            onSelect: () => open({ k: 'order', p: p.id }),
+          },
+        ]}
+      />
+    ) : tab === '/expenses' ? (
+      <Fab label={t('bz_add_exp')} onClick={() => open({ k: 'expense', p: p.id })} />
+    ) : tab === '/orders' ? (
+      <Fab label={t('bz_add_order')} onClick={() => open({ k: 'order', p: p.id })} />
+    ) : tab === '/products' ? (
+      <Fab label={t('bz_add_product')} onClick={() => open({ k: 'product', p: p.id })} />
+    ) : null;
   return (
     <>
       <Link to="/business" className={styles.back}>
@@ -299,6 +331,7 @@ function Project() {
         <Route path="invoice/:orderId" element={<InvoiceBuilder p={p} />} />
         <Route path="doc/:docId" element={<InvoiceView p={p} />} />
       </Routes>
+      {!p.closed && fab}
     </>
   );
 }
@@ -496,14 +529,19 @@ function Expenses({ p }: { p: ProjectRecord }) {
   const [show, setShow] = useState<'all' | 'topay' | 'paid'>(
     params.get('show') === 'topay' ? 'topay' : 'all',
   );
-  const add = !p.closed && (
-    <Button variant="primary" onClick={() => open({ k: 'expense', p: p.id })}>
-      {t('bz_add_exp')}
-    </Button>
-  );
+  const add = (className?: string) =>
+    !p.closed && (
+      <Button
+        variant="primary"
+        className={className}
+        onClick={() => open({ k: 'expense', p: p.id })}
+      >
+        {t('bz_add_exp')}
+      </Button>
+    );
   if (!p.expenses.length)
     return (
-      <EmptyState title={t('bz_no_exp')} actions={add || undefined}>
+      <EmptyState title={t('bz_no_exp')} actions={add() || undefined}>
         {t('bz_no_exp_p')}
       </EmptyState>
     );
@@ -530,7 +568,7 @@ function Expenses({ p }: { p: ProjectRecord }) {
     <>
       <div className={dstyles.bar} style={{ marginBottom: 12 }}>
         <span className="muted">{t('bz_spent', { amt: formatMoney(p.summary.expenses) })}</span>
-        {add}
+        {add(styles.topAdd)}
       </div>
       <ChipGroup
         label={t('bl_show')}
@@ -769,7 +807,11 @@ function Orders({ p }: { p: ProjectRecord }) {
     .sort((a, b) => (a.delivery_date ?? '9999').localeCompare(b.delivery_date ?? '9999'));
   const rest = p.orders.filter((o) => !openO.includes(o));
   const addOrder = !p.closed && (
-    <Button variant="primary" onClick={() => open({ k: 'order', p: p.id })}>
+    <Button
+      variant="primary"
+      className={styles.topAdd}
+      onClick={() => open({ k: 'order', p: p.id })}
+    >
       {t('bz_add_order')}
     </Button>
   );
@@ -817,16 +859,21 @@ function Orders({ p }: { p: ProjectRecord }) {
 function Products({ p }: { p: ProjectRecord }) {
   const { t } = useI18n();
   const { open } = useBizSheets();
-  const add = !p.closed && (
-    <Button variant="primary" onClick={() => open({ k: 'product', p: p.id })}>
-      {t('bz_add_product')}
-    </Button>
-  );
+  const add = (className?: string) =>
+    !p.closed && (
+      <Button
+        variant="primary"
+        className={className}
+        onClick={() => open({ k: 'product', p: p.id })}
+      >
+        {t('bz_add_product')}
+      </Button>
+    );
   return (
     <>
       <div className={dstyles.bar} style={{ margin: '6px 0 10px' }}>
         <h2 style={{ fontSize: 22, margin: 0 }}>{t('bz_products')}</h2>
-        {p.products.length > 0 && add}
+        {p.products.length > 0 && add(styles.topAdd)}
       </div>
       {p.products.length ? (
         <div className={styles.orders}>
@@ -862,7 +909,7 @@ function Products({ p }: { p: ProjectRecord }) {
           })}
         </div>
       ) : (
-        <EmptyState title={t('bz_no_products_t')} actions={add || undefined}>
+        <EmptyState title={t('bz_no_products_t')} actions={add() || undefined}>
           {t('bz_no_products')}
         </EmptyState>
       )}

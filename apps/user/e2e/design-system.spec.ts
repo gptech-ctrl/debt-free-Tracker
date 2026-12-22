@@ -2,20 +2,23 @@ import { expect, test } from '@playwright/test';
 
 const noHorizontalScroll = () => document.documentElement.scrollWidth <= window.innerWidth;
 
-test('tabs move the indicator and mark the current page', async ({ page }) => {
+test('tabs move the indicator and mark the current page', async ({ page }, info) => {
   await page.goto('/dev/gallery');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   await nav.getByRole('link', { name: 'Split' }).click();
   await expect(nav.getByRole('link', { name: 'Split' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current', 'page');
-  const split = await nav.getByRole('link', { name: 'Split' }).boundingBox();
-  await expect
-    .poll(async () => {
-      const ind = await nav.locator('i').boundingBox();
-      return ind && split ? Math.abs(ind.x + ind.width / 2 - (split.x + split.width / 2)) : 999;
-    })
-    .toBeLessThan(2);
+  // Phones mark the current tab with a capsule instead (nav.spec.ts).
+  if (info.project.name !== 'phone') {
+    const split = await nav.getByRole('link', { name: 'Split' }).boundingBox();
+    await expect
+      .poll(async () => {
+        const ind = await nav.locator('i').boundingBox();
+        return ind && split ? Math.abs(ind.x + ind.width / 2 - (split.x + split.width / 2)) : 999;
+      })
+      .toBeLessThan(2);
+  }
   expect(await page.evaluate(noHorizontalScroll)).toBe(true);
 });
 

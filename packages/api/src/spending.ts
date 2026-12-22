@@ -86,6 +86,11 @@ export async function deleteSpend(client: DftClient, id: string): Promise<void> 
   must(await client.from('expenses').delete().eq('id', id));
 }
 
+/** Puts a deleted spend back as it was, even on an event or tab closed since. Safe to repeat. */
+export async function undoDeleteSpend(client: DftClient, s: Spend): Promise<void> {
+  must(await client.rpc('undo_delete_spend', { p_spend: { ...toRow(s), id: s.id } }));
+}
+
 export interface Habits {
   money_dates: MoneyDates;
 }

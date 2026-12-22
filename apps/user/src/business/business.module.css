@@ -525,3 +525,9 @@
 .reportsLink:hover {
   background: var(--panel);
 }
+/* The floating + replaces the top Add button on phones. */
+@media (max-width: 760px) {
+  .topAdd {
+    display: none;
+  }
+}

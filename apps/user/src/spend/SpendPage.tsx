@@ -18,6 +18,7 @@ import {
   ChipGroup,
   Disclaimer,
   EmptyState,
+  Fab,
   Field,
   FieldGrid,
   Meter,
@@ -369,6 +370,7 @@ export function SpendPage() {
         </p>
       </Section>
       <Disclaimer>{t('b_disc')}</Disclaimer>
+      <Fab label={t('sp_add')} onClick={() => openSheet({ kind: 'spendAdd' })} />
       {editing && <SpendSheet edit={editing} onClose={() => setEditing(null)} />}
     </>
   );

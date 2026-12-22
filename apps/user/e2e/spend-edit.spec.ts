@@ -265,3 +265,58 @@ test('linking a spend to a closed event it is not in says the event is closed', 
   await expect(page.getByText('This event is closed. Reopen it to add spends.')).toBeVisible();
   expect(sb.rows('expenses')[0]!.event_id ?? null).toBeNull();
 });
+
+async function deleteFromEdit(page: Page, note: string) {
+  const sheet = await openEdit(page, note);
+  await sheet.getByRole('button', { name: 'Delete spend' }).click();
+  await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
+  await expect(sheet).toBeHidden();
+}
+
+test('Undo after deleting a spend in a closed event brings it back in the event', async ({
+  page,
+}) => {
+  sb.rows('spend_events').push(event('old', 'Onam 2026', { closed_at: '2026-09-07T00:00:00Z' }));
+  sb.rows('expenses').push(spend('Sadya', { amount: 900, event_id: 'old' }));
+  await signIn(page);
+  await deleteFromEdit(page, 'Sadya');
+  await expect.poll(() => sb.rows('expenses').length).toBe(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => sb.rows('expenses').length).toBe(1);
+  expect(sb.rows('expenses')[0]).toMatchObject({ id: 'Sadya', event_id: 'old', amount: 900 });
+  await page.goto('/spend/events/old');
+  await expect(page.getByText('Sadya')).toBeVisible();
+  await expect(page.getByText('₹900').first()).toBeVisible();
+});
+
+test('Undo after deleting a purchase on a closed tab brings it back on the tab', async ({
+  page,
+}) => {
+  sb.rows('credit_tabs').push(tab({ closed_at: '2026-12-10T00:00:00Z' }));
+  sb.rows('expenses').push(spend('Tap', { amount: 1850, tab_id: 'tab-1' }));
+  await signIn(page);
+  await deleteFromEdit(page, 'Tap');
+  await expect.poll(() => sb.rows('expenses').length).toBe(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => sb.rows('expenses').length).toBe(1);
+  expect(sb.rows('expenses')[0]).toMatchObject({ id: 'Tap', tab_id: 'tab-1' });
+  await expect(page.getByText('This tab is closed.')).toHaveCount(0);
+  await page.goto('/spend/tabs/tab-1');
+  await expect(page.getByTestId('tab-bought')).toContainText('₹1,850');
+});
+
+test('Undo tapped twice makes one spend', async ({ page }) => {
+  sb.rows('expenses').push(spend('Taxi'));
+  await signIn(page);
+  await deleteFromEdit(page, 'Taxi');
+  await expect.poll(() => sb.rows('expenses').length).toBe(0);
+  await page.getByRole('button', { name: 'Undo' }).evaluate((el: HTMLElement) => {
+    el.click();
+    el.click();
+  });
+  await expect.poll(() => sb.rows('expenses').length).toBe(1);
+  await page.goto('/spend');
+  await page.getByText(/All \d+ entries/).click();
+  await expect(page.locator('details li', { hasText: 'Taxi' })).toHaveCount(1);
+  expect(sb.rows('expenses')).toHaveLength(1);
+});

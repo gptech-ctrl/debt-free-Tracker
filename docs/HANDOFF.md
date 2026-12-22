@@ -1,6 +1,6 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **22 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **24 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
 F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
 Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in three blocks. The redesign
@@ -9,14 +9,25 @@ to the repos with the update packages on 21 Dec (§15). It is **live** at
 **https://gptech-ctrl.github.io/debt-free-Tracker/** once the public repo's Pages deploy has run.
 The redesign changed nothing in Supabase (no migrations, no function changes).
 
-**In progress (22 Dec):** **Events, Edit spend and Split in the bottom bar** are built and tested on
+**In progress (24 Dec):** **the floating + button** (BIZ-FAB, plus the Spend +) is built and tested on
+branch `claude/glass-undo` (spec `docs/superpowers/specs/2026-12-24-floating-plus-design.md`),
+delivered with the glass bar and Undo as an update package (§15). No database change, so no `db push`.
+
+**Earlier in progress (23 Dec):** **the glass bottom bar and full Undo** are built and tested on branch
+`claude/glass-undo` (spec `docs/superpowers/specs/2026-12-23-glass-bar-and-undo-design.md`),
+delivered as an update package (§15). It adds one migration, `20261223000100_undo_spend.sql`: after
+applying the package, run `npx supabase@2 db push --linked` once **before** committing and pushing
+in GitHub Desktop (new Undo needs the new function; the migration only adds and changes a guard,
+and is safe with the old app).
+
+**Earlier in progress (22 Dec):** **Events, Edit spend and Split in the bottom bar** are built and tested on
 branch `claude/events` (spec `docs/superpowers/specs/2026-12-21-events-design.md`, plan
 `docs/superpowers/plans/2026-12-22-events-edit-spend-bottom-bar.md`), delivered as update
 packages (§15). It adds one migration, `20261222000100_events.sql`: after applying the package,
 run `npx supabase@2 db push --linked` once **before** committing and pushing in GitHub Desktop
 (adds the `spend_events` table and `expenses.event_id`; changes no rows). Order: copy the files,
 db push, then push: the new app always sends `event_id`, so if the site deployed first every spend
-save would fail. The migration only adds things and is safe with the old app. Next: BIZ-FAB (the Business + button), then Add/Edit
+save would fail. The migration only adds things and is safe with the old app. Next: Add/Edit
 parity for the other forms, each designed and approved first.
 
 **Earlier in progress (21 Dec):** the backup / restore / erase fix is built and tested on branch
@@ -65,7 +76,7 @@ Read the first four sections before changing anything. The full technical refere
 7. [Testing](#7-testing)
 8. [Releasing: from code to the live site](#8-releasing-from-code-to-the-live-site)
 9. [Production setup (what is configured where)](#9-production-setup-what-is-configured-where)
-10. [Full history, 7–22 Dec 2026](#10-full-history-722-dec-2026)
+10. [Full history, 7–24 Dec 2026](#10-full-history-724-dec-2026)
 11. [Decisions and their reasons](#11-decisions-and-their-reasons)
 12. [Known gaps, open items, ideas](#12-known-gaps-open-items-ideas)
 13. [Troubleshooting (problems already met)](#13-troubleshooting-problems-already-met)
@@ -420,6 +431,12 @@ the centre after 2.5 s.
       it synced;
     - `export_my_data`, `erase_my_data` and `restore_my_data` include `spend_events` (restore
       puts events before spends, and closes closed events after).
+15. `20261223000100_undo_spend` (23 Dec, spec `docs/superpowers/specs/2026-12-23-glass-bar-and-undo-design.md`):
+    - `guard_expense_tab` honours the `dft.restoring` switch, as `guard_expense_event` already did;
+    - `undo_delete_spend(p_spend jsonb)` (security invoker, authenticated only) restores a deleted
+      spend through `restore_rows`, so a closed event or closed tab no longer blocks it. Pressed
+      twice, the second call finds the row and does nothing. Row security still refuses another
+      person's event or tab (42501). Changes no rows.
 
 ### Access rules
 
@@ -476,7 +493,7 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (22 Dec, branch `claude/events`, before the whole-branch review)
+### Last full run (24 Dec, branch `claude/glass-undo`, floating +, before the whole-branch review)
 
 Everything passed:
 
@@ -484,18 +501,24 @@ Everything passed:
 |---|---|
 | Format, lint (0 warnings allowed) | pass |
 | Unit: core | 212 |
-| Unit: api | 143 |
+| Unit: api | 145 |
 | Unit: user | 61 |
-| Unit: ui | 16 |
+| Unit: ui | 25 |
 | Unit: i18n | 11 |
 | Unit: admin | 5 |
-| User app e2e | 359 passed, 6 skipped by design (phone + desktop); one desktop test (`events.spec.ts`, "+ New event… on Add an expense") failed once under full-suite load and passed on retry, and 16 of 16 times on its own |
+| User app e2e | 405 passed, 11 skipped |
 | Admin e2e | 22 |
 | Pages build | 5 |
 | Click-everything crawl | 76 |
-| `db:test` (559 assertions in 19 files), `db:types` (no diff) | pass |
 | `demo:build` | pass |
 | `pnpm audit` | no known vulnerabilities |
+
+No database change, so `db:test` and `db:types` were not re-run; the 23 Dec run below covers them (20 files, no diff).
+
+The 23 Dec run (glass bar and Undo) was also all green: unit core 212, api 145, user 61, ui 17, i18n 11, admin 5; user e2e 370 passed; admin e2e 22; pages 5; crawl 76; `db:test` 20 files (`99d_undo_spend` included), `db:types` no diff; `demo:build`; audit clean.
+
+The 22 Dec run (Events) was also all green: unit core 212, api 143, user 61, ui 16, i18n 11,
+admin 5; user e2e 359 passed, 6 skipped; admin e2e 22; pages 5; crawl 76; db 559 assertions.
 
 The 21 Dec run (after the F redesign) was also all green: unit core 204, api 131, user 53, ui 16,
 i18n 11, admin 5; user e2e 280 passed, 6 skipped; admin e2e 22; pages 5; crawl 76.
@@ -609,13 +632,13 @@ Values are never written here; only where they are set.
 | Function secrets `USER_APP_URL`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and `ALLOW_DEMO` only on staging) | `npx supabase@2 secrets set NAME=value` | `USER_APP_URL` advised on 16 Dec. Confirm the others with `npx supabase@2 secrets list`. |
 | Reminder cron: extensions `pg_cron`, `pg_net`; Vault secrets `project_url` and `cron_secret` | Supabase dashboard (Database → Extensions; Vault) | check that the cron job runs (Database → Cron) |
 | First admin | SQL: `insert into public.admin_allowlist (email) values ('<owner email>') on conflict do nothing;` then sign up, or `update profiles set role='admin' where email=…` | done by the owner |
-| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. |
+| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. After the 23 Dec package: the same for `20261223000100_undo_spend`. |
 | `send-reminders` function | deployed 17 Dec (with supabase@2) | done |
 | Private repo `.env` | the owner's Mac only (gitignored) | never commit or overwrite it |
 
 ---
 
-## 10. Full history, 7–22 Dec 2026
+## 10. Full history, 7–24 Dec 2026
 
 This is every request, in order, with what was done.
 
@@ -1019,6 +1042,42 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
     section shows its empty state).
 - The session couldn't push, so the work goes out as update packages (§15).
 
+### 23 Dec: Glass bottom bar, full Undo
+
+- The owner asked for a glass look for the phone bottom bar and for Undo to bring a deleted spend
+  back with everything you can see on it. Design: `docs/superpowers/specs/2026-12-23-glass-bar-and-undo-design.md`;
+  the bar look (option A) was chosen from boards before building.
+- **Bottom bar (phones, ≤ 760 px):** a floating Liquid Glass pill, 12 px from the bottom and side
+  edges, 64 px tall, blurred and saturated background with a light edge and top shine. The active
+  tab sits in a soft capsule; the underline and icon pill are hidden. Without `backdrop-filter`
+  it falls back to a solid `surf` bar. Page bottom padding and the toast moved up to clear it; the
+  `--tabbar-h` token is gone. Desktop top tabs, tab order and labels are unchanged. CSS only, in
+  the shared `TabNav` phone block.
+- **Undo of a deleted spend:** new function `undo_delete_spend` (migration
+  `20261223000100_undo_spend.sql`, API `undoDeleteSpend`, whitelisted in `scripts/gen-db-types.mjs`).
+  The spend returns with its id, event and shop tab even if the event or tab was closed meanwhile;
+  the event or tab stays closed. Pressing Undo twice gives one spend and no error. An event or tab deleted since comes back as
+  no link. Undo does not keep `created_at`, so the spend may move to the top of its day.
+- **Behaviour to know:** `undo_delete_spend` with a fresh id would insert a spend on one of the
+  caller's own closed events or tabs. Accepted: it only affects the caller's own data, and row
+  an event or tab of someone else is not visible, so it comes back unlinked.
+- Order for the package: copy the files, `db push`, then push (§15).
+
+### 24 Dec: Floating +
+
+- The owner asked for one floating + button on Business and Spend instead of top Add buttons
+  (design `docs/superpowers/specs/2026-12-24-floating-plus-design.md`; look chosen from boards, option 2a).
+- **`Fab` and `FabMenu` in `@dft/ui`:** lime 54 px circle, above the glass bar on phones, bottom-right
+  on desktop. New i18n key `bz_fab_menu` ("Add to project").
+- **Business project:** on Overview the + opens a small glass menu (Add expense, New order); on
+  Expenses, Orders and Products it opens that Add form. No + on Settle up, Settings, invoice, doc, or
+  any tab of a closed or locked project. On phones the top Add buttons are hidden (`.topAdd` in
+  `business.module.css`); on desktop both show with the same name, so tests use `.first()` for the top one.
+- **Spend:** the + opens Add an expense (`SpendSheet`); the two-tap save is unchanged.
+- Esc (`useEscape`), a tap on the dim, or Tab away closes the menu; focus returns to the +; the opened Sheet's `useDialogFocus` returns focus to the +. Tests:
+  `ui/test/components.test.tsx`, `business-fab.spec.ts`, `spend-fab.spec.ts`.
+- No migration. Package order: copy the files, then push (§15).
+
 ---
 
 ## 11. Decisions and their reasons
@@ -1048,10 +1107,8 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 
 ## 12. Known gaps, open items, ideas
 
-**Known issues (Events, 22 Dec):**
+**Known issues (Events, 22 Dec):** (the Undo-loses-its-event issue was fixed on 23 Dec)
 
-- Undo after deleting a spend from a **closed** event brings the spend back without its event,
-  because a closed event takes no new links.
 - The linked-spends query in `fetchEvents` has no limit (same as tabs). It only matters past
   about 1,000 linked spends.
 

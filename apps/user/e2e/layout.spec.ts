@@ -59,3 +59,27 @@ test('new investment form: boxes in a row line up', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeVisible();
   await rowsAligned(page, '[role=dialog]');
 });
+
+test('the last row of a long page and the toast sit above the floating bar', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'phone');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Load sample data' }).click();
+  const toast = page.getByRole('status').filter({ hasText: 'Sample data added' });
+  await expect(toast).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Menu' });
+  const navTop = (await nav.boundingBox())!.y;
+  const t = (await toast.boundingBox())!;
+  expect(t.y + t.height).toBeLessThanOrEqual(navTop);
+  await expect(page.getByRole('button', { name: 'Load sample data' })).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const lastBottom = await page.evaluate(() => {
+    const els = [
+      ...document.querySelectorAll<HTMLElement>('main a[href], main button, main input'),
+    ].filter((e) => e.offsetParent);
+    return els[els.length - 1]!.getBoundingClientRect().bottom;
+  });
+  expect(lastBottom).toBeLessThanOrEqual(navTop);
+});

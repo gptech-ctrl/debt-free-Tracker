@@ -48,55 +48,80 @@
   opacity: 0;
 }
 @media (max-width: 760px) {
-  /* Labelled bottom bar (80px with the label and the dot) on phones. */
+  /* Floating Liquid Glass bar on phones: a pill 12px off the edges, a capsule on the current tab. */
   .tabs {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    min-height: var(--tabbar-h);
-    background: var(--surf);
-    border-top: 1px solid var(--line);
-    padding: 0 4px env(safe-area-inset-bottom, 0);
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    right: 12px;
+    min-height: 64px;
+    padding: 5px;
+    gap: 0;
+    border-radius: 32px;
+    border: 1px solid light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+    background: light-dark(rgba(255, 255, 255, 0.64), rgba(18, 27, 69, 0.62));
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
+    box-shadow: 0 14px 34px light-dark(rgba(10, 18, 51, 0.16), rgba(0, 0, 0, 0.45));
+    isolation: isolate;
+    overflow: hidden;
     justify-content: space-around;
     z-index: 30;
+  }
+  /* The shine on the top half of the glass, behind the tabs. */
+  .tabs::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.1)) 0%,
+      transparent 48%
+    );
   }
   .tab {
     flex-direction: column;
     justify-content: center;
-    gap: 4px;
-    font-size: 12px;
-    padding: 10px 2px 16px;
+    gap: 3px;
+    font-size: 11px;
+    padding: 7px 0;
+    border-radius: 27px;
     flex: 1;
+    min-width: 0;
+  }
+  /* Inside the pill, so the edge of the glass does not clip it. */
+  .tab:focus-visible {
+    outline-offset: -2px;
   }
   .tab svg {
-    padding: 4px 14px;
-    border-radius: 999px;
-    box-sizing: content-box;
-    transition:
-      background 0.25s,
-      transform 0.18s;
+    padding: 2px 0;
+  }
+  .tab[aria-current='page'] {
+    background: light-dark(rgba(10, 18, 51, 0.07), rgba(255, 255, 255, 0.12));
+    box-shadow: inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.18));
   }
   .tab[aria-current='page'] svg {
-    background: var(--surf2);
+    color: var(--fill);
   }
-  /* The indicator becomes a short pill under the active label: lime on navy, navy on light. */
   .ind {
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-    height: 4px;
+    display: none;
+  }
+  /* No glass (older phones): a solid bar keeps the tabs readable. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .tabs {
+      background: var(--surf);
+    }
   }
 }
 
-/* Small phones: five tabs share the width equally, even with longer Malayalam labels. */
+/* Small phones: the tabs share the width equally, even with longer Malayalam labels. */
 @media (max-width: 380px) {
   .tab {
     flex: 1 1 0;
-    min-width: 0;
-    font-size: 11px;
     text-align: center;
     overflow-wrap: anywhere;
-  }
-  .tab svg {
-    padding: 3px 10px;
   }
 }
