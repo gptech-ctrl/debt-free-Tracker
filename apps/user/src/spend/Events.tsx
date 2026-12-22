@@ -4,6 +4,7 @@ import { budgetLevel } from '@dft/core';
 import type { EventRecord } from '@dft/api';
 import { Button, Meter, Tag } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { SyncTag } from '../sync/SyncTag';
 import { formatMoney } from '../lib/money';
 import { useEventLine, useEvents } from './eventsData';
 import { EventSheet } from './EventSheet';
@@ -26,6 +27,7 @@ export function EventCard({ e }: { e: EventRecord }) {
         )}
       </span>
       <span className="small muted">{line(e)}</span>
+      <SyncTag id={e.id} inLink />
       {hasBudget && (
         <>
           <Meter value={Math.min(1, ratio)} level={budgetLevel(ratio)} label={e.name} />

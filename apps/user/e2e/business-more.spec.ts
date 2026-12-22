@@ -44,7 +44,8 @@ test('profit share goes into income and the monthly report', async ({ page }) =>
   await expect(page.getByText('Your profit share: ₹3,500')).toBeVisible();
   await page.getByRole('button', { name: 'Add to my income' }).click();
   await expect(page.getByText(/^Added ₹3,500 on /)).toBeVisible();
-  expect(sb.rows('incomes')).toHaveLength(1);
+  // Shown at once; it reaches the server just after.
+  await expect.poll(() => sb.rows('incomes').length).toBe(1);
   expect(sb.rows('incomes')[0]).toMatchObject({
     amount: 3500,
     source: expect.stringMatching(/plum cake/),
@@ -63,7 +64,7 @@ test('profit share goes into income and the monthly report', async ({ page }) =>
   await page.getByRole('link', { name: 'Settle up', exact: true }).click();
   await page.getByRole('button', { name: 'Remove from income' }).click();
   await expect(page.getByRole('button', { name: 'Add to my income' })).toBeVisible();
-  expect(sb.rows('incomes')).toHaveLength(0);
+  await expect.poll(() => sb.rows('incomes').length).toBe(0);
 });
 
 test('copy a project: same partners and products, no money', async ({ page }) => {
@@ -125,7 +126,61 @@ test('a big phone photo is shrunk and attached as the receipt', async ({ page })
   const sent = (await upload).postDataBuffer()!;
   expect(sent.length).toBeLessThan(2 * 1024 * 1024);
   await expect(s).toBeHidden();
-  expect(sb.rows('bpt_expenses').find((e) => e.title === 'Oven repair')?.receipt_path).toMatch(
-    /\.jpg$/,
-  );
+  await expect
+    .poll(() => sb.rows('bpt_expenses').find((e) => e.title === 'Oven repair')?.receipt_path)
+    .toMatch(/\.jpg$/);
+});
+
+// A 1×1 PNG: small enough to be kept as it is.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('receipt: attach on Add, view and replace on Edit', async ({ page }) => {
+  await signInWithSample(page);
+  await openProject(page);
+  await page.getByRole('link', { name: 'Expenses', exact: true }).click();
+  await page.getByRole('button', { name: 'Add expense' }).first().click();
+  const add = page.getByRole('dialog', { name: 'Add expense' });
+  await add.getByLabel('What was it for? *').fill('Ribbon');
+  await add.getByLabel('Amount *').fill('120');
+  await add
+    .getByLabel('Attach receipt')
+    .setInputFiles({ name: 'bill.png', mimeType: 'image/png', buffer: PNG });
+  await expect(add.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+  await expect(add.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await add.getByRole('button', { name: 'Save expense' }).click();
+  await expect(add).toBeHidden();
+  const bill = () => sb.rows('bpt_expenses').find((e) => e.title === 'Ribbon');
+  await expect.poll(() => bill()?.receipt_path).toMatch(/\.png$/);
+  await expect(page.locator('main').getByText('Waiting to sync', { exact: true })).toHaveCount(0);
+  const first = String(bill()!.receipt_path);
+
+  await page
+    .locator('[data-bill="Ribbon"]')
+    .getByRole('button', { name: /^Ribbon/ })
+    .click();
+  const s = page.getByRole('dialog', { name: 'Edit expense' });
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup'),
+    s.getByRole('button', { name: 'View receipt' }).click(),
+  ]);
+  await popup.close();
+  await s
+    .getByLabel('Attach receipt')
+    .setInputFiles({ name: 'bill-2.png', mimeType: 'image/png', buffer: PNG });
+  await expect(s.getByRole('button', { name: 'View receipt' })).toHaveCount(0);
+  await expect(s.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+  await expect(s.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await s.getByRole('button', { name: 'Save changes' }).click();
+  await expect(s).toBeHidden();
+  await expect.poll(() => bill()?.receipt_path).not.toBe(first);
+  expect(bill()!.receipt_path).toMatch(/\.png$/);
+  // The new receipt opens from Edit.
+  await page
+    .locator('[data-bill="Ribbon"]')
+    .getByRole('button', { name: /^Ribbon/ })
+    .click();
+  await expect(s.getByRole('button', { name: 'View receipt' })).toBeVisible();
 });

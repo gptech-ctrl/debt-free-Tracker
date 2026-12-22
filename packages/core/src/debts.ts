@@ -28,6 +28,8 @@ export interface DebtPayment {
   amount: number;
   /** Interest part (loan and gold only). */
   interest?: number;
+  /** The interest that was due when it was paid (loan and gold), so an edit can count it again. */
+  interestDue?: number;
 }
 
 export interface Debt {
@@ -145,10 +147,12 @@ export function applyPayment(d: Debt, amount: number, date: ISODate): PaymentRes
   if (d.type === 'loan') {
     const i = d.balance * debtRate(d);
     payment.interest = Math.round(Math.min(i, amount));
+    payment.interestDue = i;
     next.balance = Math.max(0, d.balance - Math.max(0, amount - i));
   } else if (d.type === 'gold') {
     const i = num(d.monthlyInterest);
     payment.interest = Math.round(Math.min(i, amount));
+    payment.interestDue = i;
     next.balance = Math.max(0, d.balance - Math.max(0, amount - i));
   } else if (d.type === 'chitty') {
     const total = num(d.totalMonths);
@@ -169,6 +173,75 @@ export function applyPayment(d: Debt, amount: number, date: ISODate): PaymentRes
     closed = true;
   }
   return { debt: next, payment, closed };
+}
+
+/** A stored payment as `applyPaymentEdit` needs it (its debt_payments columns). */
+export interface StoredPayment {
+  amount: number;
+  /** interest_part (loan and gold). */
+  interest: number | null;
+  /** principal_part: what the payment really took off the balance; null on old rows = amount. */
+  principal: number | null;
+  /** months_applied (chitty): the months it really added; missing = worked out from amount. */
+  months?: number | null;
+  /** interest_due (loan and gold): the interest due when it was paid; missing on old rows. */
+  interestDue?: number | null;
+}
+
+export interface PaymentEdit {
+  balance: number;
+  monthsPaid: number | null;
+  closed: boolean;
+  /** The payment's new interest_part, principal_part and months_applied (null on a delete). */
+  interest: number | null;
+  principal: number | null;
+  monthsApplied: number | null;
+}
+
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+/**
+ * The debt once payment `old` is changed to `next` (0 = deleted), as update_debt_payment and
+ * delete_debt_payment work it out: take back what the payment really took, then apply `next`
+ * the way record_debt_payment does. Loan and gold count the interest that was due first, the
+ * rest off the balance; an old payment with no interest_due keeps its interest instead.
+ */
+export function applyPaymentEdit(d: Debt, old: StoredPayment, next: number): PaymentEdit {
+  const del = next <= 0;
+  let monthsPaid = d.monthsPaid ?? null;
+  let interest: number | null = null;
+  let principal: number | null = null;
+  let monthsApplied: number | null = null;
+  let balance: number;
+  let base = 0;
+  if (d.type === 'chitty') {
+    const inst = num(d.instalment);
+    const total = num(d.totalMonths);
+    const took = old.months ?? Math.max(1, Math.round(old.amount / (inst || old.amount)));
+    const kept = Math.max(0, num(d.monthsPaid) - took);
+    const months = del
+      ? kept
+      : Math.min(total, kept + Math.max(1, Math.round(next / (inst || next))));
+    if (!del) monthsApplied = months - kept;
+    monthsPaid = months;
+    balance = (total - months) * inst;
+  } else {
+    base = d.balance + (old.principal ?? old.amount);
+    // What counts as interest: the interest due if stored, else the payment's own interest.
+    let owed = 0;
+    if ((d.type === 'loan' || d.type === 'gold') && !del) {
+      owed = old.interestDue ?? old.interest ?? 0;
+      interest = Math.round(Math.min(owed, next));
+      if (old.interestDue == null) owed = interest;
+    }
+    balance = del ? base : Math.max(0, base - Math.max(0, next - owed));
+  }
+  balance = r2(balance);
+  if (!del && balance <= 0.5) balance = 0;
+  if (d.type !== 'chitty' && !del) principal = r2(base - balance);
+  const reopen = d.balance <= 0.5 && balance > 0.5;
+  const closed = reopen ? false : !!d.closed || (!del && balance === 0);
+  return { balance, monthsPaid, closed, interest, principal, monthsApplied };
 }
 
 /** Quick "Mark paid": records the amount due, dated today (§11.2). */

@@ -91,3 +91,18 @@
   flex-wrap: wrap;
   margin-top: 12px;
 }
+.deleteLink {
+  background: none;
+  border: 0;
+  color: var(--late);
+  font-weight: 600;
+  font-size: inherit;
+  min-height: 44px;
+  padding: 6px 2px;
+  justify-self: center;
+  cursor: pointer;
+}
+.deleteLink:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

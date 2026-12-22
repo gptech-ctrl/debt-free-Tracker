@@ -7,7 +7,10 @@ import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useDebts } from './data';
 import { useSample } from '../lib/sample';
+import { NeedsNet } from '../lib/NeedsNet';
+import { useOnline } from '../lib/online';
 import { useSheets } from './sheets';
+import { SyncTag } from '../sync/SyncTag';
 import { DebtsSubnav } from './DebtsPage';
 import { MonthSummary, PlanOverview } from './PlanOverview';
 import { usePlanSummary } from './usePlanSummary';
@@ -23,6 +26,7 @@ export function DebtsEmpty() {
   const { t } = useI18n();
   const { open } = useSheets();
   const sample = useSample();
+  const online = useOnline();
   return (
     <EmptyState
       level={1}
@@ -32,7 +36,10 @@ export function DebtsEmpty() {
           <Button variant="primary" onClick={() => open({ kind: 'add' })}>
             {t('add_first')}
           </Button>
-          <Button onClick={() => void sample.load()}>{t('load_sample')}</Button>
+          <Button disabled={!online} onClick={() => void sample.load()}>
+            {t('load_sample')}
+          </Button>
+          <NeedsNet />
         </>
       }
     >
@@ -143,6 +150,7 @@ export function MyDebts() {
                       ''
                     )}
                   </small>
+                  <SyncTag id={d.id} />
                 </span>
               }
               onClick={() => open({ kind: 'detail', id: d.id })}
@@ -160,7 +168,12 @@ export function MyDebts() {
                 icon={<TypeIcon kind={d.type} />}
                 title={d.name}
                 subtitle={<span className="pd">{t('paid_off')}</span>}
-                right={<span className="num muted">{formatMoney(d.originalAmount ?? 0)}</span>}
+                right={
+                  <span className={styles.amt}>
+                    <span className="num muted">{formatMoney(d.originalAmount ?? 0)}</span>
+                    <SyncTag id={d.id} />
+                  </span>
+                }
                 onClick={() => open({ kind: 'detail', id: d.id })}
               />
             ))}

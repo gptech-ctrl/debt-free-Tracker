@@ -9,12 +9,11 @@ import type {
   Goal,
   Spend,
   Investment,
-  PaymentResult,
   Settlement,
   SplitGroup,
   SplitMode,
 } from '@dft/core';
-import type { Tables, TablesInsert, TablesUpdate } from './database.types';
+import type { Tables, TablesInsert } from './database.types';
 
 type DebtRow = Tables<'debts'>;
 type DebtPaymentRow = Tables<'debt_payments'>;
@@ -75,29 +74,6 @@ export function debtsFromRows(
 }
 
 const r2 = (v: number): number => Math.round(v * 100) / 100;
-
-/** Rows to write after core's applyPayment(): the payment insert and the debt update. */
-export function paymentWrites(
-  debtId: string,
-  result: PaymentResult,
-): { payment: TablesInsert<'debt_payments'>; debt: TablesUpdate<'debts'> } {
-  const { payment, debt } = result;
-  const interest = payment.interest;
-  return {
-    payment: {
-      debt_id: debtId,
-      paid_on: payment.date,
-      amount: r2(payment.amount),
-      interest_part: interest ?? null,
-      principal_part: interest != null ? r2(Math.max(0, payment.amount - interest)) : null,
-    },
-    debt: {
-      balance: r2(debt.balance),
-      months_paid: debt.monthsPaid ?? null,
-      closed: !!debt.closed,
-    },
-  };
-}
 
 // ---------------------------------------------------------------- investments
 export function investmentFromRow(

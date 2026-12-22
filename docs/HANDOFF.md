@@ -1,6 +1,6 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **24 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **25 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
 F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
 Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in three blocks. The redesign
@@ -9,7 +9,49 @@ to the repos with the update packages on 21 Dec (§15). It is **live** at
 **https://gptech-ctrl.github.io/debt-free-Tracker/** once the public repo's Pages deploy has run.
 The redesign changed nothing in Supabase (no migrations, no function changes).
 
-**In progress (24 Dec):** **the floating + button** (BIZ-FAB, plus the Spend +) is built and tested on
+**In progress (25 Dec): offline sync and Add/Edit parity, one update.** Both are built and
+tested; branch `claude/form-parity` has both (it merged `claude/glass-undo`).
+
+- **Offline sync (24 Dec).** Every save shows at once and syncs in the background, on a fast,
+  slow or missing connection; Split and Business queue too. Changes that can't sync (someone else
+  changed, deleted or closed the item, or the server refused it) wait on a **"Couldn't sync"**
+  list under **More › Sync** with Keep mine / Try again / Discard. Spec
+  `docs/superpowers/specs/2026-12-24-offline-sync-design.md`, plan
+  `docs/superpowers/plans/2026-12-24-offline-sync.md`, history §10 "24 Dec: Offline sync".
+- **Add/Edit parity (25 Dec, FR-FORM-01…05).** Every Add/Edit pair is one form; every form ends
+  with one lime primary and, in Edit, **Save changes** and a two-tap **Delete** link; no form has
+  Cancel; every payment can be edited; deleting a debt or business bill payment offers Undo for
+  5 s. Spec `docs/superpowers/specs/2026-12-24-form-parity-design.md`, plan
+  `docs/superpowers/plans/2026-12-24-form-parity.md`, history §10 "25 Dec: Add/Edit parity".
+
+**It adds three migrations (four if production lacks the 23 Dec one), and the database must be
+updated before the site:**
+
+1. Copy the files from the package (§15).
+2. Check what production already has:
+   ```bash
+   npx supabase@2 migration list --linked
+   ```
+3. Apply what is missing, once, **before** committing and pushing the site:
+   ```bash
+   npx supabase@2 db push --linked
+   ```
+   This applies, in order:
+   - `20261223000100_undo_spend` (23 Dec), if production doesn't have it yet;
+   - `20261224000100_offline_sync_personal`;
+   - `20261224000200_offline_sync_shared`;
+   - `20261225000100_form_parity` (needs the two offline-sync migrations first).
+4. Then commit and push in GitHub Desktop.
+
+Why this order: the new app saves debt payments, Undo of a deleted debt, investment or goal, and
+every Split and Business save through the new functions, and edits payments through
+`update_debt_payment` and the new `bpt_save_expense`; without them those changes would stay
+"waiting to sync". The migrations only add and replace functions, and are safe with the old app.
+Push the site soon after the `db push`: the Business bill and order saves now answer with
+`{id, updated_at}` instead of an id, so a phone still running the old app in between may show an
+error on those two saves until it reloads (the change itself is saved).
+
+**Earlier in progress (24 Dec):** **the floating + button** (BIZ-FAB, plus the Spend +) is built and tested on
 branch `claude/glass-undo` (spec `docs/superpowers/specs/2026-12-24-floating-plus-design.md`),
 delivered with the glass bar and Undo as an update package (§15). No database change, so no `db push`.
 
@@ -437,6 +479,54 @@ the centre after 2.5 s.
       spend through `restore_rows`, so a closed event or closed tab no longer blocks it. Pressed
       twice, the second call finds the row and does nothing. Row security still refuses another
       person's event or tab (42501). Changes no rows.
+16. `20261224000100_offline_sync_personal` (24 Dec, spec `docs/superpowers/specs/2026-12-24-offline-sync-design.md`):
+    - `debt_payments.months_applied` (chitty months a payment really added);
+    - `record_debt_payment(p_id, p_debt, p_amount, p_paid_on)`: the payment and its balance
+      change in one step, worked out on the server from the **current** balance (the SQL port
+      of core `applyPayment`); sent twice, the second call changes nothing;
+    - `delete_debt_payment(p_id)`: takes one payment off and gives back exactly what it took
+      (reopens a closed debt); already gone → nothing;
+    - `undo_delete(p_table, p_row, p_children)`: Undo of a deleted debt (with its payments),
+      investment (with its payments) or goal, through `restore_rows`; pressed twice → nothing.
+    - All security invoker, revoked from `public, anon`, granted to `authenticated`.
+17. `20261224000200_offline_sync_shared` (24 Dec, same spec):
+    - `add_group_owner` and `add_bpt_owner` take the owner row's id from the phone
+      (`dft.owner_member_id`), else a new one as before;
+    - `split_save_group`, `split_save_expense`, `bpt_save_project`, `bpt_copy_project`: one
+      step each, safe to send twice, with `p_base` (the `updated_at` the phone last saw):
+      a newer row → errcode `PT409`, hint `changed` (`deleted` when the row is gone);
+      removing a member or partner with entries → hint `member_used` / `partner_used`;
+    - `bpt_save_expense`, `bpt_save_order` and `bpt_save_invoice` are recreated with extra
+      trailing parameters (`p_new`, `p_base`; the invoice gains `p_id`); the expense and order
+      saves now answer `{id, updated_at}`;
+    - single-row Business and Split edits and deletes compare `updated_at` in the request
+      itself (no function needed); `99_app_deletes` covers `delete_debt_payment` and those
+      deletes.
+18. `20261225000100_form_parity` (25 Dec, spec `docs/superpowers/specs/2026-12-24-form-parity-design.md`;
+    after the offline-sync migrations `20261224000100_offline_sync_personal` and
+    `20261224000200_offline_sync_shared`):
+    - new nullable column `debt_payments.interest_due`: the interest that was due when a loan or
+      gold payment was recorded. `record_debt_payment` is recreated to fill it (null for other
+      types, and on payments from before this migration);
+    - `update_debt_payment(p_id, p_amount, p_paid_on)` (security invoker, authenticated only):
+      changes a payment's amount and date and sets the debt's balance as if the old payment were
+      taken back and the new one paid (loan and gold count the stored `interest_due` first and the
+      rest off the balance, as if the new amount had been typed first time; a payment with no
+      `interest_due` keeps its own interest, up to the new amount;
+      chitty by months; card, pay later, lent and borrowed by amount; floor 0, closed at 50 paise; a
+      debt the payments closed reopens when money comes back). Amount ≤ 0 or above 1e9, or a date
+      after today → 22023; unknown or someone else's payment → 22023 hint `payment_gone`. Sent
+      twice, the second changes nothing. The same maths is `applyPaymentEdit` in `@dft/core`;
+    - `bpt_save_expense` replaced: when `p_payment.id` names a payment of this bill it updates it
+      (amount down before the bill, up after, so `check_bill_paid` passes), with a version check
+      on the payment (hint `changed`); an id of another bill → 22023; it answers the payment's
+      version too (`pay_updated_at`);
+    - `split_save_group` replaced: a non-owner's rename or member removal is refused (hint
+      `owner_only`) instead of silently doing nothing;
+    - `bpt_projects` gets its own `set_updated_at` trigger (`set_project_updated_at`): an update
+      that only moves `next_invoice`/`next_receipt` (an auto-numbered invoice or receipt) keeps
+      `updated_at`, so it no longer makes project edits, Close/Reopen and Delete clash.
+    SQL test `supabase/tests/99g_form_parity.test.sql`.
 
 ### Access rules
 
@@ -484,7 +574,7 @@ Run all checks in this order (each must pass):
 ```bash
 pnpm -s format        # then:
 pnpm -s lint && pnpm -s typecheck && pnpm -s test && pnpm -s build
-pkill -f "vite preview"; (cd apps/user && npx playwright test --trace off)    # 286 tests (280 run, 6 skipped by design), about 12 min
+pkill -f "vite preview"; (cd apps/user && npx playwright test --trace off)    # 500 tests (489 run, 11 skipped by design), about 17 min
 (cd apps/admin && npx playwright test --trace off)                            # 22 tests
 (cd apps/user && pkill -f serve-static.mjs; pnpm -s e2e:pages && pnpm -s e2e:crawl)  # 5 + 76
 pnpm -s db:test && pnpm -s db:types && git diff --stat   # needs Postgres 15+ binaries
@@ -493,7 +583,29 @@ node scripts/copy-core-to-functions.mjs    # before checking or deploying functi
 pnpm -s format:check  # last
 ```
 
-### Last full run (24 Dec, branch `claude/glass-undo`, floating +, before the whole-branch review)
+### Last full run (24 Dec, branch `claude/glass-undo`, offline sync, before the whole-branch review)
+
+Everything passed:
+
+| Suite | Result |
+|---|---|
+| Format, lint (0 warnings allowed), typecheck | pass |
+| Unit: core | 212 |
+| Unit: api | 186 |
+| Unit: user | 179 |
+| Unit: ui | 24 |
+| Unit: i18n | 11 |
+| Unit: admin | 5 |
+| User app e2e (`CI=1`) | 488 passed, 11 skipped, 1 flaky (auth "forgot password by email code", passed on retry; older than this work) |
+| Admin e2e | 22 |
+| Pages build | 5 |
+| Click-everything crawl | 76 |
+| `db:test` | 22 files (`99e_offline_sync_personal`, `99f_offline_sync_shared` included) |
+| `db:types` | no diff |
+| `demo:build` | pass |
+| `pnpm audit` | no known vulnerabilities (after moving `packages/ui` to jsdom 31: jsdom 25 pulled in parse5 7, advisory GHSA-wp8c-jm64-5g84; test-only) |
+
+### Run before it (24 Dec, floating +)
 
 Everything passed:
 
@@ -632,7 +744,7 @@ Values are never written here; only where they are set.
 | Function secrets `USER_APP_URL`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (and `ALLOW_DEMO` only on staging) | `npx supabase@2 secrets set NAME=value` | `USER_APP_URL` advised on 16 Dec. Confirm the others with `npx supabase@2 secrets list`. |
 | Reminder cron: extensions `pg_cron`, `pg_net`; Vault secrets `project_url` and `cron_secret` | Supabase dashboard (Database → Extensions; Vault) | check that the cron job runs (Database → Cron) |
 | First admin | SQL: `insert into public.admin_allowlist (email) values ('<owner email>') on conflict do nothing;` then sign up, or `update profiles set role='admin' where email=…` | done by the owner |
-| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. After the 23 Dec package: the same for `20261223000100_undo_spend`. |
+| Migrations applied | `npx supabase@2 migration list --linked` | all up to `20261216000300` confirmed on 16 Dec. **Confirm `20261216000400_admin_users_paged` and `20261217000100_cards_paid_with`.** After the 22 Dec package: run `npx supabase@2 db push --linked` for `20261222000100_events`. After the 23 Dec package: the same for `20261223000100_undo_spend`. After the 25 Dec package (offline sync + Add/Edit parity): the same for `20261224000100_offline_sync_personal`, `20261224000200_offline_sync_shared` and `20261225000100_form_parity` (and `20261223000100_undo_spend` if still missing). |
 | `send-reminders` function | deployed 17 Dec (with supabase@2) | done |
 | Private repo `.env` | the owner's Mac only (gitignored) | never commit or overwrite it |
 
@@ -1078,6 +1190,118 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
   `ui/test/components.test.tsx`, `business-fab.spec.ts`, `spend-fab.spec.ts`.
 - No migration. Package order: copy the files, then push (§15).
 
+### 24 Dec: Offline sync
+
+- The owner chose (23 Dec decision list, "3. Offline sync", all recommended options): every save
+  is instant and syncs in the background; Split and Business queue offline too; your own data:
+  the change that **reaches the server last** wins; shared items someone else changed, closed or
+  locked, or that you were removed from, go to a "Couldn't sync" list with Keep mine / Discard.
+  Design `docs/superpowers/specs/2026-12-24-offline-sync-design.md`, plan
+  `docs/superpowers/plans/2026-12-24-offline-sync.md` (14 tasks, each reviewed).
+- **The queue** (`apps/user/src/sync/`): one record per change in IndexedDB (`dft-sync`),
+  per user, with receipt and photo files kept beside them. One tab sends at a time (Web Locks),
+  in order; it tries on save, when back online, when the app comes to the front, every 30 s
+  while changes wait, and at sign-in. A network error backs off 2, 4, 8 … 60 s. The old spend
+  outbox (`dft.outbox.<uid>`) moves into the queue on first start.
+- **Nothing is sent twice:** the phone makes every new row's id; a repeat of a landed insert
+  counts as done; a lost answer after a 20 s timeout is checked (`echo`) before calling it a
+  clash.
+- **Instant display:** waiting changes are laid over the loaded data when a screen reads it
+  (`sync/overlays/`), so a refetch can't hide them; a row shows **Waiting to sync** until it
+  lands. A change made to a row still waiting builds on it (no false clash).
+- **Shared items** carry the `updated_at` the phone last saw. If someone changed it meanwhile,
+  the change goes to **More › Sync** ("Couldn't sync"): Keep mine (send it anyway), Try again
+  (for a refusal), or a two-tap Discard that also drops the changes that depend on it (for
+  example the expenses of a group that couldn't be made). Closed, view-only and removed items
+  offer Discard only.
+- **Needs the internet** (owner decision 4; the control is disabled with "This needs the
+  internet."): sign in and sign up, change password or email, restore from a file, erase all
+  data, delete account, turning on phone notifications, loading or clearing sample data, and
+  opening a receipt not kept on this phone. A receipt uploaded from this phone, or opened here
+  once, is kept on it for that user (`seen.<uid>.<path>`), so it opens offline; signing out
+  removes them. Invoices made offline show "Number given when synced"; Share and PDF wait for it.
+- **Sign out with changes waiting** warns first; the changes stay on the phone and sync next
+  time that person signs in there. Another person signing in on the same phone never sends them.
+- Two migrations (§6 items 16 and 17). **Order for the package: copy the files, `db push`, then
+  push (§15).**
+- Last fixes before the docs (Task 14): a queue read that began before a new change was saved
+  could hide that change until the next send pass (it now reads again); a receipt download
+  that ends after signing out no longer keeps a copy; a receipt uploaded from this phone stays
+  kept after it lands; two e2e tests no longer read the fake server or the screen too early.
+
+### 25 Dec: Add/Edit parity
+
+- The owner asked that whatever you could choose when you created something, you can see and
+  change when you edit it (design `docs/superpowers/specs/2026-12-24-form-parity-design.md`, plan
+  `docs/superpowers/plans/2026-12-24-form-parity.md`, owner questions Q1–Q3 answered yes as
+  recommended). Built on branch `claude/form-parity`, after the offline-sync work.
+- **One form per entity.** Add and Edit differ only in the title, the prefilled values and the
+  footer. **`FormActions` and `DeleteLink` in `@dft/ui`:** Add has one lime primary; Edit has
+  **Save changes** and under it a `--late` text **Delete** that arms to **Tap again to delete** for
+  3.5 s (it disarms if it is disabled meanwhile). A note about deleting (`evn_delete_note`,
+  `tab_delete_note`) shows only with Delete. **No form has Cancel**; the sheet's × closes it.
+  Spend Add keeps its two-tap save and has no primary.
+- **Delete moved into Edit** for debts, investments, goals, split expenses, shop tabs and spend
+  funds (funds gained an Edit form, Q1). Business project delete stays on its Settings tab: type
+  the project name (focus goes to the field when the block opens).
+- **Every payment can be edited** (tap its row): debt payments (`update_debt_payment`, the server
+  works the balance out again), investment payments, shop tab payments, business bill payments and
+  order payments. Amount limits count the payment being edited as unpaid (bill: left + this; tab:
+  due + this; order: left + this, also in the header "₹x of ₹y received"). New offline-queue op
+  kinds `debtPayment.update`, `investmentPayment.update`, `tabPayment.update`; edits save at once
+  and sync later. An edit of a payment another phone deleted lands in "Couldn't sync"
+  (`payment_gone`).
+- **Delete with Undo, held 5 s:** deleting a debt payment or a business bill payment, and editing
+  a debt payment, is kept on the phone for the toast's 5 s (`notBefore` on the queued op; the
+  runner wakes itself when it ends). Undo in that time cancels it, so the server never hears of
+  it; a change already sent is never sent back. Later changes to the same debt or bill wait
+  behind it. Visible: the row's "Waiting to sync" tag shows for those 5 s even online.
+- **Edits send only what changed:** debt, investment and goal Edit compare with the form as it
+  opened, so a balance another phone moved meanwhile is kept, and Undo puts back only those
+  fields.
+- **Never sent without a base:** a shared edit queued behind its create (`{after}`) takes that
+  create's version when it is sent; if none is known it lands in "Couldn't sync" (`changed`, Keep
+  mine works) rather than going out unchecked.
+- **Card form** is one list (Statement day and Due day required, then "Bill details (optional)").
+  **Business bill Edit** shows the Paid? chips, Paid by and Mode as Add does, with inline errors
+  when the status doesn't fit the payments. **Shop tab Edit** shows the first purchase; its chip is
+  only changed if you pick another (re-tapping the pressed one keeps its category).
+- **Owner-only controls** (split group name and member removal, business project fields) are shown
+  disabled with "Only the owner can change this."; removing a member or partner with entries shows
+  an inline error on that row. Split member × buttons are named "Delete Members 3" and so on.
+- **320 px Malayalam:** the sweep `apps/user/e2e/forms.spec.ts` opens every Add and Edit sheet with
+  sample data: no Cancel anywhere, Edit ends with Save changes then Delete, and every footer fits
+  at 320 px in Malayalam. It found the split group page's buttons running off a 320 px screen in
+  Malayalam (now wrapped). Not fixed (not a form): on the business Expenses tab at 320 px in
+  Malayalam, a bill's "₹x left · Pay" pill can sit over a long payer name in the row.
+- Removed i18n keys no form uses now: `tab_delete`, `tab_pay_del`, `del_group_sure`, `bl_pay_del`,
+  `bz_delete_exp`, `bz_delete_product`, `bz_delete_order`, `bz_delete_pay`, `bz_delete_payout`.
+- **Malayalam for a native speaker to check** (added in this work):
+
+  | Key | English | Malayalam |
+  |---|---|---|
+  | `save_changes` | Save changes | മാറ്റങ്ങൾ സേവ് ചെയ്യുക |
+  | `edit_payment` | Edit payment | പണമടവ് തിരുത്തുക |
+  | `edit_settle` | Edit settlement | തീർപ്പാക്കൽ തിരുത്തുക |
+  | `bz_edit_payout` | Edit payout | കൈമാറ്റം മാറ്റുക |
+  | `cb_details` | Bill details (optional) | ബിൽ വിവരങ്ങൾ (ഐച്ഛികം) |
+  | `member_used` | {name} is in an expense or settlement, so they can't be removed. | {name} ഒരു ചെലവിലോ തീർപ്പാക്കലിലോ ഉള്ളതിനാൽ നീക്കാൻ കഴിയില്ല. |
+  | `bl_err_none_paid` | Already paid {x}. Remove that payment first, or pick Part paid. | ഇതിനകം {x} കൊടുത്തു. ആദ്യം ആ പണമടവ് നീക്കുക, അല്ലെങ്കിൽ 'ഭാഗികമായി കൊടുത്തു' തിരഞ്ഞെടുക്കുക. |
+  | `bl_err_part_full` | Already paid {x}, the whole bill. Pick Paid in full, or remove a payment first. | {x} ഇതിനകം കൊടുത്തു, ബിൽ മുഴുവൻ. 'മുഴുവൻ കൊടുത്തു' തിരഞ്ഞെടുക്കുക, അല്ലെങ്കിൽ ആദ്യം ഒരു പണമടവ് നീക്കുക. |
+  | `bl_full_rest` | {x} more will be saved as paid today. | ബാക്കി {x} ഇന്ന് കൊടുത്തതായി സേവ് ചെയ്യും. |
+  | `bl_part_many` | Paid in {n} payments. Tap a payment below to change it. | {n} പണമടവുകളായി കൊടുത്തു. മാറ്റാൻ താഴെയുള്ള പണമടവിൽ ടാപ്പ് ചെയ്യൂ. |
+  | `tab_first_keep` | To remove the first purchase, delete it from the tab's history. | ആദ്യ വാങ്ങൽ നീക്കാൻ, പറ്റിന്റെ ചരിത്രത്തിൽ നിന്ന് അത് ഇല്ലാതാക്കുക. |
+  | `inv_pay_for` | For the payment due {d} | {d} തീയതിയിലെ അടവിന് |
+  | `fund_edit` | Edit fund | ഫണ്ട് തിരുത്തുക |
+  | (screen-reader name of a split member ×) | Delete Members 3 | ഇല്ലാതാക്കുക അംഗങ്ങൾ 3 (two keys joined; word order) |
+
+- Tests: `ui/test/components.test.tsx` (FormActions, DeleteLink, ChipGroup), `core` and SQL
+  `99g_form_parity` for the payment maths, `sync/runner.test.ts` (holds), and per area
+  `debts`, `cards`, `savings`, `tabs`, `spend-edit`, `events`, `habits`, `split`, `business`,
+  `business-bills`, `forms.spec.ts`.
+- One migration (§6 item 18), after the offline-sync ones (items 16 and 17). Package order: copy
+  the files, `db push --linked`, then push (§15).
+
 ---
 
 ## 11. Decisions and their reasons
@@ -1101,11 +1325,38 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
 | A mobile-number invite links only an account that already exists | Phones aren't verified: linking at sign-up would let whoever typed a number receive that person's project. |
 | Order + items saved by one RPC (`bpt_save_order`, security invoker) | One transaction, so a failed or simultaneous save can't lose or double items; RLS and the closed lock still apply. |
 | `npx supabase@2` for deploys | v3.6.0 failed to bundle `_shared`. |
+| One IndexedDB op queue, not TanStack persisted mutations (24 Dec) | Ordered replay with dependencies, a "Couldn't sync" state, and files (receipts, photos) kept with the change. |
+| Own data: the change that reaches the server last wins (24 Dec) | Phone clocks can't be trusted; owner's answer to the spec question. |
 | Two zip packages with update scripts | The session had no push access. The scripts protect `.git`, `node_modules` and `.env`, guard against the wrong folder, and remove stale and duplicate files. |
 
 ---
 
 ## 12. Known gaps, open items, ideas
+
+**Known issues (offline sync, 24 Dec):**
+
+- The queue runs while the app is open (no background sync in the service worker): changes
+  made offline wait until the app is opened again online.
+- Screens never opened before still need the internet to load (reads come from the saved
+  cache, up to 7 days).
+- A clash is per item, not per field: Keep mine sends your whole version of the item.
+- Kept receipts take space on the phone until the receipt is removed, the bill is deleted or
+  the person signs out. A receipt uploaded for a bill whose save is then discarded stays on the
+  server (and on the phone until sign-out).
+- The receipt upload and the bill that uses it are two changes, not one step: if the bill can't
+  sync, Discard drops both, but a landed upload is not removed from storage.
+- Between landing and the screens' refetch (at most 10 s) a change is shown from the overlay;
+  a very slow refetch can show it from there a little longer.
+- Small points left from the task reviews: a second tab can't see the version a change landed
+  with in the first, so an edit made there of a row created offline sends without a base (no
+  clash check) inside that short window; the first-time business details save can race a
+  partner's first save; an offline-created shop tab refused by the server also drops its first
+  purchase (as the spec says).
+- Test flakes seen in the 24 Dec runs, older than offline sync: `auth.spec` "forgot password by
+  email code" and "sign up: email code" (a sign-in/sign-out event race in the reset flow; about
+  2 in 32 under load) and `events.spec.ts:454` (about 1 in 30). Retries absorb them.
+- Malayalam: `sync_signout_warn_1` and the new FAQ answer `hf_7_a` were written without the
+  spec table, and need the native-speaker review (§12 item 3).
 
 **Known issues (Events, 22 Dec):** (the Undo-loses-its-event issue was fixed on 23 Dec)
 
@@ -1187,7 +1438,8 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
   the old month total from the saved cache. This was there before this branch; it fixes itself
   on the next refresh.
 - Events (22 Dec), by design:
-  - Editing a spend needs the internet (an offline note shows).
+  - ~~Editing a spend needs the internet~~: since offline sync (24 Dec) a spend can be edited
+    offline too.
   - A spend saved offline with an event that is closed or deleted before it syncs is saved
     without the event.
   - There is no sample event in the demo data.
@@ -1195,8 +1447,8 @@ On 15 Dec the full application was delivered as a zip, not only the demo.
     with Split or Business, budgets per category inside an event.
 - `email_for_reset` (reset by mobile number) still reveals whether a number is registered.
   It is rate-limited; to close it fully, send the code server-side.
-- Offline writes are blocked only for form submits; spends queue properly, but other kinds of
-  writes rely on the request failing.
+- Offline writes: since 24 Dec every change queues (offline sync); only the online-only list
+  in §16.5 needs the internet.
 - Calendar investment rows link to `/savings`; they could link to the investment itself.
 - No push notifications for split expenses.
 - Forms use plain controlled React; validation lives in core and api helpers.
@@ -1447,11 +1699,19 @@ the api mappers through `_shared` (generated by `copy-core-to-functions.mjs`).
   deploy may still show the old version.
 - **Reading offline:** the TanStack Query cache is persisted to IndexedDB for 7 days.
   `CACHE_VERSION` busts it when data shapes change.
-- **Writing offline:**
-  - Spends go to an **outbox** (localStorage, per user, each with a client id so a resend
-    can't duplicate). The outbox sends again when the app is back online, every 30 s, and
-    when the app returns to the front. A "Waiting to send" tag shows on queued spends.
-  - Other forms are blocked offline with a message.
+- **Writing offline (offline sync, 24 Dec; `apps/user/src/sync/`):**
+  - Every save goes to a per-user **op queue** in IndexedDB (`dft-sync`, one record per change,
+    files beside them) and shows at once; the runner sends them in order in the background
+    (on save, online, back to the front, every 30 s while waiting, sign-in; one tab at a time).
+  - Ids are made on the phone and every send is safe to repeat; shared items carry their
+    `updated_at` and a clash goes to **More › Sync** ("Couldn't sync").
+  - Rows show "Waiting to sync"; the banner says how many wait; a problem shows "Couldn't sync"
+    with a link to the list.
+  - **Online-only** ("This needs the internet."): sign in and sign up, change password or email,
+    restore, erase all data, delete account, turning on phone notifications, loading or clearing
+    sample data, opening a receipt not kept on this phone.
+  - If IndexedDB is missing, changes are kept in memory until the app closes, and the banner
+    says so.
 - **Session expiry:** what was typed is kept as a **draft**. After signing in again, the
   person returns to the same screen with the form reopened.
 - **Install:**
@@ -1597,6 +1857,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
     layout, more (the five tabs and the More page), more-items (every former menu item opens
     from More; was `drawer.spec.ts`), nav, notifications, pwa, reminders, report, savings,
     speed, split, tabs;
+  - offline sync: offline-sync, offline-shared, offline-business, sync-problems (and the
+    offline parts of states-offline, spend-edit, savings);
   - states-denied, states-dev, states-forms, states-loader, states-offline, states-session;
   - tools, tour;
   - plus the Pages test and the click-everything crawl.
@@ -1607,7 +1869,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
   - `packages/api/test`: mappers, debts form rules, sample data, client.
   - `packages/i18n`: key parity, that every used key exists, and that the Home and Debts
     help copy matches the screens (`help-copy.test.ts`).
-  - `apps/user`: help search, outbox, drafts, and similar.
+  - `apps/user`: help search, drafts, the sync queue, runner, store, outbox migration and
+    overlays (`src/sync/`), and similar.
 - **SQL** (`supabase/tests`):
   - auth and profiles;
   - personal RLS;
@@ -1619,7 +1882,8 @@ User app extras: `e2e:pages`, `e2e:crawl`.
   - spending, shop tabs, notifications;
   - cards;
   - business, bill payments, product specs, phone invites;
-  - split delete, and every delete the app makes (`99_app_deletes`).
+  - split delete, and every delete the app makes (`99_app_deletes`);
+  - offline sync functions (`99e_offline_sync_personal`, `99f_offline_sync_shared`).
 
 ### 16.13 Size
 

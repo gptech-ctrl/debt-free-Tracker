@@ -7,6 +7,8 @@ import { Button, ButtonRow, ConfirmButton, Disclaimer, PageTitle, Panel, useToas
 import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
+import { NeedsNet } from '../lib/NeedsNet';
+import { useOnline } from '../lib/online';
 import { useSample } from '../lib/sample';
 import { copyOrShow } from '../lib/copy';
 import { errorKey } from '../lib/errors';
@@ -22,6 +24,8 @@ export function DataPage() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const sample = useSample();
+  // Restore, sample data and erase write on the server at once: online only.
+  const online = useOnline();
   // Loading clears and refills every sample set, which takes a moment: say so on the button.
   const [loading, setLoading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -77,7 +81,9 @@ export function DataPage() {
         <ButtonRow>
           <Button onClick={() => void download()}>{t('dl_backup')}</Button>
           <Button onClick={() => void copy()}>{t('copy_backup')}</Button>
-          <Button onClick={() => file.current?.click()}>{t('restore')}</Button>
+          <Button disabled={!online} onClick={() => file.current?.click()}>
+            {t('restore')}
+          </Button>
           <input
             ref={file}
             type="file"
@@ -90,7 +96,7 @@ export function DataPage() {
         <ButtonRow>
           <Button
             aria-busy={loading}
-            disabled={loading}
+            disabled={loading || !online}
             onClick={() => {
               setLoading(true);
               void sample.load().finally(() => setLoading(false));
@@ -98,10 +104,15 @@ export function DataPage() {
           >
             {loading ? t('loading') : t('load_sample')}
           </Button>
-          <ConfirmButton confirmLabel={t('erase_sure')} onConfirm={() => void erase()}>
+          <ConfirmButton
+            confirmLabel={t('erase_sure')}
+            disabled={!online}
+            onConfirm={() => void erase()}
+          >
             {t('erase')}
           </ConfirmButton>
         </ButtonRow>
+        <NeedsNet />
         <p className="small muted">{t('erase_note')}</p>
       </Panel>
       <Disclaimer>{t('disclaimer')}</Disclaimer>

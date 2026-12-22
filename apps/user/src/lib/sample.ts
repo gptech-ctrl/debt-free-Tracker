@@ -5,8 +5,9 @@ import { useToast } from '@dft/ui';
 import { supabase } from './supabase';
 import { useI18n } from './i18n';
 import { errorKey } from './errors';
+import { persistNow } from './persistNow';
 
-/** Load / clear the sample household (§7.15). */
+/** Load / clear the sample household (§7.15). Online only. */
 export function useSample() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -15,6 +16,11 @@ export function useSample() {
     (fn: () => Promise<void>, done: 'sample_loaded' | 'sample_cleared') =>
     async (opts?: { quiet?: boolean }): Promise<boolean> => {
       if (!supabase) return false;
+      // Many rows at once: online only, never queued.
+      if (!navigator.onLine) {
+        toast.show(t('sync_needs_net'));
+        return false;
+      }
       let ok = true;
       try {
         await fn();
@@ -25,6 +31,8 @@ export function useSample() {
         toast.show(t(errorKey(e)));
       }
       await qc.invalidateQueries();
+      // A quick reload must not bring back the data from before.
+      await persistNow();
       return ok;
     };
   return {

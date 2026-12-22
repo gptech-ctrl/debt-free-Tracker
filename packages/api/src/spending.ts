@@ -1,11 +1,11 @@
 /** Spending log (expenses) and habits (Money Date ticks). */
 import { cleanMoneyDates, type MoneyDates, type Spend } from '@dft/core';
-import type { DftClient } from './client';
+import { isDuplicateId, withStatus, type DftClient } from './client';
 import type { TablesInsert } from './database.types';
 import { spendFromRow } from './mappers';
 
-const must = <T>(r: { data: T; error: unknown }): T => {
-  if (r.error) throw r.error;
+const must = <T>(r: { data: T; error: unknown; status?: number }): T => {
+  if (r.error) throw withStatus(r);
   return r.data;
 };
 
@@ -55,13 +55,13 @@ export const toRow = (s: SpendInput): Omit<TablesInsert<'expenses'>, 'user_id'> 
 /** `userId`, when given, is sent too: row security then refuses it under any other account. */
 export async function insertSpend(
   client: DftClient,
-  s: SpendInput,
+  s: SpendInput & { id: string },
   userId?: string,
 ): Promise<Spend> {
   const row0 = userId ? { ...toRow(s), user_id: userId } : toRow(s);
   const r = await client.from('expenses').insert(row0).select('*').single();
   // Already there: an earlier send of this same spend got through.
-  if (s.id && (r.error as { code?: string } | null)?.code === '23505')
+  if (isDuplicateId(r.error))
     return {
       id: s.id,
       amount: Math.round(s.amount * 100) / 100,

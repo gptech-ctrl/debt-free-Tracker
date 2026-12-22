@@ -9,6 +9,8 @@ import { useFormError } from '../auth/useAuthError';
 import { supabase } from '../lib/supabase';
 import { ProfileMissing } from '../lib/Loader';
 import { useI18n } from '../lib/i18n';
+import { NeedsNet } from '../lib/NeedsNet';
+import { useOnline } from '../lib/online';
 import styles from './more.module.css';
 
 /** Drawer → Change password (§7.11 item 2). */
@@ -21,12 +23,13 @@ export function PasswordPage() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
+  const online = useOnline();
   if (!profile || !supabase) return <ProfileMissing />;
   const client = supabase;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !online) return;
     if (!cur) return err.set(t('fx_cur_pw'), 'cur');
     const bad = checkNewPassword(pw, pw2);
     if (bad) return err.key(bad);
@@ -74,9 +77,10 @@ export function PasswordPage() {
             />
             <FormError>{err.error}</FormError>
             <div>
-              <Button variant="primary" type="submit" disabled={busy}>
+              <Button variant="primary" type="submit" disabled={busy || !online}>
                 {t('pr_cpw')}
               </Button>
+              <NeedsNet />
             </div>
           </form>
         </Panel>

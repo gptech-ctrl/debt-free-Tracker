@@ -4,6 +4,7 @@ import { openTabsDue, type Fund } from '@dft/core';
 import type { TabRecord } from '@dft/api';
 import { Button, Meter, Tag } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { SyncTag } from '../sync/SyncTag';
 import { formatMoney } from '../lib/money';
 import { useTabLine, useTabs } from './tabsData';
 import { TabSheet } from './TabSheets';
@@ -26,6 +27,7 @@ function TabCard({ tab }: { tab: TabRecord }) {
         {tab.closed ? <Tag tone="mute">{t('tab_closed')}</Tag> : <DueTag due={s.due} />}
       </span>
       <span className="small muted">{line(tab)}</span>
+      <SyncTag id={tab.id} inLink />
       {s.paid > 0 && (
         <>
           <Meter

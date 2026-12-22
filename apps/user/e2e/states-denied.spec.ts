@@ -56,6 +56,7 @@ test('a filter left with nothing in it offers Show all', async ({ page }) => {
   await page.getByRole('group', { name: 'All' }).getByRole('button', { name: 'Gold loan' }).click();
   // Delete the only gold loan while the filter is on: the list is left empty.
   await page.getByRole('button', { name: /^Gold loan .+/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Tap again to delete' }).click();
   await expect(page.getByText('No active debts of this type.')).toBeVisible();

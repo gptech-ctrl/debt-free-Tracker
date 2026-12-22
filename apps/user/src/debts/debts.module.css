@@ -195,3 +195,17 @@
   text-decoration: none;
   display: contents;
 }
+/* A payment in the history: the whole row opens Edit payment. */
+.histBtn {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

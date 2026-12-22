@@ -15,6 +15,7 @@ import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useDebts } from './data';
 import { useSheets } from './sheets';
+import { SyncTag } from '../sync/SyncTag';
 import { useCardBillsDue } from './cardBills';
 import { DebtsSubnav } from './DebtsPage';
 import { DueText } from './text';
@@ -98,6 +99,7 @@ export function CardsView() {
                   <div className="small muted">
                     <DueText d={d} today={today} />
                   </div>
+                  <SyncTag id={d.id} />
                 </div>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15 }}>

@@ -10,9 +10,8 @@ import {
   type Jar,
   type Spend,
 } from '@dft/core';
-import { Button, ButtonRow, Chip, ConfirmButton, Field, FieldGrid, Icon, useToast } from '@dft/ui';
+import { Chip, Field, FieldGrid, FormActions, Icon, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
-import { useOnline } from '../lib/online';
 import { useDebts } from '../debts/data';
 import { formatMoney } from '../lib/money';
 import { useSpendActions } from './data';
@@ -53,7 +52,6 @@ export function SpendForm({
   const catName = useCategoryName(funds);
   const cards = useOpenCards();
   const tabs = useOpenTabs();
-  const online = useOnline();
   const allTabs = useTabs().data ?? [];
   const allCards = useDebts().data ?? [];
   const { events } = useEvents();
@@ -122,7 +120,7 @@ export function SpendForm({
       setErr(t('sp_amt_err'));
       return;
     }
-    if (busy || !edit || !pick.jar || !online) return;
+    if (busy || !edit || !pick.jar) return;
     setErr('');
     setBusy(true);
     const ok = await acts.update(edit.id, {
@@ -170,11 +168,7 @@ export function SpendForm({
       const saved = evName
         ? t('sp_saved_ev', { x: formatMoney(amt), c: catName(category), e: evName })
         : t('sp_saved', { x: formatMoney(amt), c: catName(category) });
-      toast.show(
-        ok === 'queued'
-          ? t('ob_saved', { x: formatMoney(amt), c: catName(category) })
-          : `${saved}. ${t('ok_spend_next')}`,
-      );
+      toast.show(`${saved}. ${t('ok_spend_next')}`);
       setAmount('');
       setNote('');
       clearAmount();
@@ -186,9 +180,7 @@ export function SpendForm({
   return (
     <>
       <form
-        // Expenses can be logged offline: they wait on the phone and send later. Changing a saved
-        // one needs the internet.
-        data-offline-ok={edit ? undefined : ''}
+        // Spends can be logged and changed offline: they wait on the phone and sync later.
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (edit) void save();
@@ -311,28 +303,18 @@ export function SpendForm({
         </div>
       ))}
       {edit && (
-        <>
-          {!online && (
-            <p className="small muted" role="status" style={{ margin: '10px 0 0' }}>
-              {t('sp_edit_offline')}
-            </p>
-          )}
-          <ButtonRow>
-            <Button variant="primary" disabled={busy || !online} onClick={() => void save()}>
-              {t('sp_save_changes')}
-            </Button>
-            <ConfirmButton
-              disabled={busy || !online}
-              confirmLabel={t('del_sure')}
-              onConfirm={() => {
-                void acts.remove(edit);
-                onLogged?.();
-              }}
-            >
-              {t('sp_delete_spend')}
-            </ConfirmButton>
-          </ButtonRow>
-        </>
+        <FormActions
+          primary={t('save_changes')}
+          onPrimary={() => void save()}
+          busy={busy}
+          onDelete={() => {
+            void acts.remove(edit);
+            onLogged?.();
+          }}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+          deleteDisabled={busy}
+        />
       )}
       {newEvent && (
         <EventSheet onClose={() => setNewEvent(false)} onSaved={(id) => setEvPick(id)} />

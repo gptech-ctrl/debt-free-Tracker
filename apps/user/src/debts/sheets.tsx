@@ -8,6 +8,7 @@ export type DebtSheet =
   | { kind: 'edit'; id: string }
   | { kind: 'detail'; id: string }
   | { kind: 'pay'; id: string }
+  | { kind: 'payEdit'; id: string; payment: string }
   | { kind: 'addMenu' }
   | { kind: 'spendAdd' }
   | { kind: 'cardBill'; id: string }
@@ -15,6 +16,7 @@ export type DebtSheet =
   | { kind: 'invAdd'; type: InvestmentKind }
   | { kind: 'invEdit'; id: string }
   | { kind: 'inv'; id: string }
+  | { kind: 'invPayEdit'; id: string; payment: string }
   | { kind: 'goalAdd' }
   | { kind: 'goalEdit'; id: string }
   | { kind: 'goal'; id: string }

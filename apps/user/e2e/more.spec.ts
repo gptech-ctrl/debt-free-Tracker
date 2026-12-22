@@ -82,6 +82,7 @@ test('every old menu item is on More and goes where it did', async ({ page }) =>
     ['Prepayment calculator', /\/prepay$/],
     ['Reminders', /\/reminders$/],
     ['Your data', /\/data$/],
+    ['Sync', /\/sync$/],
     ['Change password', /\/password$/],
     ['Help', /\/help$/],
   ];

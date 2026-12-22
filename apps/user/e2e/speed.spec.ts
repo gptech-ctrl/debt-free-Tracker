@@ -19,8 +19,7 @@ async function signInWithSample(page: Page) {
 async function holdPayments(page: Page, mode: 'hold' | 'fail') {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
-  await page.route('**/rest/v1/debt_payments**', async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
+  await page.route('**/rest/v1/rpc/record_debt_payment**', async (route) => {
     if (mode === 'fail') return route.abort('internetdisconnected');
     await gate;
     await route.fallback();
@@ -66,17 +65,20 @@ test('Mark paid updates the screen at once, before the server answers', async ({
   await expect(byName).toContainText('Paid');
 });
 
-test('a failed Mark paid puts the screen back and says the network is the problem', async ({
+test('a failed Mark paid stays on the screen and lands once the network is back', async ({
   page,
 }) => {
   await signInWithSample(page);
+  const before = sb.rows('debt_payments').length;
   await holdPayments(page, 'fail');
   const { row, byName } = await firstDueRow(page);
   await row.getByRole('button', { name: 'Mark paid', exact: true }).click();
-  await expect(
-    page.getByText("Can't reach the server. Check your connection and try again."),
-  ).toBeVisible();
-  await expect(byName.getByRole('button', { name: 'Mark paid', exact: true })).toBeVisible();
+  await expect(page.getByText(/Payment recorded|Closed/).first()).toBeVisible();
+  await expect(byName).toContainText('Paid');
+  await page.unroute('**/rest/v1/rpc/record_debt_payment**');
+  await expect.poll(() => sb.rows('debt_payments').length, { timeout: 20_000 }).toBe(before + 1);
+  await expect(byName).toContainText('Paid');
+  await expect(page.getByText("Couldn't sync")).toHaveCount(0);
 });
 
 test('Malayalam downloads only when chosen, and screens switch without English flashes', async ({

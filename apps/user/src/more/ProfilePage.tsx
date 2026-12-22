@@ -8,14 +8,7 @@ import {
   normalizePhone,
   startOfDay,
 } from '@dft/core';
-import {
-  avatarUrl,
-  removeAvatar,
-  updateProfile,
-  uploadAvatar,
-  type DftClient,
-  type MyProfile,
-} from '@dft/api';
+import { updateProfile, type DftClient, type MyProfile } from '@dft/api';
 import { Avatar, Button, ButtonRow, Field, PageTitle, Panel, PrefixInput, useToast } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { FormError } from '../auth/AuthLayout';
@@ -23,8 +16,12 @@ import { useFormError } from '../auth/useAuthError';
 import { dataUrlToBlob, photoToDataUrl } from '../auth/photo';
 import { supabase } from '../lib/supabase';
 import { ProfileMissing } from '../lib/Loader';
+import { errorKey } from '../lib/errors';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
+import { useOnline } from '../lib/online';
+import { useSync } from '../sync/SyncProvider';
+import { usePhoto } from '../sync/usePhoto';
 import styles from './more.module.css';
 
 const ymd = (d: Date) =>
@@ -42,6 +39,8 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
   const { t, lang } = useI18n();
   const { refreshProfile } = useAuth();
   const toast = useToast();
+  const sync = useSync();
+  const online = useOnline();
   const err = useFormError();
   const file = useRef<HTMLInputElement>(null);
   const [name, setName, clearName] = useDraft('page:profile:name', profile.fullName);
@@ -53,35 +52,45 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
   );
   const [dob, setDob, clearDob] = useDraft('page:profile:dob', profile.dob ?? '');
   const [busy, setBusy] = useState(false);
-  const [bust, setBust] = useState('');
 
   const age = ageOn(dob, startOfDay());
   const annual = Math.max(0, Number(income) || 0);
-  const photo = avatarUrl(client, profile.avatarPath, bust);
+  const photo = usePhoto(profile);
+  const em = email.trim().toLowerCase();
+  // A new email is confirmed through the email itself: that needs the internet.
+  const emailNeedsNet = !online && em !== profile.email;
+  const label = { area: 'settings' as const, title: t('pr_h') };
+  /** Kept on this phone and sent in the background; false only if the phone couldn't keep it. */
+  const keep = (f: () => Promise<unknown>) =>
+    f().then(
+      () => true,
+      (e: unknown) => (toast.show(t(errorKey(e))), false),
+    );
 
   async function choose(f: File | undefined) {
     if (!f) return;
+    let blob: Blob;
     try {
-      const blob = await dataUrlToBlob(await photoToDataUrl(f));
-      const r = await uploadAvatar(client, profile.id, blob);
-      if (!r.ok) return err.fromFailure(r);
-      setBust(String(Date.now()));
-      await refreshProfile();
+      blob = await dataUrlToBlob(await photoToDataUrl(f));
     } catch {
-      err.set(t('err_photo'));
+      return err.set(t('err_photo'));
     }
+    err.clear();
+    // Shown from this phone at once; uploaded in the background (a repeat send overwrites).
+    await keep(() =>
+      sync.enqueue('avatar.upload', { userId: profile.id }, { rows: [profile.id], label, blob }),
+    );
   }
 
-  async function clearPhoto() {
-    const r = await removeAvatar(client, profile.id);
-    if (!r.ok) return err.fromFailure(r);
-    await refreshProfile();
+  function clearPhoto() {
+    void keep(() =>
+      sync.enqueue('avatar.remove', { userId: profile.id }, { rows: [profile.id], label }),
+    );
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    const em = email.trim().toLowerCase();
+    if (busy || emailNeedsNet) return;
     const ph = normalizePhone(phone);
     const problem = !name.trim()
       ? 'err_name'
@@ -94,17 +103,31 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
             : null;
     if (problem) return err.key(problem);
     err.clear();
-    setBusy(true);
-    const r = await updateProfile(client, profile.id, profile.email, {
+    const input = {
       fullName: name,
       email: em,
       phone: ph,
       dob,
       annualIncome: income.trim() ? annual : null,
-    });
-    setBusy(false);
-    if (!r.ok) return err.fromFailure(r);
-    await refreshProfile();
+    };
+    if (em === profile.email) {
+      // Shows at once and syncs in the background.
+      const kept = await keep(() =>
+        sync.enqueue(
+          'profile.update',
+          { userId: profile.id, currentEmail: profile.email, profile: input },
+          { rows: [profile.id], label },
+        ),
+      );
+      if (!kept) return;
+    } else {
+      // A new email goes through Supabase Auth's confirmation: online only.
+      setBusy(true);
+      const r = await updateProfile(client, profile.id, profile.email, input);
+      setBusy(false);
+      if (!r.ok) return err.fromFailure(r);
+      await refreshProfile();
+    }
     for (const c of [clearName, clearEmail, clearPhone, clearIncome, clearDob]) c();
     toast.show(t('ok_profile'));
   }
@@ -129,7 +152,7 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
                     {t('au_choose')}
                   </Button>
                   {profile.avatarPath && (
-                    <Button type="button" size="sm" onClick={() => void clearPhoto()}>
+                    <Button type="button" size="sm" onClick={clearPhoto}>
                       {t('au_remove')}
                     </Button>
                   )}
@@ -154,12 +177,18 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field label={`${t('au_email')} *`} className={styles.w} error={err.at('email')}>
+            <Field
+              label={`${t('au_email')} *`}
+              className={styles.w}
+              error={err.at('email') ?? (emailNeedsNet ? t('sync_needs_net') : undefined)}
+              hint={!online && !emailNeedsNet ? t('sync_needs_net') : undefined}
+            >
               <input
                 name="email"
                 type="email"
                 maxLength={120}
                 autoComplete="email"
+                disabled={!online}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

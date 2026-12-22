@@ -1,6 +1,6 @@
 # Debt-Free Tracker: UI/UX and functionality specification
 
-Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5). Written from the code in this repo (`apps/user`, `apps/admin`,
+Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5); offline sync and the Sync page added 24 December 2026 (A2.17 Sync, A3.4). Written from the code in this repo (`apps/user`, `apps/admin`,
 `packages/ui`, `packages/i18n`, `packages/api`, `packages/core`) and the "F · Midnight Minimal"
 design board.
 
@@ -59,7 +59,8 @@ Related documents (read these for detail this document only points to):
   `…/#/debts/cards` or `…/admin/#/users`. Pages cannot send every path to the app, so the hash
   form is used there. On other hosting (Vercel config kept) normal paths are used.
 - Both apps are **installable web apps** (PWA): they can be added to the phone home screen and
-  work offline for screens already opened.
+  work offline for screens already opened; since 24 Dec every change also saves offline and
+  syncs later (A3.4).
 
 ### A1.2 Signed-out pages (user app)
 
@@ -134,8 +135,8 @@ Sticky at the top. Left to right:
    Notifications screen.
 5. **?** button, "Help for this screen". Tap: opens the help guide that matches the current
    screen (table in A2.16). Tour target `help`.
-6. **+** button, "Add". Tap: opens the **Add menu** sheet. When offline it skips the menu and opens
-   **Add an expense** directly (expenses can be logged offline). Tour target `add`.
+6. **+** button, "Add". Tap: opens the **Add menu** sheet, online or offline (since 24 Dec everything
+   in it saves offline). Tour target `add`.
 7. On wide screens the **tabs** sit inside the header row (see next).
 
 ### A1.5 Main tabs
@@ -239,15 +240,27 @@ user app" at the bottom.
   - "Enter a day from 1 to 31, for example 5." (`fx_day`)
   - "Enter a yearly rate from 0 to 60, for example 14." (`fx_rate`)
   - "Enter an amount above zero, for example {x}." (`fx_amt`)
+- **Footer (Add/Edit parity, 25 Dec).** One form per entity: Edit is the Add form, prefilled.
+  Add ends with one lime primary ("Create …" or "Save …"). Edit ends with **Save changes** and
+  under it a red (`--late`) text **Delete**, 44 px tall: the first tap changes it to **Tap again
+  to delete**, a second tap within 3.5 s deletes, otherwise it goes back (never a popup). A small
+  muted note about deleting may sit above it. **No form has Cancel**; the sheet's × closes it.
+  Spend Add keeps its two-tap save and has no primary.
+- **Payments** are edited by tapping their row (debt, investment, shop tab, bill and order
+  payments): the Add sheet opens titled "Edit payment", prefilled, with the Delete link. Amount
+  limits count that payment as unpaid. Deleting a debt or bill payment shows "Deleted" with Undo
+  for 5 s; the delete waits on the phone until then.
+- **Owner-only** fields show disabled with "Only the owner can change this." once. Removing a
+  member or partner who has entries keeps the button; a tap shows an inline error on that row.
+  A business project is deleted on its Settings tab by typing its name.
 - **Saving** disables the Save button until the answer comes back (no double saves).
 - **Success** is a toast saying what happened and what happens next.
 - **Server errors** show as a toast or a red line under the heading, using:
   "Can't reach the server. Check your connection and try again." / "The server had a problem.
   Try again in a minute; if it keeps happening, reload the app." / "That didn't work. Try again;
   if it keeps happening, reload the app." / "Too many attempts. Try again in {n} minutes."
-- **Offline:** any form except expense logging is stopped with the toast "Saving this needs the
-  internet. Nothing you typed is lost: tap Save again when you're back online." The form stays
-  open.
+- **Offline (24 Dec):** every form saves at once and closes; the change syncs later (A3.4). Only
+  the online-only controls are disabled, with "This needs the internet." under them.
 - **Session ended mid-form (D):** the form text is kept; you sign in again and land back with the
   same sheet open. Business forms and passwords are not kept.
 
@@ -430,10 +443,10 @@ then the Money tools grid.
 
 ---
 
-### A2.3 Add an expense sheet (from + or offline +)
+### A2.3 Add an expense sheet (from + or the Spend +)
 
 Title "Add an expense". Contains the same **expense form** as the Spending page (A2.6). Logging
-closes the sheet. Works offline (the expense is queued).
+closes the sheet. Works offline (the expense is queued, A3.4).
 
 ---
 
@@ -745,8 +758,8 @@ Budget).
      - Savings: your funds in Savings, then "Saved".
    - **Tapping a chip saves the spend at once.** No amount: "Enter an amount first." Pressing Enter
      in the amount saves it as Wants › Other.
-   - Toast: "Saved ₹x · Groceries. Counted in today's safe to spend." Offline: "Saved on this
-     phone: ₹x · Groceries. It will send when you're back online."
+   - Toast: "Saved ₹x · Groceries. Counted in today's safe to spend." The same offline; the entry
+     shows "Waiting to sync" until it lands.
 4. **This month's jars**: Needs, Wants, Savings; each "{spent} of {budget}" with a bar (red when
    over). Note "EMIs and card minimums ({x}) come out of Needs first."
 5. **Funds**: "Keep a little aside each month for one thing, like petrol. Spending from a fund counts
@@ -756,8 +769,8 @@ Budget).
 6. **Shop tabs** section (A2.7).
 7. **Where the money went**: chips "This month" and earlier salary cycles (date ranges); the date
    range and "Total {x}"; bars by category; "All {n} entries" list with each spend (category,
-   note, date, amount, "Paid from"), a "Waiting to send" tag on queued spends, a failed tag "Not
-   sent: {reason} Delete it and log it again." with Try again, and a delete button per entry
+   note, date, amount, "Paid from"), a "Waiting to sync" tag on spends still on the phone, a red
+   "Couldn't sync" link (to More › Sync) on one that couldn't sync, and a delete button per entry
    ("Delete {category} {x}"; toast "Expense deleted"). Empty: "No spending logged yet. Log an
    expense above to see where your money goes." / "Nothing logged in these dates."
 8. **Salary day**: "Salary comes on day" (dropdown; "Not set (1st)"), hint "Your month runs from one
@@ -872,15 +885,14 @@ after the sheet closes. Toast "Saved ₹850 to Petrol & travel · Goa trip".
 #### Edit spend (same form, edit mode)
 
 - Opened by tapping a spend in "All {n} entries" (the month chosen in "Where the money went") or
-  on an event page. A spend still waiting to send opens nothing; it keeps its × delete.
+  on an event page. A spend still waiting to sync opens too (24 Dec); it keeps its × delete.
 - Title "Edit spend". Amount, Paid from, Date, Note and Event are filled in; the current category
   chip is pressed. Hint "Tap a category to change it, then save." Tapping a chip changes the
   category; it does not save.
 - Buttons "Save changes" and a two-tap "Delete spend".
 - Paid from offers the same choices as Add. A spend on a closed tab or in a closed event still
   shows that choice (it can stay or be cleared; nothing can be moved onto a closed one).
-- Offline: the note "Changing a spend needs the internet. You can still add new ones." shows and
-  Save is disabled.
+- Offline: works as online (24 Dec); the change waits with "Waiting to sync".
 
 ---
 
@@ -1406,6 +1418,26 @@ first time), saved to your profile. Invoices, business PDFs and CSVs stay in Eng
 rupee), AED, SAR, QAR, KWD, OMR, BHD, USD ($), GBP (£), EUR (€); the chosen one has a ✓. Tap = choose
 and close.
 
+#### Sync (`/sync`, 24 Dec)
+
+- On More › Settings: a **Sync** row; the line under it says "{n} changes couldn't sync. Review",
+  "{n} changes waiting to sync." or "Everything is synced."
+- Page title "Couldn't sync". One `Row` per change that couldn't sync: its title and amount, the
+  area (Spend, Debts, Split, Business…), and the reason line:
+  - "Someone else changed this after you last saw it." → lime **Keep mine** (sends it anyway);
+  - "Someone else deleted this." → **Keep mine** (makes it again) where the change can remake it;
+  - "This was closed, so it can't change." / "This is view-only now." / "You're no longer in this
+    group or project." → no Keep mine;
+  - "Not saved: {reason}" (the server refused it) → lime **Try again**;
+  - "Waits for “{t}”, which couldn't sync." on a change that needs a stuck one.
+- Each row has a plain **Discard** text button: the first tap arms it to "Tap again to discard"
+  (or "Tap again to discard {n} changes" when changes depend on it), the second discards them all.
+  No popup. The screens then show the server's data again.
+- Empty: "Everything is synced." (`EmptyState`).
+- Sign out with changes waiting (More): the first tap shows "{n} changes haven't synced. They
+  stay on this phone and sync next time you sign in here." (or "1 change hasn't synced. It stays
+  on this phone and syncs next time you sign in here."); the second tap signs out.
+
 #### Your data (`/data`)
 
 Title "Your data"; lead "Your data is saved to your account. Download a backup now and then to keep
@@ -1413,7 +1445,8 @@ your own copy." Buttons "Download backup", "Copy backup" (toast "Copied"; blocke
 yourself" box), "Restore from file" (bad file: "That file isn't a valid backup."; success "Backup
 restored. Your debts, savings and spending are back on every screen."). "Load sample data"; "Erase
 all data" (two-tap "Tap again to erase everything"; toast "Deleted"). Disclaimer "All figures are
-estimates…". Actions say they need the internet when offline.
+estimates…". Offline, Restore from file, Erase all data and Load sample data are disabled with
+"This needs the internet." under them; Download backup and Copy backup still work.
 
 #### Delete my account sheet
 
@@ -1546,15 +1579,31 @@ blank to hide it." with a text box and "Save announcement". Changes reach users 
 
 ### A3.4 Offline, session expiry and drafts
 
-- Offline banner at the top of every screen: "You're offline. Screens you've opened before stay
-  readable, and you can still log expenses; they'll send when you're back online. Other changes need
-  the internet." plus "1 expense waiting to send." / "{n} expenses waiting to send."
+Offline sync (24 Dec; spec `docs/superpowers/specs/2026-12-24-offline-sync-design.md`):
+
+- **Every save shows at once** and syncs in the background, on a fast, slow or missing
+  connection. A form never waits on the network before closing. Split and Business changes
+  queue too.
+- Rows still on the phone show a small **"Waiting to sync"** tag; one that couldn't sync shows a
+  red small **"Couldn't sync"** link to More › Sync.
+- Banner at the top of every screen: offline, "You're offline. Changes save on this phone and
+  sync when you're back online." plus "1 change waiting to sync." / "{n} changes waiting to
+  sync."; online with stuck changes, "1 change couldn't sync. Review" / "{n} changes couldn't
+  sync. Review" (a link to More › Sync). If the browser can't keep changes: "This browser can't
+  keep changes offline; they're kept until the app closes."
+- Changes send in order when back online, every 30 s while they wait, when the app comes to the
+  front, and at sign-in. Toast "Synced {n} changes." A new problem: toast "Couldn't sync: {title}".
+- **Online-only** (disabled offline with "This needs the internet." under them): sign in and sign
+  up; Change password, and a changed email on Profile; Restore from file, Erase all data, Delete
+  my account; turning on phone notifications in Reminders; Load or Clear sample data; View
+  receipt for a receipt not on this phone (one uploaded from this phone, or opened on it once,
+  opens offline).
+- An invoice saved offline shows "Number given when synced" for its number; Share and PDF wait.
+- The phone is full: "Not enough space on this phone to save this. Free some space and try
+  again." and the form stays open.
 - Screens never opened before: "You're offline and this screen hasn't been saved on this device yet.
   Connect to the internet to load it."
 - Data read before is kept for 7 days on the device.
-- Expenses logged offline queue on the phone and send when back online, every 30 s while waiting and
-  when the app comes to the front. Toast "1 expense sent. Your spending is up to date." Failures:
-  "{n} expenses couldn't be sent. See Spending."
 - Session expired: signed out with the calm note on Sign in; after signing in you return to the same
   screen with the form reopened (D).
 
@@ -1983,7 +2032,7 @@ Interactive: card dots switch the card and all figures.
    4 px `muted` bar under (largest = full width): Food ₹12,400, Groceries ₹9,860, Travel ₹6,300.
 6. Tab bar, Spend active.
 
-Not drawn (keep, in F style, under the list): funds, all entries with delete and "Waiting to send",
+Not drawn (keep, in F style, under the list): funds, all entries with delete and "Waiting to sync",
 earlier salary cycles, salary day setting, link to Budget. Interactive: + opens Add spend.
 
 ### B3.6 Business project (F-Business)

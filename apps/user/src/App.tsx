@@ -5,7 +5,7 @@ import { BrowserRouter, HashRouter } from 'react-router-dom';
 const Router =
   import.meta.env.MODE === 'demo' || import.meta.env.MODE === 'pages' ? HashRouter : BrowserRouter;
 import { ToastProvider } from '@dft/ui';
-import { AuthProvider } from './auth/AuthProvider';
+import { AuthProvider, ProfilePrefs } from './auth/AuthProvider';
 import { AuthLayout } from './auth/AuthLayout';
 import { I18nProvider, useI18n } from './lib/i18n';
 import { supabase } from './lib/supabase';
@@ -13,6 +13,7 @@ import { AppRoutes } from './Routes';
 import { QueryProvider } from './lib/query';
 import { SwUpdates } from './app/SwUpdates';
 import { CopyFallback } from './lib/copy';
+import { SyncProvider } from './sync/SyncProvider';
 
 function Providers() {
   const { t } = useI18n();
@@ -23,9 +24,12 @@ function Providers() {
       {supabase ? (
         <QueryProvider>
           <AuthProvider>
-            <Router>
-              <AppRoutes />
-            </Router>
+            <SyncProvider>
+              <ProfilePrefs />
+              <Router>
+                <AppRoutes />
+              </Router>
+            </SyncProvider>
           </AuthProvider>
         </QueryProvider>
       ) : (

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useDraft } from '../lib/drafts';
+import { changedFields } from '../sync/undoPatch';
 import {
   FREQ_PER_YEAR,
   INVESTMENT_KINDS,
@@ -35,6 +36,7 @@ import {
   type GoalRecord,
   type InvestmentForm,
   type InvestmentKind,
+  type InvestmentPaymentRow,
   type InvestmentRecord,
 } from '@dft/api';
 import type { Key } from '@dft/i18n';
@@ -42,9 +44,9 @@ import {
   Button,
   ButtonRow,
   Checkbox,
-  ConfirmButton,
   Field,
   FieldGrid,
+  FormActions,
   GOAL_CATEGORY_COLORS,
   GROUP_COLORS,
   KeyValues,
@@ -55,6 +57,7 @@ import {
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { useSheets } from '../debts/sheets';
+import { SyncTag } from '../sync/SyncTag';
 import { useGoals, useInvestments, useMarkInvestmentPaid, useSavingsActions } from './data';
 import styles from '../debts/debts.module.css';
 
@@ -108,6 +111,11 @@ export function SavingsSheets() {
     case 'inv': {
       const x = invs.find((v) => v.id === sheet.id);
       return x ? <InvDetailSheet x={x} onClose={close} /> : null;
+    }
+    case 'invPayEdit': {
+      const x = invs.find((v) => v.id === sheet.id);
+      const p = x?.paymentRows.find((r) => r.id === sheet.payment);
+      return x && p ? <InvPaymentSheet key={p.id} x={x} payment={p} onClose={close} /> : null;
     }
     case 'goalAdd':
       return <GoalFormSheet key="new" onClose={close} />;
@@ -172,6 +180,8 @@ function InvFormSheet({
   const [bad, setBad] = useState<{ field: keyof InvestmentForm; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // The row as the form opened: an edit sends only what differs from it.
+  const [start] = useState(() => (inv ? investmentFormToRow(investmentToForm(inv)) : null));
   const g = INVESTMENT_KINDS[kind][0];
   const ins = g === 'insure';
   const growsK = investmentGrows(kind);
@@ -199,8 +209,10 @@ function InvFormSheet({
       return;
     }
     setBad(null);
+    const patch = start?.ok ? changedFields(start.row, r.row) : r.row;
+    if (inv && !Object.keys(patch).length) return onClose();
     setBusy(true);
-    const ok = inv ? await actions.editInvestment(inv, r.row) : await actions.addInvestment(r.row);
+    const ok = inv ? await actions.editInvestment(inv, patch) : await actions.addInvestment(r.row);
     setBusy(false);
     if (ok) onClose();
   }
@@ -343,14 +355,13 @@ function InvFormSheet({
         <Panel style={{ padding: '12px 14px', fontWeight: 500 }}>
           <div aria-live="polite">{preview}</div>
         </Panel>
-        <ButtonRow>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {t('save')}
-          </Button>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(inv ? 'save_changes' : 'save')}
+          busy={busy}
+          onDelete={inv ? () => void actions.removeInvestment(inv).then(onClose) : undefined}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );
@@ -399,6 +410,9 @@ function InvDetailSheet({ x, onClose }: { x: InvestmentRecord; onClose: () => vo
   const lim = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 31);
   const nextDue = investmentDues(x, lim, today).find((o) => !o.paid);
   const prog = s.count !== Infinity && !s.once ? s.paidCount / s.count : null;
+  const history = [...x.paymentRows]
+    .sort((a, b) => b.paid_on.localeCompare(a.paid_on) || b.due_date.localeCompare(a.due_date))
+    .slice(0, 12);
 
   return (
     <Sheet open onClose={onClose} title={x.name} closeLabel={t('close')}>
@@ -435,18 +449,132 @@ function InvDetailSheet({ x, onClose }: { x: InvestmentRecord; onClose: () => vo
           </ButtonRow>
         </>
       )}
+      <h3 className={styles.h3}>{t('history')}</h3>
+      {history.length ? (
+        <ul className={styles.hist}>
+          {history.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className={styles.histBtn}
+                onClick={() => open({ kind: 'invPayEdit', id: x.id, payment: p.id })}
+              >
+                <span>{formatDate(isoDay(p.paid_on), lang)}</span>
+                <span className="num">
+                  {formatMoney(Number(p.amount ?? x.amount))}
+                  <SyncTag id={p.id} inLink />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="small muted">{t('no_pay')}</p>
+      )}
       <ButtonRow>
         <Button onClick={() => open({ kind: 'invEdit', id: x.id })}>{t('edit')}</Button>
         <Button onClick={() => void actions.stopInvestment(x, !x.closed)}>
           {t(x.closed ? 'resume' : 'stop_inv')}
         </Button>
-        <ConfirmButton
-          confirmLabel={t('del_sure')}
-          onConfirm={() => void actions.removeInvestment(x).then(onClose)}
-        >
-          {t('del')}
-        </ConfirmButton>
       </ButtonRow>
+    </Sheet>
+  );
+}
+
+/** "2026-12-05" as that day, local time. */
+const isoDay = (d: string) => new Date(d + 'T00:00');
+
+/** Edit one recorded investment payment: amount and paid-on date; its due stays. Delete = unmark. */
+export function InvPaymentSheet({
+  x,
+  payment,
+  onClose,
+}: {
+  x: InvestmentRecord;
+  payment: InvestmentPaymentRow;
+  onClose: () => void;
+}) {
+  const { t, lang } = useI18n();
+  const actions = useSavingsActions();
+  const today = toLocalISODate(startOfDay());
+  const draft = `sheet:invpay:${payment.id}`;
+  const [amount, setAmount] = useDraft(`${draft}:amount`, () =>
+    String(Number(payment.amount ?? x.amount)),
+  );
+  const [date, setDate] = useDraft(`${draft}:date`, () => payment.paid_on);
+  const [bad, setBad] = useState<{ field: 'amount' | 'date'; msg: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const n = Math.round(Number(amount) * 100) / 100;
+    // Up to ₹100 crore, as the other payment forms allow.
+    if (!(n > 0) || n > 1e9) {
+      setBad({ field: 'amount', msg: fixMessage(t, 'err_amt', '', { example: x.amount }) });
+      focusField(formRef.current, 'amount');
+      return;
+    }
+    if (!date) {
+      setBad({ field: 'date', msg: fixMessage(t, 'err_req', t('date')) });
+      focusField(formRef.current, 'date');
+      return;
+    }
+    setBad(null);
+    setBusy(true);
+    const ok = await actions.editInvestmentPayment(x, payment, n, date);
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`${t('edit_payment')} · ${x.name}`}
+      closeLabel={t('close')}
+    >
+      <p className={styles.typeLine}>
+        {t('inv_pay_for', { d: formatDate(isoDay(payment.due_date), lang) })}
+      </p>
+      <form ref={formRef} onSubmit={submit} noValidate>
+        <FieldGrid>
+          <Field label={`${t('amount')} *`} error={bad?.field === 'amount' ? bad.msg : undefined}>
+            <input
+              name="amount"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="any"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                if (bad?.field === 'amount') setBad(null);
+              }}
+            />
+          </Field>
+          <Field label={t('date')} error={bad?.field === 'date' ? bad.msg : undefined}>
+            <input
+              name="date"
+              type="date"
+              value={date}
+              max={today}
+              onChange={(e) => {
+                setDate(e.target.value);
+                if (bad?.field === 'date') setBad(null);
+              }}
+            />
+          </Field>
+        </FieldGrid>
+        <FormActions
+          primary={t('save_changes')}
+          busy={busy}
+          onDelete={() => void actions.deleteInvestmentPayment(x, payment).then(onClose)}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
+      </form>
     </Sheet>
   );
 }
@@ -461,6 +589,8 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
   const [bad, setBad] = useState<{ field: keyof GoalForm; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // The row as the form opened: an edit sends only what differs from it.
+  const [start] = useState(() => (goal ? goalFormToRow(goalToForm(goal)) : null));
   const set = <K extends keyof GoalForm>(k: K, v: GoalForm[K]) => {
     setF((o) => ({ ...o, [k]: v }));
     if (bad?.field === k) setBad(null);
@@ -483,8 +613,10 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
       return;
     }
     setBad(null);
+    const patch = start?.ok ? changedFields(start.row, r.row) : r.row;
+    if (goal && !Object.keys(patch).length) return onClose();
     setBusy(true);
-    const ok = goal ? await actions.editGoal(goal, r.row) : await actions.addGoal(r.row);
+    const ok = goal ? await actions.editGoal(goal, patch) : await actions.addGoal(r.row);
     setBusy(false);
     if (ok) onClose();
   }
@@ -617,14 +749,13 @@ function GoalFormSheet({ goal, onClose }: { goal?: GoalRecord; onClose: () => vo
             )}
           </div>
         </Panel>
-        <ButtonRow>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {t('save')}
-          </Button>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(goal ? 'save_changes' : 'save')}
+          busy={busy}
+          onDelete={goal ? () => void actions.removeGoal(goal).then(onClose) : undefined}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );
@@ -682,12 +813,6 @@ function GoalDetailSheet({ g, onClose }: { g: GoalRecord; onClose: () => void })
         <Button onClick={() => void actions.setGoalDone(g, !g.done)}>
           {t(g.done ? 'reopen_goal' : 'mark_achieved')}
         </Button>
-        <ConfirmButton
-          confirmLabel={t('del_sure')}
-          onConfirm={() => void actions.removeGoal(g).then(onClose)}
-        >
-          {t('del')}
-        </ConfirmButton>
       </ButtonRow>
     </Sheet>
   );

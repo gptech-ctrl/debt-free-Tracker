@@ -1,26 +1,40 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { fundCategory, startOfDay, toLocalISODate, type Fund } from '@dft/core';
-import type { TabRecord } from '@dft/api';
-import { Button, ButtonRow, ChipGroup, Field, FieldGrid, Sheet, useToast } from '@dft/ui';
+import { startOfDay, toLocalISODate, type Fund, type Spend } from '@dft/core';
+import type { TabPaymentRow, TabRecord } from '@dft/api';
+import {
+  Button,
+  ButtonRow,
+  ChipGroup,
+  Field,
+  FieldGrid,
+  FormActions,
+  Sheet,
+  useToast,
+} from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import { focusField } from '../lib/fieldErrors';
-import { useTabActions } from './tabsData';
+import { underJar, useTabActions } from './tabsData';
 
 const MODES = ['upi', 'cash', 'bank', 'card'] as const;
 type Mode = (typeof MODES)[number];
 
-/** Open a shop tab (with an optional first purchase), or edit one's details. */
+/** The chip a saved purchase sits under: its fund's, else its jar's. */
+const chipOf = (s: Spend) => (s.category.startsWith('fund:') ? s.category : s.jar);
+
+/** Open a shop tab (with an optional first purchase), or edit one's details and first purchase. */
 export function TabSheet({
   tab,
   funds,
   onClose,
   onOpened,
+  onDeleted,
 }: {
   tab?: TabRecord;
   funds: readonly Fund[];
   onClose: () => void;
   onOpened?: (id: string) => void;
+  onDeleted?: () => void;
 }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -29,10 +43,13 @@ export function TabSheet({
   const [shop, setShop] = useState(tab?.shop ?? '');
   const [purpose, setPurpose] = useState(tab?.purpose ?? '');
   const [clearBy, setClearBy] = useState(tab?.clearBy ?? '');
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(today);
+  const first = tab?.firstPurchase ?? null;
+  const [amount, setAmount] = useState(first ? String(first.amount) : '');
+  const [date, setDate] = useState(first?.spentOn ?? today);
   // 'needs' | 'wants' | 'fund:<id>'
-  const [under, setUnder] = useState<string>('needs');
+  const [under, setUnder] = useState<string>(first ? chipOf(first) : 'needs');
+  // A first purchase keeps its jar and category (e.g. food) unless a chip is tapped.
+  const [moved, setMoved] = useState(false);
   const [bad, setBad] = useState<{ field: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -42,28 +59,32 @@ export function TabSheet({
     const amt = amount.trim() ? Number(amount) : 0;
     const b = !shop.trim()
       ? { field: 'shop', msg: t('tab_err_shop') }
-      : !tab && (amt < 0 || amt > 1e9 || Number.isNaN(amt))
+      : amt < 0 || amt > 1e9 || Number.isNaN(amt)
         ? { field: 'amount', msg: t('sp_amt_err') }
-        : null;
+        : first && !(amt > 0)
+          ? { field: 'amount', msg: t('tab_first_keep') }
+          : null;
     setBad(b);
     if (b) return focusField(form.current, b.field);
     if (busy) return;
     setBusy(true);
     const draft = { shop, purpose, clearBy: clearBy || null };
     if (tab) {
-      const ok = await acts.edit(tab.id, draft);
+      const ok = await acts.edit(
+        tab.id,
+        draft,
+        amt > 0 ? { amount: amt, spentOn: date, under: first && !moved ? null : under } : null,
+      );
       setBusy(false);
       if (ok !== false) onClose();
       return;
     }
-    const fund = under.startsWith('fund:') ? funds.find((f) => `fund:${f.id}` === under) : null;
     const id = await acts.open(
       draft,
       amt > 0
         ? {
+            ...underJar(under, funds),
             amount: amt,
-            jar: fund ? fund.jar : (under as 'needs' | 'wants'),
-            category: fund ? fundCategory(fund.id) : 'other',
             note: purpose.trim() || t('tab_first_note'),
             spentOn: date,
           }
@@ -111,77 +132,98 @@ export function TabSheet({
               onChange={(x) => setClearBy(x.target.value)}
             />
           </Field>
-          {!tab && (
-            <>
-              <Field label={t('tab_first')} error={bad?.field === 'amount' ? bad.msg : undefined}>
-                <input
-                  name="amount"
-                  type="number"
-                  min={0}
-                  step="any"
-                  inputMode="decimal"
-                  value={amount}
-                  onChange={(x) => setAmount(x.target.value)}
-                />
-              </Field>
-              <Field label={t('tab_first_date')}>
-                <input
-                  type="date"
-                  max={today}
-                  value={date}
-                  onChange={(x) => setDate(x.target.value || today)}
-                />
-              </Field>
-            </>
-          )}
-        </FieldGrid>
-        {!tab && (
-          <div style={{ marginTop: 12 }}>
-            <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
-              {t('tab_count_under')}
-            </div>
-            <ChipGroup
-              label={t('tab_count_under')}
-              value={under}
-              onChange={setUnder}
-              options={[
-                { value: 'needs', label: t('jar_needs') },
-                { value: 'wants', label: t('jar_wants') },
-                ...funds.map((f) => ({ value: `fund:${f.id}`, label: f.name })),
-              ]}
+          <Field label={t('tab_first')} error={bad?.field === 'amount' ? bad.msg : undefined}>
+            <input
+              name="amount"
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={amount}
+              onChange={(x) => {
+                setAmount(x.target.value);
+                if (bad?.field === 'amount') setBad(null);
+              }}
             />
-            <p className="small muted">{t('tab_count_note')}</p>
+          </Field>
+          <Field label={t('tab_first_date')}>
+            <input
+              type="date"
+              max={today}
+              value={date}
+              onChange={(x) => setDate(x.target.value || today)}
+            />
+          </Field>
+        </FieldGrid>
+        <div style={{ marginTop: 12 }}>
+          <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
+            {t('tab_count_under')}
           </div>
-        )}
-        <ButtonRow>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {t(tab ? 'save' : 'tab_open_go')}
-          </Button>
-        </ButtonRow>
+          <ChipGroup
+            label={t('tab_count_under')}
+            value={under}
+            onChange={(v) => {
+              setUnder(v);
+              // Back on (or still on) the first purchase's own chip: it keeps its category.
+              setMoved(!first || v !== chipOf(first));
+            }}
+            options={[
+              { value: 'needs', label: t('jar_needs') },
+              { value: 'wants', label: t('jar_wants') },
+              ...funds.map((f) => ({ value: `fund:${f.id}`, label: f.name })),
+            ]}
+          />
+          <p className="small muted">{t('tab_count_note')}</p>
+        </div>
+        <FormActions
+          primary={t(tab ? 'save_changes' : 'tab_open_go')}
+          busy={busy}
+          onDelete={
+            tab
+              ? () =>
+                  void acts.remove(tab.id).then((ok) => {
+                    if (ok === false) return;
+                    toast.show(t('tab_deleted_ok'));
+                    onClose();
+                    onDeleted?.();
+                  })
+              : undefined
+          }
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+          note={tab ? t('tab_delete_note') : undefined}
+        />
       </form>
     </Sheet>
   );
 }
 
-/** Pay the shop: part or full, with what is still owed after it. */
-export function PayTabSheet({ tab, onClose }: { tab: TabRecord; onClose: () => void }) {
+/** Pay the shop: part or full, with what is still owed after it; or edit / delete `payment`. */
+export function PayTabSheet({
+  tab,
+  payment,
+  onClose,
+}: {
+  tab: TabRecord;
+  payment?: TabPaymentRow;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
   const toast = useToast();
   const acts = useTabActions();
   const today = toLocalISODate(startOfDay());
-  const due = Math.max(0, tab.summary.due);
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(today);
-  const [mode, setMode] = useState<Mode | ''>('upi');
-  const [note, setNote] = useState('');
+  // In Edit this payment counts as not paid yet.
+  const owed = tab.summary.due + (payment ? Number(payment.amount) : 0);
+  const due = Math.max(0, owed);
+  const [amount, setAmount] = useState(payment ? String(Number(payment.amount)) : '');
+  const [date, setDate] = useState(payment?.paid_on ?? today);
+  const [mode, setMode] = useState<Mode | ''>(payment ? ((payment.mode as Mode) ?? '') : 'upi');
+  const [note, setNote] = useState(payment?.note ?? '');
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const amt = Number(amount);
-  const after = Math.round((tab.summary.due - (amt > 0 ? amt : 0)) * 100) / 100;
+  const after = Math.round((owed - (amt > 0 ? amt : 0)) * 100) / 100;
   const half = Math.round(due * 50) / 100;
 
   async function submit(e: FormEvent) {
@@ -193,10 +235,11 @@ export function PayTabSheet({ tab, onClose }: { tab: TabRecord; onClose: () => v
     setBad('');
     if (busy) return;
     setBusy(true);
-    const ok = await acts.pay({ tabId: tab.id, amount: amt, date, mode: mode || null, note });
+    const d = { tabId: tab.id, amount: amt, date, mode: mode || null, note };
+    const ok = await (payment ? acts.editPayment(payment.id, d) : acts.pay(d));
     setBusy(false);
     if (ok === false) return;
-    toast.show(t('tab_paid_ok', { x: formatMoney(amt), shop: tab.shop }));
+    if (!payment) toast.show(t('tab_paid_ok', { x: formatMoney(amt), shop: tab.shop }));
     onClose();
   }
 
@@ -204,7 +247,7 @@ export function PayTabSheet({ tab, onClose }: { tab: TabRecord; onClose: () => v
     <Sheet
       open
       onClose={onClose}
-      title={t('tab_pay_t', { shop: tab.shop })}
+      title={payment ? `${t('edit_payment')} · ${tab.shop}` : t('tab_pay_t', { shop: tab.shop })}
       closeLabel={t('close')}
     >
       <form ref={form} onSubmit={submit} noValidate>
@@ -266,14 +309,20 @@ export function PayTabSheet({ tab, onClose }: { tab: TabRecord; onClose: () => v
                 : t('tab_over', { x: formatMoney(-after) })}
           </p>
         )}
-        <ButtonRow>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {t('tab_save_pay')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(payment ? 'save_changes' : 'tab_save_pay')}
+          busy={busy}
+          onDelete={
+            payment
+              ? () =>
+                  void acts.removePayment(payment.id).then((ok) => {
+                    if (ok !== false) onClose();
+                  })
+              : undefined
+          }
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );

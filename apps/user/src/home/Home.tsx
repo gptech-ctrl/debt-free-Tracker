@@ -24,6 +24,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useSample } from '../lib/sample';
+import { NeedsNet } from '../lib/NeedsNet';
+import { useOnline } from '../lib/online';
 import { useDebtActions, useDebts, usePlanSettings } from '../debts/data';
 import { useSheets } from '../debts/sheets';
 import { useGoals, useInvestments, useMarkInvestmentPaid } from '../savings/data';
@@ -46,6 +48,7 @@ export function Home() {
   const actions = useDebtActions();
   const payInv = useMarkInvestmentPaid();
   const sample = useSample();
+  const online = useOnline();
   const today = startOfDay();
   const all = useMemo(() => debts ?? [], [debts]);
   const calc = useMemo(() => {
@@ -81,7 +84,10 @@ export function Home() {
               <Button variant="primary" onClick={() => open({ kind: 'add' })}>
                 {t('add_first')}
               </Button>
-              <Button onClick={() => void sample.load()}>{t('load_sample')}</Button>
+              <Button disabled={!online} onClick={() => void sample.load()}>
+                {t('load_sample')}
+              </Button>
+              <NeedsNet />
             </>
           }
         >
@@ -115,7 +121,7 @@ export function Home() {
       {hasSample && (
         <Note
           action={
-            <Button size="sm" onClick={() => void sample.clear()}>
+            <Button size="sm" disabled={!online} onClick={() => void sample.clear()}>
               {t('clear_sample')}
             </Button>
           }

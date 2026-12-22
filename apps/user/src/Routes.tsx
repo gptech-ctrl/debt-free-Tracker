@@ -35,6 +35,7 @@ const SplitPage = lazy(() => import('./split/SplitPage').then((m) => ({ default:
 const CalendarPage = lazy(() =>
   import('./calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })),
 );
+const SyncPage = lazy(() => import('./sync/SyncPage').then((m) => ({ default: m.SyncPage })));
 const NotificationsPage = lazy(() =>
   import('./notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 );
@@ -154,6 +155,7 @@ export function AppRoutes() {
             <Route path="/data" element={<DataPage />} />
             <Route path="/reminders" element={<RemindersPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/sync" element={<SyncPage />} />
             <Route path="/spend" element={<SpendPage />} />
             <Route path="/spend/tabs/:id" element={<TabPage />} />
             <Route path="/spend/events/:id" element={<EventPage />} />

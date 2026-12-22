@@ -43,7 +43,10 @@ test('profile and password', async ({ page }) => {
   await expect(page.getByText('≈ ₹1,00,000 a month')).toBeVisible();
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByText('Profile saved')).toBeVisible();
-  expect(me).toMatchObject({ fullName: 'Asha M', annualIncome: 1200000, phone: '9847022222' });
+  // Saved on the phone at once, then sent in the background.
+  await expect
+    .poll(() => ({ fullName: me.fullName, annualIncome: me.annualIncome, phone: me.phone }))
+    .toEqual({ fullName: 'Asha M', annualIncome: 1200000, phone: '9847022222' });
 
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -53,8 +56,8 @@ test('profile and password', async ({ page }) => {
     .getByLabel('Profile photo')
     .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
   await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await expect.poll(() => me.avatarPath).toBe(`${me.id}/avatar.jpg`);
   expect(sb.storage[0]).toContain('avatars/');
-  expect(me.avatarPath).toBe(`${me.id}/avatar.jpg`);
 
   await openItem(page, 'Change password');
   await page.getByLabel('Current password').fill('wrong-one');

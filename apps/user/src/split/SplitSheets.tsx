@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useDraft } from '../lib/drafts';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -14,16 +14,7 @@ import {
   SPLIT_CATS,
   checkGroup,
   parseInvite,
-  createGroup,
-  deleteExpense,
-  deleteGroup,
-  deleteSettlement,
   memberUsed,
-  restoreExpense,
-  restoreSettlement,
-  saveExpense,
-  saveSettlement,
-  updateGroup,
   type ExpenseRecord,
   type GroupRecord,
   type MemberDraft,
@@ -34,26 +25,24 @@ import {
   Button,
   ButtonRow,
   Chip,
-  ConfirmButton,
   Field,
   FieldGrid,
+  FormActions,
   KeyValues,
   OptionCard,
   Sheet,
-  useToast,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
-import { supabase } from '../lib/supabase';
 import { useSheets } from '../debts/sheets';
-import { splitErrorKey, useRefreshSplit, useSplitGroups } from './data';
+import { useSplitActions, useSplitGroups } from './data';
 import { useMemberName } from './SplitPage';
 import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { FieldNote } from '../lib/FieldNote';
+import { newId } from '../sync/ids';
 
 const MODES: readonly SplitMode[] = ['equal', 'exact', 'percent', 'shares'];
-const db = () => supabase!;
 
 /** Hosts the Split sheets (§7.13). */
 export function SplitSheets() {
@@ -87,27 +76,6 @@ export function SplitSheets() {
   }
 }
 
-function useRun() {
-  const { t } = useI18n();
-  const toast = useToast();
-  const refresh = useRefreshSplit();
-  return async (
-    fn: () => Promise<unknown>,
-    msg: Key = 'toast_saved',
-    undo?: () => Promise<unknown>,
-  ) => {
-    try {
-      await fn();
-      await refresh();
-      toast.show(t(msg), undo ? { onUndo: () => void undo().then(refresh) } : undefined);
-      return true;
-    } catch (e) {
-      toast.show(t(splitErrorKey(e)));
-      return false;
-    }
-  };
-}
-
 function PickGroup({ groups }: { groups: GroupRecord[] }) {
   const { t } = useI18n();
   const { open, close } = useSheets();
@@ -137,8 +105,14 @@ function PickGroup({ groups }: { groups: GroupRecord[] }) {
 
 function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
   const { t } = useI18n();
-  const run = useRun();
+  const split = useSplitActions();
   const nav = useNavigate();
+  // Only the owner renames the group or removes saved members; anyone adds people.
+  const locked = !!g && !g.isOwner;
+  // The one owner-only note, under the name; a locked × points at it too.
+  const ownerNote = useId();
+  // Where this edit starts, read once when the form opens.
+  const [start] = useState(() => (g ? split.startOf(g.id, g.row.updated_at) : null));
   const dk = `sheet:group:${g?.id ?? 'new'}`;
   const [name, setName] = useDraft(`${dk}:name`, g?.name ?? '');
   const [members, setMembers] = useDraft<MemberDraft[]>(`${dk}:members`, () =>
@@ -179,31 +153,49 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
     }
     setBad(null);
     setBusy(true);
-    let id = g?.id;
-    const ok = await run(
-      async () => {
-        if (g) await updateGroup(db(), g, name, members);
-        else id = await createGroup(db(), name, members);
+    const id = g?.id ?? newId();
+    const kept = new Set(members.map((m) => m.id));
+    const ok = await split.saveGroup(
+      g,
+      {
+        id,
+        name,
+        ownerMember: g?.me ?? newId(),
+        members: members.map((m) => ({ ...m, id: m.id ?? newId() })),
+        // Like before: only unused placeholders the form dropped are removed.
+        removed: g?.isOwner
+          ? g.members
+              .filter(
+                (m) =>
+                  m.id !== g.me && m.role !== 'owner' && !kept.has(m.id) && !memberUsed(g, m.id),
+              )
+              .map((m) => m.id)
+          : [],
       },
-      g ? 'toast_saved' : 'ok_group_added',
+      start,
     );
     setBusy(false);
     if (ok) {
       onClose();
-      if (!g && id) nav(`/split/${id}`);
+      if (!g) nav(`/split/${id}`);
     }
   }
 
   return (
     <Sheet open onClose={onClose} title={t(g ? 'edit_group' : 'new_group')} closeLabel={t('close')}>
       <form ref={formRef} onSubmit={submit} noValidate>
-        <Field label={`${t('group_name')} *`} error={bad?.field === 'gname' ? bad.msg : undefined}>
+        <Field
+          label={`${t('group_name')} *`}
+          hint={locked ? <span id={ownerNote}>{t('bz_owner_only')}</span> : undefined}
+          error={bad?.field === 'gname' ? bad.msg : undefined}
+        >
           <input
             name="gname"
             type="text"
             maxLength={50}
             placeholder={t('group_ph')}
             value={name}
+            disabled={locked}
             onChange={(e) => {
               setName(e.target.value);
               setBad(null);
@@ -223,6 +215,7 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
             const joined = !!cur?.user_id;
             const nameBad = bad?.field === `m${i}name`;
             const invBad = bad?.field === `m${i}inv`;
+            const xBad = bad?.field === `m${i}x`;
             return (
               <div key={m.id ?? `n${i}`}>
                 <div className={styles.mrow}>
@@ -251,12 +244,26 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
                     inputMode="email"
                     onChange={(e) => setM(i, { invite: e.target.value })}
                   />
-                  {!used && cur?.role !== 'owner' ? (
+                  {cur?.role !== 'owner' ? (
                     <Button
                       type="button"
                       size="sm"
-                      aria-label={t('del')}
-                      onClick={() => setMembers((ms) => ms.filter((_, j) => j !== i))}
+                      aria-label={`${t('del')} ${t('members')} ${i + 2}`}
+                      // Saved members are the owner's to remove; rows added here stay yours.
+                      disabled={locked && !!cur}
+                      aria-describedby={
+                        xBad ? `gm-err-${i}` : locked && cur ? ownerNote : undefined
+                      }
+                      onClick={() => {
+                        // Someone in an expense or payment stays; say why next to the row.
+                        if (used)
+                          return setBad({
+                            field: `m${i}x`,
+                            msg: t('member_used', { name: cur?.display_name ?? m.name }),
+                          });
+                        setMembers((ms) => ms.filter((_, j) => j !== i));
+                        setBad(null);
+                      }}
                     >
                       ×
                     </Button>
@@ -264,7 +271,9 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
                     <span />
                   )}
                 </div>
-                {(nameBad || invBad) && <FieldNote id={`gm-err-${i}`}>{bad!.msg}</FieldNote>}
+                {(nameBad || invBad || xBad) && (
+                  <FieldNote id={`gm-err-${i}`}>{bad!.msg}</FieldNote>
+                )}
               </div>
             );
           })}
@@ -277,29 +286,23 @@ function GroupForm({ g, onClose }: { g?: GroupRecord; onClose: () => void }) {
         >
           + {t('add_member')}
         </Button>
-        <ButtonRow>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {t('save')}
-          </Button>
-          {g?.isOwner && (
-            <ConfirmButton
-              confirmLabel={t('del_group_sure')}
-              onConfirm={() =>
-                void run(() => deleteGroup(db(), g.id), 'toast_deleted').then((ok) => {
-                  if (ok) {
-                    onClose();
-                    nav('/split');
-                  }
-                })
-              }
-            >
-              {t('del')}
-            </ConfirmButton>
-          )}
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(g ? 'save_changes' : 'save')}
+          busy={busy}
+          onDelete={
+            g?.isOwner
+              ? () =>
+                  void split.deleteGroup(g).then((ok) => {
+                    if (ok) {
+                      onClose();
+                      nav('/split');
+                    }
+                  })
+              : undefined
+          }
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );
@@ -315,9 +318,10 @@ function ExpenseForm({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const run = useRun();
+  const split = useSplitActions();
   const name = useMemberName();
   const ids = g.members.map((m) => m.id);
+  const [start] = useState(() => (e ? split.startOf(e.id, e.updated_at) : null));
   const dk = `sheet:exp:${g.id}:${e?.id ?? 'new'}`;
   const [title, setTitle] = useDraft(`${dk}:title`, e?.title ?? '');
   const [amount, setAmount] = useDraft(`${dk}:amount`, e ? String(e.amount) : '');
@@ -390,14 +394,11 @@ function ExpenseForm({
       return;
     }
     setBusy(true);
-    const ok = await run(() =>
-      saveExpense(
-        db(),
-        g.id,
-        ids,
-        { title, amount: A, paidBy, date, category: cat, mode, parts },
-        e?.id,
-      ),
+    const ok = await split.saveExpense(
+      g,
+      e,
+      { title, amount: A, paidBy, date, category: cat, mode, parts },
+      start,
     );
     setBusy(false);
     if (ok) onClose();
@@ -506,14 +507,14 @@ function ExpenseForm({
           {msg}
         </p>
         {badF?.field === 'split' && <FieldNote id="exp-split-err">{badF.msg}</FieldNote>}
-        <ButtonRow>
-          <Button variant="primary" type="submit" disabled={busy}>
-            {t('save')}
-          </Button>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(e ? 'save_changes' : 'save')}
+          busy={busy}
+          // The toast offers Undo, as before.
+          onDelete={e ? () => void split.deleteExpense(g, e).then(onClose) : undefined}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );
@@ -522,7 +523,6 @@ function ExpenseForm({
 function ExpenseView({ g, e, onClose }: { g: GroupRecord; e: ExpenseRecord; onClose: () => void }) {
   const { t, lang } = useI18n();
   const { open } = useSheets();
-  const run = useRun();
   const name = useMemberName();
   const sh = expenseShares(
     { amount: Number(e.amount), split: { mode: e.mode, parts: e.parts } },
@@ -551,18 +551,6 @@ function ExpenseView({ g, e, onClose }: { g: GroupRecord; e: ExpenseRecord; onCl
         <Button onClick={() => open({ kind: 'expEdit', group: g.id, id: e.id })}>
           {t('edit')}
         </Button>
-        <ConfirmButton
-          confirmLabel={t('del_sure')}
-          onConfirm={() =>
-            void run(
-              () => deleteExpense(db(), e.id),
-              'toast_deleted',
-              () => restoreExpense(db(), e),
-            ).then(onClose)
-          }
-        >
-          {t('del')}
-        </ConfirmButton>
       </ButtonRow>
     </Sheet>
   );
@@ -580,9 +568,11 @@ function SettleForm({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const run = useRun();
+  const split = useSplitActions();
   const name = useMemberName();
   const s = id ? g.settlements.find((x) => x.id === id) : undefined;
+  const [start] = useState(() => (s ? split.startOf(s.id, s.updated_at) : null));
+  const pair = (a: string, b: string) => `${name(g, a)} → ${name(g, b)}`;
   const other = g.members.find((m) => m.id !== g.me)?.id ?? '';
   const dk = `sheet:settle:${g.id}:${id ?? 'new'}`;
   const [from, setFrom] = useDraft(`${dk}:from`, s?.from_member ?? pre?.from ?? g.me ?? '');
@@ -593,6 +583,7 @@ function SettleForm({
   );
   const [date, setDate] = useDraft(`${dk}:date`, s?.paid_on ?? toLocalISODate(startOfDay()));
   const [bad, setBad] = useState<{ field: 'amount' | 'to'; msg: string } | null>(null);
+  const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const opts = g.members.map((m) => (
     <option key={m.id} value={m.id}>
@@ -610,10 +601,24 @@ function SettleForm({
           : null;
     setBad(b);
     if (b) return focusField(formRef.current, b.field);
-    if (await run(() => saveSettlement(db(), g.id, { from, to, amount: a, date }, id))) onClose();
+    setBusy(true);
+    const ok = await split.saveSettlement(
+      g,
+      s,
+      { from, to, amount: a, date },
+      pair(from, to),
+      start,
+    );
+    setBusy(false);
+    if (ok) onClose();
   }
   return (
-    <Sheet open onClose={onClose} title={t('settle_up')} closeLabel={t('close')}>
+    <Sheet
+      open
+      onClose={onClose}
+      title={t(s ? 'edit_settle' : 'settle_up')}
+      closeLabel={t('close')}
+    >
       <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
           <Field label={t('who_paid')}>
@@ -641,28 +646,18 @@ function SettleForm({
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </FieldGrid>
-        <ButtonRow>
-          <Button variant="primary" type="submit">
-            {t('save')}
-          </Button>
-          {s && (
-            <ConfirmButton
-              confirmLabel={t('del_sure')}
-              onConfirm={() =>
-                void run(
-                  () => deleteSettlement(db(), s.id),
-                  'toast_deleted',
-                  () => restoreSettlement(db(), s),
-                ).then(onClose)
-              }
-            >
-              {t('del')}
-            </ConfirmButton>
-          )}
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </ButtonRow>
+        <FormActions
+          primary={t(s ? 'save_changes' : 'save')}
+          busy={busy}
+          onDelete={
+            s
+              ? () =>
+                  void split.deleteSettlement(g, s, pair(s.from_member, s.to_member)).then(onClose)
+              : undefined
+          }
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );

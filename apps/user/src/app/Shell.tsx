@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
-import { avatarUrl, insertSpend, logScreen, markInstallPromptSeen, screenForPath } from '@dft/api';
+import { logScreen, screenForPath } from '@dft/api';
 import {
   AppHeader,
   AppMain,
   Page,
   Skeleton,
-  useToast,
   TabNav,
+  useToast,
   type TabItem,
   type TabLinkProps,
 } from '@dft/ui';
@@ -19,11 +19,12 @@ import { SheetsProvider, useSheets } from '../debts/sheets';
 import { DebtSheets } from '../debts/DebtSheets';
 import { supabase } from '../lib/supabase';
 import { useOnline } from '../lib/online';
-import { outbox, useOutbox } from '../lib/outbox';
+import { errorKey } from '../lib/errors';
+import { useSync } from '../sync/SyncProvider';
+import { usePhoto } from '../sync/usePhoto';
 import { drafts } from '../lib/drafts';
 import { devEnabled } from '../dev/states';
 import { StateBanner } from '../dev/StateBanner';
-import { useQueryClient } from '@tanstack/react-query';
 import { ScreenBoundary } from '../lib/Loader';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from './Install';
@@ -58,13 +59,12 @@ function ShellFrame() {
   const sheets = useSheets();
   useSaveTimeZone();
   const { t } = useI18n();
-  const { profile, features, refreshProfile, session } = useAuth();
+  const { profile, features, session } = useAuth();
   const online = useOnline();
   const toast = useToast();
-  const qc = useQueryClient();
   const uid = session?.user.id;
-  const queued = useOutbox(uid);
-  const waiting = queued.filter((q) => !q.failed).length;
+  const sync = useSync();
+  const { waiting, memoryOnly, problems } = sync;
   const [welcome, setWelcome] = useState(false);
   const loc = useLocation();
   const nav = useNavigate();
@@ -129,62 +129,17 @@ function ShellFrame() {
   const closeWelcome = () => {
     setWelcome(false);
     nav(loc.pathname, { replace: true, state: null });
-    if (supabase && profile)
-      void markInstallPromptSeen(supabase, profile.id).then(() => refreshProfile());
+    // Not offered again, offline too: kept on this phone and synced in the background.
+    if (profile)
+      void sync
+        .enqueue(
+          'install.seen',
+          { userId: profile.id },
+          { rows: [profile.id], label: { area: 'settings', title: t('in_title') } },
+        )
+        .catch((e: unknown) => toast.show(t(errorKey(e))));
   };
-  // The user signed in right now, read by a send already under way (see flush's isCurrent).
-  const uidNow = useRef(uid);
-  useEffect(() => {
-    uidNow.current = uid;
-  }, [uid]);
-  // While expenses wait, try again every 30 s and when the app comes back to the front: the
-  // 'online' event can fire before the link really works, and a send can time out while online.
-  const [kick, setKick] = useState(0);
-  useEffect(() => {
-    if (!waiting || !online) return;
-    const again = () => setKick((n) => n + 1);
-    const vis = () => document.visibilityState === 'visible' && again();
-    const h = setInterval(again, 30_000);
-    document.addEventListener('visibilitychange', vis);
-    return () => {
-      clearInterval(h);
-      document.removeEventListener('visibilitychange', vis);
-    };
-  }, [waiting, online]);
-  // Back online (or opening the app): send expenses that were logged offline.
-  useEffect(() => {
-    if (!online || !uid || !supabase) return;
-    const db = supabase;
-    void outbox
-      .flush(
-        uid,
-        (x) => insertSpend(db, x, uid),
-        () => uidNow.current === uid,
-      )
-      .then(({ sent }) => {
-        if (!sent) return;
-        void qc.invalidateQueries({ queryKey: ['spends', uid] });
-        void qc.invalidateQueries({ queryKey: ['events', uid] });
-        void qc.invalidateQueries({ queryKey: ['tabs', uid] });
-        toast.show(sent === 1 ? t('ob_sent_1') : t('ob_sent_n', { n: sent }));
-        const failed = outbox.list(uid).filter((q) => q.failed).length;
-        if (failed) toast.show(t('ob_failed_n', { n: failed }));
-      });
-  }, [online, uid, qc, toast, t, kick]);
-  // Other changes need the internet (§14.3): stop the submit, keep the form open with what was
-  // typed, and say so. Expense forms (data-offline-ok) still work: they queue.
-  useEffect(() => {
-    if (online) return;
-    const stop = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest('[data-offline-ok]')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      toast.show(t('off_blocked'));
-    };
-    document.addEventListener('submit', stop, true);
-    return () => document.removeEventListener('submit', stop, true);
-  }, [online, toast, t]);
-  const photo = supabase && profile ? avatarUrl(supabase, profile.avatarPath) : null;
+  const photo = usePhoto(profile);
 
   return (
     <TourProvider
@@ -203,7 +158,7 @@ function ShellFrame() {
         menuLabel={t('dr_menu')}
         avatarOpensDialog={false}
         onAvatarClick={() => nav('/more')}
-        onAdd={() => sheets.open({ kind: online ? 'addMenu' : 'spendAdd' })}
+        onAdd={() => sheets.open({ kind: 'addMenu' })}
         addLabel={t('add')}
         onHelp={() => nav(`/help/guides/${guideForPath(loc.pathname)}`)}
         helpLabel={t('hp_btn')}
@@ -215,13 +170,27 @@ function ShellFrame() {
       <AppMain>
         {!online && (
           <p className={styles.banner} role="status">
-            {t('off_banner')}
+            {t('sync_off_banner')}
             {waiting > 0 && (
               <>
                 {' '}
-                <b>{waiting === 1 ? t('ob_waiting_1') : t('ob_waiting_n', { n: waiting })}</b>
+                <b>{waiting === 1 ? t('sync_waiting_1') : t('sync_waiting_n', { n: waiting })}</b>
               </>
             )}
+          </p>
+        )}
+        {online && problems.length > 0 && (
+          <p className={styles.banner} role="status">
+            <Link to="/sync">
+              {problems.length === 1
+                ? t('sync_problems_1')
+                : t('sync_problems_n', { n: problems.length })}
+            </Link>
+          </p>
+        )}
+        {memoryOnly && (
+          <p className={styles.banner} role="status">
+            {t('sync_memory_only')}
           </p>
         )}
         <Page pageKey={active ?? loc.pathname}>

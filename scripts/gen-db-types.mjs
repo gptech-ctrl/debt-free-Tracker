@@ -18,10 +18,18 @@ const API_FUNCTIONS = [
   'erase_my_data',
   'restore_my_data',
   'undo_delete_spend',
+  'record_debt_payment',
+  'delete_debt_payment',
+  'update_debt_payment',
+  'undo_delete',
   'bpt_mark_seen',
   'bpt_save_order',
   'bpt_save_expense',
   'bpt_save_invoice',
+  'bpt_save_project',
+  'bpt_copy_project',
+  'split_save_group',
+  'split_save_expense',
   'admin_dashboard',
   'admin_users',
   'admin_user_detail',
@@ -103,7 +111,9 @@ const rel = (r, isView) => {
 
 const fn = (f) => {
   const args = (f.args ?? []).map(
-    (a) => `${a.name}${a.has_default ? '?' : ''}: ${scalar(a.typname, a.typtype)}`,
+    (a) =>
+      // Array types are named after their element with a leading underscore (_uuid).
+      `${a.name}${a.has_default ? '?' : ''}: ${a.typname.startsWith('_') ? `${scalar(a.typname.slice(1), 'b')}[]` : scalar(a.typname, a.typtype)}`,
   );
   let ret;
   if (f.table_cols)

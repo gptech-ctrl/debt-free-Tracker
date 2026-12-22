@@ -1,9 +1,9 @@
 /** Reminders: settings, push subscriptions and the test notification (§13.1). */
-import type { DftClient } from './client';
+import { withStatus, type DftClient } from './client';
 import { REMINDER_DEFAULTS, withDefaults, type ReminderSettings } from './settings';
 
-const must = <T>(r: { data: T; error: unknown }): T => {
-  if (r.error) throw r.error;
+const must = <T>(r: { data: T; error: unknown; status?: number }): T => {
+  if (r.error) throw withStatus(r);
   return r.data;
 };
 

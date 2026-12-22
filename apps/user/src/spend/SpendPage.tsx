@@ -11,43 +11,36 @@ import {
   fundUse,
   startOfDay,
   type Fund,
+  type Spend,
 } from '@dft/core';
 import {
   Button,
-  ButtonRow,
   ChipGroup,
   Disclaimer,
   EmptyState,
   Fab,
   Field,
-  FieldGrid,
+  FormActions,
   Meter,
   PageTitle,
   Panel,
   Section,
-  Tag,
   useToast,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { useSavingsSettings } from '../savings/data';
-import {
-  HISTORY_CYCLES,
-  useSafeToSpend,
-  useSpendActions,
-  useSpendBudget,
-  useSpends,
-  type ShownSpend,
-} from './data';
-import { useAuth } from '../auth/AuthProvider';
-import { outbox } from '../lib/outbox';
+import { HISTORY_CYCLES, useSafeToSpend, useSpendActions, useSpendBudget, useSpends } from './data';
+import { SyncTag } from '../sync/SyncTag';
 import { JAR_COLORS, useCategoryName } from './categories';
 import { SpendForm } from './SpendForm';
 import { SpendSheet } from './SpendSheet';
+import { FundFields, FundSheet } from './FundSheet';
+import { checkFund, type FundBad } from './fundCheck';
 import { TabsSection } from './Tabs';
 import { EventsSection } from './Events';
-import { fixMessage, focusField } from '../lib/fieldErrors';
+import { focusField } from '../lib/fieldErrors';
 import { cardLabel, useOpenCards } from './paidFrom';
 import styles from './spend.module.css';
 
@@ -92,7 +85,8 @@ export function SpendPage() {
   const toast = useToast();
   const today = startOfDay();
   const [back, setBack] = useState(0);
-  const [editing, setEditing] = useState<ShownSpend | null>(null);
+  const [editing, setEditing] = useState<Spend | null>(null);
+  const [editingFund, setEditingFund] = useState<Fund | null>(null);
   const catName = useCategoryName(b?.funds ?? []);
   const cards = useOpenCards();
   const cardName = (id: string) => {
@@ -100,7 +94,6 @@ export function SpendPage() {
     return c ? cardLabel(c) : '';
   };
   const nav = useNavigate();
-  const uid = useAuth().session?.user.id;
   const openSheet = useSheets().open;
   const [params] = useSearchParams();
   const loc = useLocation();
@@ -211,7 +204,13 @@ export function SpendPage() {
           {t('sp_funds_p')}
         </p>
         {fu.map(({ fund, spent, left }) => (
-          <div key={fund.id} className={styles.fund} data-fund={fund.name}>
+          <button
+            type="button"
+            key={fund.id}
+            className={styles.fund}
+            data-fund={fund.name}
+            onClick={() => setEditingFund(fund)}
+          >
             <span>
               <b>{fund.name}</b>{' '}
               <span className="small muted">
@@ -225,20 +224,13 @@ export function SpendPage() {
               />
             </span>
             <span className="num small">{t('sp_left', { x: formatMoney(left) })}</span>
-            <button
-              type="button"
-              className={styles.x}
-              aria-label={t('sp_fund_remove', { n: fund.name })}
-              onClick={() => b.saveBudget({ funds: b.funds.filter((f) => f.id !== fund.id) })}
-            >
-              ×
-            </button>
-          </div>
+          </button>
         ))}
         {b.funds.length < MAX_FUNDS && (
           <AddFund
             onAdd={(f) => {
-              b.saveBudget({ funds: [...b.funds, { ...f, id: newId() }] });
+              const id = newId();
+              b.saveFund(id, { ...f, id }, f.name);
               toast.show(t('ok_fund_added'));
             }}
           />
@@ -286,21 +278,17 @@ export function SpendPage() {
           <details className={styles.list}>
             <summary>{t('sp_entries', { n: inCycle.length })}</summary>
             <ul>
-              {inCycle.map((x: ShownSpend) => (
-                <li key={x.id} onClick={x.queued ? undefined : () => setEditing(x)}>
+              {inCycle.map((x: Spend) => (
+                <li key={x.id} onClick={() => setEditing(x)}>
                   <span
-                    {...(x.queued
-                      ? {}
-                      : {
-                          role: 'button',
-                          tabIndex: 0,
-                          onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setEditing(x);
-                            }
-                          },
-                        })}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setEditing(x);
+                      }
+                    }}
                   >
                     {catName(x.category)}
                     {x.note ? <span className="small muted"> · {x.note}</span> : null}
@@ -310,21 +298,7 @@ export function SpendPage() {
                     <span className="small muted" style={{ display: 'block' }}>
                       {formatDayMonth(new Date(`${x.spentOn}T00:00:00`), lang)}
                     </span>
-                    {x.queued && !x.queued.failed && <Tag>{t('ob_tag')}</Tag>}
-                    {x.queued?.failed && (
-                      <span
-                        className="small"
-                        role="note"
-                        style={{ color: 'var(--red)', display: 'block' }}
-                      >
-                        {t('ob_failed', { r: t(x.queued.failed) })}{' '}
-                        {uid && (
-                          <Button size="sm" onClick={() => x.queued && outbox.add(uid, x.queued)}>
-                            {t('try_again')}
-                          </Button>
-                        )}
-                      </span>
-                    )}
+                    <SyncTag id={x.id} inLink />
                   </span>
                   <b className="num">{formatMoney(x.amount)}</b>
                   <button
@@ -336,8 +310,7 @@ export function SpendPage() {
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (x.queued && uid) outbox.remove(uid, x.id);
-                      else void acts.remove(x);
+                      void acts.remove(x);
                     }}
                   >
                     ×
@@ -372,6 +345,7 @@ export function SpendPage() {
       <Disclaimer>{t('b_disc')}</Disclaimer>
       <Fab label={t('sp_add')} onClick={() => openSheet({ kind: 'spendAdd' })} />
       {editing && <SpendSheet edit={editing} onClose={() => setEditing(null)} />}
+      {editingFund && <FundSheet fund={editingFund} onClose={() => setEditingFund(null)} />}
     </>
   );
 }
@@ -380,69 +354,34 @@ function AddFund({ onAdd }: { onAdd: (f: Omit<Fund, 'id'>) => void }) {
   const { t } = useI18n();
   const [name, setName, clearName] = useDraft('page:fund:name', '');
   const [monthly, setMonthly, clearMonthly] = useDraft('page:fund:monthly', '');
-  const [jar, setJar] = useDraft<'needs' | 'wants'>('page:fund:jar', 'needs');
-  const [bad, setBad] = useState<{ field: 'fname' | 'fmonthly'; msg: string } | null>(null);
+  const [jar, setJar] = useDraft<Fund['jar']>('page:fund:jar', 'needs');
+  const [bad, setBad] = useState<FundBad>(null);
   return (
     <form
       className={styles.addFund}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        const m = Number(monthly);
-        const b = !name.trim()
-          ? { field: 'fname' as const, msg: fixMessage(t, 'err_req', t('sp_fund_name')) }
-          : !(m > 0)
-            ? { field: 'fmonthly' as const, msg: fixMessage(t, 'err_amt', '', { example: 2000 }) }
-            : null;
-        setBad(b);
-        if (b) return focusField(e.currentTarget, b.field);
-        onAdd({ name: name.trim().slice(0, 40), monthly: Math.min(1e9, m), jar });
+        const r = checkFund(t, name, monthly, jar);
+        setBad(r.bad);
+        if (!r.fund) return focusField(e.currentTarget, r.bad!.field);
+        onAdd(r.fund);
         setName('');
         setMonthly('');
         clearName();
         clearMonthly();
       }}
     >
-      <FieldGrid>
-        <Field
-          label={`${t('sp_fund_name')} *`}
-          error={bad?.field === 'fname' ? bad.msg : undefined}
-        >
-          <input
-            name="fname"
-            maxLength={40}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field
-          label={`${t('sp_fund_monthly')} *`}
-          error={bad?.field === 'fmonthly' ? bad.msg : undefined}
-        >
-          <input
-            name="fmonthly"
-            type="number"
-            min={1}
-            inputMode="numeric"
-            value={monthly}
-            onChange={(e) => setMonthly(e.target.value)}
-          />
-        </Field>
-      </FieldGrid>
-      <div style={{ marginTop: 10 }}>
-        <ChipGroup
-          label={t('sp_fund_jar')}
-          value={jar}
-          onChange={setJar}
-          options={[
-            { value: 'needs', label: t('jar_needs') },
-            { value: 'wants', label: t('jar_wants') },
-          ]}
-        />
-      </div>
-      <ButtonRow>
-        <Button type="submit">{t('sp_fund_add')}</Button>
-      </ButtonRow>
+      <FundFields
+        name={name}
+        monthly={monthly}
+        jar={jar}
+        onName={setName}
+        onMonthly={setMonthly}
+        onJar={setJar}
+        bad={bad}
+      />
+      <FormActions primary={t('sp_fund_add')} />
     </form>
   );
 }

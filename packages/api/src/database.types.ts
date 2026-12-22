@@ -656,6 +656,8 @@ export type Database = {
           principal_part: number | null;
           created_at: string;
           updated_at: string;
+          months_applied: number | null;
+          interest_due: number | null;
         };
         Insert: {
           id?: string;
@@ -667,6 +669,8 @@ export type Database = {
           principal_part?: number | null;
           created_at?: string;
           updated_at?: string;
+          months_applied?: number | null;
+          interest_due?: number | null;
         };
         Update: {
           id?: string;
@@ -678,6 +682,8 @@ export type Database = {
           principal_part?: number | null;
           created_at?: string;
           updated_at?: string;
+          months_applied?: number | null;
+          interest_due?: number | null;
         };
         Relationships: [];
       };
@@ -1677,6 +1683,15 @@ export type Database = {
           match_count: number;
         }[];
       };
+      bpt_copy_project: {
+        Args: {
+          p_from: string;
+          p_id: string;
+          p_name: string;
+          p_owner_partner: string;
+        };
+        Returns: Json;
+      };
       bpt_mark_seen: {
         Args: {
           p_project: string;
@@ -1689,8 +1704,10 @@ export type Database = {
           p_id: string;
           p_expense: Json;
           p_payment: Json;
+          p_new?: boolean;
+          p_base?: string;
         };
-        Returns: string;
+        Returns: Json;
       };
       bpt_save_invoice: {
         Args: {
@@ -1702,6 +1719,7 @@ export type Database = {
           p_auto: boolean;
           p_data: Json;
           p_replaces: string;
+          p_id?: string;
         };
         Returns: Json;
       };
@@ -1711,11 +1729,29 @@ export type Database = {
           p_id: string;
           p_order: Json;
           p_lines: Json;
+          p_new?: boolean;
+          p_base?: string;
         };
-        Returns: string;
+        Returns: Json;
+      };
+      bpt_save_project: {
+        Args: {
+          p_id: string;
+          p_project: Json;
+          p_owner_partner: string;
+          p_partners: Json;
+          p_base: string;
+        };
+        Returns: Json;
       };
       clear_must_change: {
         Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      delete_debt_payment: {
+        Args: {
+          p_id: string;
+        };
         Returns: undefined;
       };
       email_for_phone_login: {
@@ -1762,9 +1798,47 @@ export type Database = {
         };
         Returns: boolean;
       };
+      record_debt_payment: {
+        Args: {
+          p_id: string;
+          p_debt: string;
+          p_amount: number;
+          p_paid_on: string;
+        };
+        Returns: Json;
+      };
       restore_my_data: {
         Args: {
           p: Json;
+        };
+        Returns: undefined;
+      };
+      split_save_expense: {
+        Args: {
+          p_id: string;
+          p_group: string;
+          p_expense: Json;
+          p_shares: Json;
+          p_base: string;
+        };
+        Returns: Json;
+      };
+      split_save_group: {
+        Args: {
+          p_id: string;
+          p_name: string;
+          p_owner_member: string;
+          p_members: Json;
+          p_base: string;
+          p_removed?: string[];
+        };
+        Returns: Json;
+      };
+      undo_delete: {
+        Args: {
+          p_table: string;
+          p_row: Json;
+          p_children?: Json;
         };
         Returns: undefined;
       };
@@ -1773,6 +1847,14 @@ export type Database = {
           p_spend: Json;
         };
         Returns: undefined;
+      };
+      update_debt_payment: {
+        Args: {
+          p_id: string;
+          p_amount: number;
+          p_paid_on: string;
+        };
+        Returns: Json;
       };
     };
     Enums: {

@@ -67,6 +67,10 @@ test('sign up: email code, then Home (no recovery code step)', async ({ page }) 
   await expect(welcome).toBeVisible();
   await welcome.getByRole('button', { name: 'Maybe later' }).click();
   await expect(welcome).toHaveCount(0);
+  // Not offered again: kept as seen on the profile.
+  await expect
+    .poll(() => sb.users.find((u) => u.email === 'sunil@example.com')?.installSeen)
+    .toBe(true);
 
   const signup = sb.calls.find((c) => c.path.startsWith('POST /auth/v1/signup'))!;
   expect(signup.body).toMatchObject({

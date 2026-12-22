@@ -393,19 +393,23 @@
   background: color-mix(in srgb, var(--amber, #a86400) 16%, transparent);
   color: var(--amber, #a86400);
 }
+/* A phone's right column is 36vw: the pill wraps inside it instead of spilling left. */
+@media (max-width: 480px) {
+  .payNone,
+  .payPart {
+    white-space: normal;
+    max-width: 100%;
+    text-align: center;
+    border-radius: 12px;
+  }
+}
 .payNone:disabled,
 .payPart:disabled {
   cursor: default;
   opacity: 0.7;
 }
-.x {
-  border: 0;
-  background: none;
-  color: var(--mute);
-  font-size: 20px;
-  line-height: 1;
-  width: 32px;
-  height: 32px;
+/* A bill payment row that opens Edit payment. */
+.payTap {
   cursor: pointer;
 }
 .billNote {

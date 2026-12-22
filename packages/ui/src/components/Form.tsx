@@ -3,12 +3,17 @@ import {
   cloneElement,
   forwardRef,
   isValidElement,
+  useEffect,
   useId,
+  useRef,
+  useState,
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
 } from 'react';
 import { cx } from '../cx';
+import { Button } from './Button';
+import btnStyles from './Button.module.css';
 import styles from './Form.module.css';
 
 /** Label above a control, with optional hint and error (§5.3). */
@@ -123,3 +128,95 @@ export const PrefixInput = forwardRef<
     </span>
   );
 });
+
+/** Red text link that needs two taps: the first changes its words, the second deletes. */
+export function DeleteLink({
+  children,
+  confirmLabel,
+  onConfirm,
+  disabled,
+  timeout = 3500,
+}: {
+  children: ReactNode;
+  confirmLabel: ReactNode;
+  onConfirm: () => void;
+  disabled?: boolean;
+  timeout?: number;
+}) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // Disabled while armed (e.g. a save started): disarm, so it never comes back one tap from deleting.
+  useEffect(() => {
+    if (!disabled) return;
+    clearTimeout(timer.current);
+    setArmed(false);
+  }, [disabled]);
+  return (
+    <button
+      type="button"
+      className={btnStyles.deleteLink}
+      disabled={disabled}
+      aria-live="polite"
+      onClick={() => {
+        if (armed) {
+          clearTimeout(timer.current);
+          setArmed(false);
+          onConfirm();
+          return;
+        }
+        setArmed(true);
+        timer.current = setTimeout(() => setArmed(false), timeout);
+      }}
+    >
+      {armed ? confirmLabel : children}
+    </button>
+  );
+}
+
+/** Bottom of every Add/Edit form: one lime primary, then (Edit) an optional note about deleting and a Delete link. */
+export function FormActions({
+  primary,
+  onPrimary,
+  busy,
+  disabled,
+  onDelete,
+  deleteLabel,
+  confirmLabel,
+  deleteDisabled,
+  note,
+}: {
+  primary?: ReactNode;
+  onPrimary?: () => void;
+  busy?: boolean;
+  disabled?: boolean;
+  onDelete?: () => void;
+  deleteLabel?: ReactNode;
+  confirmLabel?: ReactNode;
+  deleteDisabled?: boolean;
+  /** Said above Delete, so only shown with it. */
+  note?: ReactNode;
+}) {
+  return (
+    <div className={styles.actions}>
+      {primary !== undefined && (
+        <Button
+          variant="primary"
+          className={styles.primary}
+          type={onPrimary ? 'button' : 'submit'}
+          onClick={onPrimary}
+          disabled={busy || disabled}
+          aria-busy={busy || undefined}
+        >
+          {primary}
+        </Button>
+      )}
+      {onDelete && note && <small className={styles.note}>{note}</small>}
+      {onDelete && (
+        <DeleteLink confirmLabel={confirmLabel} onConfirm={onDelete} disabled={deleteDisabled}>
+          {deleteLabel}
+        </DeleteLink>
+      )}
+    </div>
+  );
+}

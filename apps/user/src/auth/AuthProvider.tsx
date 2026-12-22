@@ -19,11 +19,14 @@ import {
   type Session,
   refreshEnded,
 } from '@dft/api';
+import { useQuery } from '@tanstack/react-query';
 import { supabase, watchSession } from '../lib/supabase';
 import { drafts } from '../lib/drafts';
 import { persister, queryClient } from '../lib/query';
 import { useI18n } from '../lib/i18n';
 import { isCurrency } from '../lib/money';
+import { useOverlaid } from '../sync/overlay';
+import '../sync/overlays/settings'; // how waiting profile changes show
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
 
@@ -48,7 +51,6 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { setLang, setCurrency } = useI18n();
   const [status, setStatus] = useState<Status>('loading');
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<MyProfile | null>(null);
@@ -59,39 +61,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Set while signing out on purpose, so that isn't mistaken for a session that ended.
   const leaving = useRef(false);
 
-  const loadProfile = useCallback(
-    async (uid: string) => {
-      if (!supabase) return null;
-      // Opened with no connection: carry on with the last profile seen on this device, so the
-      // saved data can be read offline at once (not after the request's retries give up).
-      const saved = () => queryClient.getQueryData<MyProfile | null>(['me', uid]) ?? null;
-      let p: MyProfile | null;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) p = saved();
-      else
-        try {
-          p = await fetchMyProfile(supabase, uid);
-          queryClient.setQueryData(['me', uid], p);
-        } catch {
-          // No connection or a server problem: the last profile seen here, until it can load.
-          p = saved();
-        }
-      if (userId.current !== uid) return null;
-      if (p?.disabled) {
-        setNotice('err_disabled');
-        leaving.current = true;
-        drafts.clearAll();
-        await supabase.auth.signOut();
-        return null;
+  const loadProfile = useCallback(async (uid: string) => {
+    if (!supabase) return null;
+    // Opened with no connection: carry on with the last profile seen on this device, so the
+    // saved data can be read offline at once (not after the request's retries give up).
+    const saved = () => queryClient.getQueryData<MyProfile | null>(['me', uid]) ?? null;
+    let p: MyProfile | null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) p = saved();
+    else
+      try {
+        p = await fetchMyProfile(supabase, uid);
+        queryClient.setQueryData(['me', uid], p);
+      } catch {
+        // No connection or a server problem: the last profile seen here, until it can load.
+        p = saved();
       }
-      setProfile(p);
-      if (p) {
-        setLang(p.lang);
-        setCurrency(isCurrency(p.currency) ? p.currency : 'INR');
-      }
-      return p;
-    },
-    [setLang, setCurrency],
-  );
+    if (userId.current !== uid) return null;
+    if (p?.disabled) {
+      setNotice('err_disabled');
+      leaving.current = true;
+      drafts.clearAll();
+      await supabase.auth.signOut();
+      return null;
+    }
+    // Its language and currency are applied by <ProfilePrefs>, with waiting changes over them.
+    setProfile(p);
+    return p;
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -187,6 +183,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async () => (userId.current ? loadProfile(userId.current) : null),
     [loadProfile],
   );
+  // A profile change from this phone landed (the sync refetches ['profile', uid]): load it, so the
+  // waiting change it showed is replaced by the saved profile, never the old one.
+  useQuery({
+    queryKey: ['profile', session?.user.id],
+    queryFn: async () => (await refreshProfile(), Date.now()),
+    enabled: !!session,
+    initialData: 0,
+    staleTime: Infinity,
+  });
   // Back online after opening offline: fetch the up-to-date profile.
   useEffect(() => {
     const on = () => void refreshProfile().catch(() => null);
@@ -196,7 +201,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     leaving.current = true;
     drafts.clearAll();
-    await supabase?.auth.signOut();
+    const out = await supabase?.auth.signOut();
+    // Offline the server can't be told, and the session would stay: sign out of this phone.
+    if (out?.error) await supabase?.auth.signOut({ scope: 'local' });
     // Never show one user's cached data to the next (§12), in memory or offline storage.
     queryClient.clear();
     await persister.removeClient();
@@ -238,5 +245,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth(): AuthState {
   const v = useContext(Ctx);
   if (!v) throw new Error('useAuth outside AuthProvider');
-  return v;
+  // With the profile changes still waiting on this phone shown over it.
+  const profile = useOverlaid('profile', v.profile) ?? null;
+  return useMemo(() => (profile === v.profile ? v : { ...v, profile }), [v, profile]);
+}
+
+/** The profile's language and currency, a change still waiting to sync included, used by the app. */
+export function ProfilePrefs() {
+  const { profile } = useAuth();
+  const { setLang, setCurrency } = useI18n();
+  useEffect(() => {
+    if (!profile) return;
+    setLang(profile.lang);
+    setCurrency(isCurrency(profile.currency) ? profile.currency : 'INR');
+  }, [profile, setLang, setCurrency]);
+  return null;
 }

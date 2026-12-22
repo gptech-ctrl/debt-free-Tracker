@@ -4,6 +4,7 @@ import {
   checkProject,
   inviteFields,
   customerSuggestions,
+  partnerUsed,
   plumCakeSample,
   projectFromRows,
   saveOrder,
@@ -221,6 +222,44 @@ describe('projectFromRows', () => {
     expect(p.business.name).toBe('');
     expect(p.business.bank.on).toBe(false);
   });
+  it("keeps the business details' version, the base for a shared save", () => {
+    expect(p.businessAt).toBeNull();
+    const r = { ...rows(), business: { name: 'Anu Bakes' }, businessAt: 'v3' };
+    expect(projectFromRows(r, ANU)).toMatchObject({
+      businessAt: 'v3',
+      business: { name: 'Anu Bakes' },
+    });
+  });
+});
+
+describe('partnerUsed', () => {
+  /** Plum cake rows with a third partner, Joy, who is in nothing yet. */
+  function withJoy() {
+    const r = rows();
+    r.partners = [
+      ...r.partners,
+      { ...r.partners[1]!, id: 'joy', user_id: null, display_name: 'Joy' },
+    ];
+    return r;
+  }
+  it('a partner in nothing can be removed; one who paid or received cannot', () => {
+    const p = projectFromRows(withJoy(), ANU);
+    expect(partnerUsed(p, 'joy')).toBe(false);
+    expect(partnerUsed(p, 'anu')).toBe(true);
+    expect(partnerUsed(p, 'riya')).toBe(true);
+  });
+  it("a bill payment counts, even when someone else is the bill's payer", () => {
+    const r = withJoy();
+    const bill = r.expenses[0]!;
+    expect(bill.paid_by).not.toBe('joy');
+    r.billPayments.push({
+      ...r.billPayments[0]!,
+      id: 'joy-pay',
+      expense_id: bill.id,
+      paid_by: 'joy',
+    });
+    expect(partnerUsed(projectFromRows(r, ANU), 'joy')).toBe(true);
+  });
 });
 
 describe('customerSuggestions', () => {
@@ -289,7 +328,7 @@ describe('checkProject', () => {
 
 describe('saveOrder', () => {
   it('saves the order and its items in one database call', async () => {
-    const rpc = vi.fn(async () => ({ data: 'o1', error: null }));
+    const rpc = vi.fn(async () => ({ data: { id: 'o1', updated_at: 't1' }, error: null }));
     const from = vi.fn();
     const client = { rpc, from } as unknown as DftClient;
     const id = await saveOrder(
@@ -312,8 +351,9 @@ describe('saveOrder', () => {
         ],
       },
       'o1',
+      { isNew: false },
     );
-    expect(id).toBe('o1');
+    expect(id).toEqual({ id: 'o1', updated_at: 't1' });
     expect(from).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith('bpt_save_order', {
@@ -325,6 +365,8 @@ describe('saveOrder', () => {
         delivery_date: null,
       }),
       p_lines: [{ product_id: 'kg', name: 'Plum cake', qty: 2, unit_price: 900, unit_cost: 520 }],
+      p_new: false,
+      p_base: null,
     });
   });
 });
@@ -332,26 +374,28 @@ describe('saveOrder', () => {
 describe('saveProduct', () => {
   function fake() {
     const calls: unknown[] = [];
+    const done = (data: unknown) => Promise.resolve({ data, error: null });
     const chain = {
       insert: (row: unknown) => (
         calls.push(['insert', row]),
-        Promise.resolve({ data: null, error: null })
+        { select: () => ({ single: () => done({ updated_at: 'v1' }) }) }
       ),
       update: (row: unknown) => (
         calls.push(['update', row]),
-        { eq: () => Promise.resolve({ data: null, error: null }) }
+        { eq: () => ({ select: () => done([{ updated_at: 'v2' }]) }) }
       ),
     };
     return { client: { from: () => chain } as unknown as DftClient, calls };
   }
   it('saves the rate and a trimmed specification', async () => {
     const f = fake();
-    await saveProduct(f.client, 'p1', {
-      name: ' Plum cake ',
-      price: 900,
-      cost: 520,
-      spec: ' 1 kg, eggless ',
-    });
+    await saveProduct(
+      f.client,
+      'p1',
+      { name: ' Plum cake ', price: 900, cost: 520, spec: ' 1 kg, eggless ' },
+      'x1',
+      { isNew: true },
+    );
     expect(f.calls[0]).toEqual([
       'insert',
       {
@@ -359,6 +403,7 @@ describe('saveProduct', () => {
         price: 900,
         unit_cost: 520,
         spec: '1 kg, eggless',
+        id: 'x1',
         project_id: 'p1',
         sort: 0,
       },
@@ -366,7 +411,9 @@ describe('saveProduct', () => {
   });
   it('stores an empty specification as none', async () => {
     const f = fake();
-    await saveProduct(f.client, 'p1', { name: 'Box', price: 50, cost: null, spec: '  ' }, 'x1');
+    await saveProduct(f.client, 'p1', { name: 'Box', price: 50, cost: null, spec: '  ' }, 'x1', {
+      isNew: false,
+    });
     expect(f.calls[0]).toEqual(['update', { name: 'Box', price: 50, unit_cost: null, spec: null }]);
   });
 });

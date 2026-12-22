@@ -26,7 +26,7 @@ insert into bpt_projects (name, created_by, start_date) values ('Cakes', :'me', 
 select id as a from bpt_partners where project_id = :'p' and user_id = :'me' \gset
 insert into bpt_partners (project_id, display_name, invite_email) values (:'p', 'Riya', 'bell2@example.com');
 insert into bpt_partners (project_id, display_name) values (:'p', 'Sam (no account)');
-select bpt_save_expense(:'p', null, '{"title":"Boxes","amount":2400}', jsonb_build_object('amount', 2400, 'paid_by', :'a')) as ex \gset
+select bpt_save_expense(:'p', null, '{"title":"Boxes","amount":2400}', jsonb_build_object('amount', 2400, 'paid_by', :'a')) ->> 'id' as ex \gset
 select tests.ok(tests.count($$select 1 from app_notifications where kind = 'biz_activity'$$) = 0, 'I don''t get my own activity');
 select tests.login_as(:'riya');
 select tests.ok(tests.count($$select 1 from app_notifications where kind = 'biz_activity' and vars ->> 'what' = 'bill_pay_add' and vars ->> 'who' = 'Anu' and vars ->> 'project' = 'Cakes'$$) = 1,

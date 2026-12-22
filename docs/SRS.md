@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker: user app (PWA) and admin app |
-| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026), plus Events, Edit spend and Split in the bottom bar (branch `claude/events`, built 22 Dec 2026, not yet applied; §4.21) |
-| Document date | 22 December 2026 |
+| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026), plus Events, Edit spend and Split in the bottom bar (branch `claude/events`, built 22 Dec 2026, not yet applied; §4.21), plus offline sync (branch `claude/glass-undo`, built 24 Dec 2026, not yet applied; §4.20) |
+| Document date | 24 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin app at `/admin/`) |
 | Standard followed | ISO/IEC/IEEE 29148 (SRS outline), adapted and shortened |
 | Rule of precedence | **The code is the final word.** Where this document and the code disagree, the code is right and this document must be fixed. Where an older document disagrees with this one, this one follows the code. |
@@ -104,7 +104,8 @@ announcement.
 | Spend / expense | A day-to-day purchase logged in Spending. (In Split and Business, "expense" means a shared or business cost.) |
 | Paid from | Where a spend's money came from: savings/bank, a card, or a shop tab. |
 | Shop tab | Credit at a local shop: buy now, pay the shop later. |
-| Outbox | Spends saved on the device while offline, waiting to be sent. |
+| Sync queue | Changes saved on the device and waiting to be sent to the server, in order, per user (offline sync, 24 Dec; replaces the spends-only outbox). |
+| Couldn't sync | A change the server didn't take (someone else changed, deleted or closed the item, or it was refused); listed on More › Sync with Keep mine, Try again or Discard. |
 | Money Date | A monthly 6-step money check-in. |
 | Split group | People sharing costs. |
 | Placeholder member | A person added by name, email or phone who has not joined (or whose account was deleted). |
@@ -223,7 +224,7 @@ live updates and three server functions. GitHub Pages serves the files.
 ```mermaid
 flowchart LR
   subgraph Device["Phone or computer"]
-    UA["User app PWA<br/>(React, service worker,<br/>IndexedDB cache, outbox)"]
+    UA["User app PWA<br/>(React, service worker,<br/>IndexedDB cache, sync queue)"]
     AA["Admin app PWA<br/>(/admin/)"]
     OS["OS features:<br/>share sheet, calendar,<br/>notifications, WhatsApp"]
   end
@@ -265,7 +266,7 @@ The same picture in plain text, for viewers without mermaid:
 ```
  Browser / installed PWA ──HTTPS──► GitHub Pages (static files)
    │  user app (/), admin app (/admin/)
-   │  service worker · IndexedDB query cache (7 days) · localStorage outbox and drafts
+   │  service worker · IndexedDB query cache (7 days) and sync queue · sessionStorage drafts
    │
    ├─HTTPS (anon key + user JWT, 20 s timeout)──► Supabase
    │     Auth ──► SMTP (Gmail) ──► 6-digit codes by email
@@ -289,7 +290,7 @@ The same picture in plain text, for viewers without mermaid:
 | Home | Safe to spend today, the debt-free month card, Due now. |
 | Debts | Seven debt types, payments with undo, totals and payoff chart, payoff plan, breakdown, credit cards. |
 | Credit cards | Limit, statement day, bill prompt the day after the statement, minimums, interest if only the minimum is paid. |
-| Spending | Two-tap spend log, Paid from, salary jars, funds, safe to spend, shop tabs, offline outbox. |
+| Spending | Two-tap spend log, Paid from, salary jars, funds, safe to spend, shop tabs, offline saves. |
 | Savings | Investments and insurance, goals, retirement planner, compare (NPV), budget rules. |
 | Split | Groups, invites, split modes, live updates, settle up, track in Debts. |
 | Calendar | Month grid of every due date and business delivery. |
@@ -324,7 +325,7 @@ HANDOFF §1 and §8).
 | Devices | Phones from 320 px wide; tablets; desktops (tested at 390 × 844 and 1280 × 900; layouts checked at 320, 360 and 1280 px). |
 | Install | PWA install on Chrome/Edge/Android Chromium (one tap); iPhone/iPad by Share → Add to Home Screen; Mac Safari by File → Add to Dock; desktop Firefox cannot install. |
 | Push | Needs the app installed on iPhone (iOS 16.4+). Works in supported browsers elsewhere. |
-| Offline | The app shell and the last-seen data open offline (cached data up to 7 days). Spends can be logged offline. |
+| Offline | The app shell and the last-seen data open offline (cached data up to 7 days). Every change saves offline and syncs later, except the online-only list in §4.20. |
 | Network | HTTPS only (github.io and supabase.co). Requests time out after 20 s. |
 | Theme | Light or dark follows the device setting (`prefers-color-scheme`); no in-app switch. |
 | Language | English or Malayalam, per user. |
@@ -433,9 +434,9 @@ Every signed-in screen sits inside `apps/user/src/app/Shell.tsx`:
 
 | Part | Content |
 |---|---|
-| Header | Avatar (opens `/more`; accessible name "Menu"), logo and app name (link to Home), **?** (opens the guide for the current screen), bell with unread count (opens `/notifications`), **+** (opens "What do you want to add?"; offline it opens Add expense). |
+| Header | Avatar (opens `/more`; accessible name "Menu"), logo and app name (link to Home), **?** (opens the guide for the current screen), bell with unread count (opens `/notifications`), **+** (opens "What do you want to add?", online or offline). |
 | Tabs | Home `/`, Spend `/spend`, Debts `/debts`, Business `/business` (flag `business`), Split `/split` (flag `split`; added 22 Dec), More `/more`. Bottom bar on phones (≤ 760 px), top tabs under the header on wider screens. A page that is not Home, Spend, Debts, Business or Split marks **More** as the current tab. |
-| Offline banner | "You're offline…" plus "n expense(s) waiting to send". |
+| Sync banner | Offline: "You're offline. Changes save on this phone and sync when you're back online." plus "n change(s) waiting to sync." Online with stuck changes: "n change(s) couldn't sync. Review", a link to `/sync`. Without IndexedDB: changes are kept only until the app closes. |
 | Page | Each screen loads lazily inside an error boundary and a skeleton fallback. |
 | Sheets | Debt, Savings and Split sheets (Savings and Split loaded lazily), the install sheet, the tour. |
 
@@ -467,8 +468,8 @@ time).
 | SS-03 | Empty | One friendly line, one clear action, and "Load sample data" where useful. Never a loader. | `empty` | `empty.spec.ts`, `states-dev.spec.ts` |
 | SS-04 | No results after filter/search | "Nothing matches" and a button to clear the filter (e.g. "Show all debts", "Show all partners"); FAQ search forgives one typo. | `noresults` | `states-denied.spec.ts`, `help.spec.ts`, `business-reports.spec.ts`, admin `admin-states.spec.ts` |
 | SS-05 | Error | What went wrong, **Try again**, and another way (Home or Reload). Typed input kept. Never a bare "Something went wrong". | `error` | `states-loader.spec.ts`, `nav.spec.ts` |
-| SS-06 | Offline | Banner; cached data stays; network-only actions are stopped with a reason and keep the form open; spends go to the outbox. | `offline` | `states-offline.spec.ts`, `pwa.spec.ts` |
-| SS-07 | Saving / pending | Button busy and cannot be pressed twice; optimistic changes show at once and roll back with a message on failure. | — | `speed.spec.ts` |
+| SS-06 | Offline | Banner; cached data stays; every save shows at once with **Waiting to sync** and syncs later; the online-only actions (§4.20) are disabled with "This needs the internet." | `offline` | `states-offline.spec.ts`, `pwa.spec.ts` |
+| SS-07 | Saving / pending | Button busy and cannot be pressed twice; saves show at once with **Waiting to sync** until they land; a change that can't sync shows **Couldn't sync** (a link to More › Sync) and a toast "Couldn't sync: {title}". | — | `speed.spec.ts` |
 | SS-08 | Success / undo | A toast; Undo where possible (payments and deletes: 5 s). | `success` | `design-system.spec.ts`, `debts.spec.ts` |
 | SS-09 | Validation | A message under each wrong field saying how to fix it; focus on the first wrong field (only if the user has not moved focus since Save); form not sent. | `validation` | `states-forms.spec.ts`, `user/fieldErrors.test.ts` |
 | SS-10 | Not allowed / off / session expired | Feature off → Home. Not the owner → read-only with a note. Closed project → read-only. Server refused data → "Sign in again". Notifications blocked → why, how to allow, and the calendar file instead. Session expired → sign in with the draft kept. | `denied`, `session` | `states-session.spec.ts`, `states-denied.spec.ts`, `reminders.spec.ts`, `business.spec.ts` |
@@ -682,7 +683,7 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 |---|---|---|
 | 1 | Taps the avatar | Opens `/more` (the More tab is marked current). |
 | 2 | Taps **+** while online | Opens "What do you want to add?": Expense, Debt or loan, Investment or insurance, Savings goal, Shared expense (switched-off items hidden). |
-| 3 | Taps **+** while offline | Opens the Add expense sheet directly (the spend will queue). |
+| 3 | Taps **+** while offline | Opens the same add menu; whatever is added queues and syncs later. |
 | 4 | Taps **?** | Opens `/help/guides/<id>` for the current screen. |
 | 5 | Opens a switched-off route or an unknown address | Goes to Home. |
 
@@ -705,7 +706,7 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 | FR-NAV-03 | (changed by F, then 22 Dec) The Business tab hides when `business` is off and the Split tab when `split` is off. Savings and Calendar are rows on More: Savings hides when all five savings flags are off; Calendar hides with its flag. More also has an **Events** row (`/spend#events`). | Must | T | `more.spec.ts` ("with Business switched off the bar has four tabs", "every old menu item is on More…"), `business.spec.ts` ("flag off hides the menu item and the route") |
 | FR-NAV-04 | (changed by F) The side drawer is gone. The **More page** (`/more`) holds every former drawer item: profile card; Money (Savings, Events, Calendar, Monthly report, Money Date, Business tracker with unseen-activity dot); Tools and learning (Free money tools, EMI calculator, Prepayment calculator, Learn); Settings (Reminders, Language switch, Currency, Your data, Change password, Install the app — hidden when installed); Help (Help, Admin console for admins); Sign out; Delete my account. Flags as §3.1.3. Spending is the Spend tab. | Must | T | `more.spec.ts`, `more-items.spec.ts` |
 | FR-NAV-05 | The **+** menu "What do you want to add?" offers in order: Expense, Debt or loan, Investment or insurance (`invest`), Savings goal (`goals`), Shared expense (`split`). | Must | T | `debts.spec.ts` ("credit cards view and the add menu"), `split.spec.ts` |
-| FR-NAV-06 | Offline, **+** opens the Add expense sheet directly. | Must | T | `pwa.spec.ts` ("offline: … + logs an expense") |
+| FR-NAV-06 | (changed 24 Dec) Offline, **+** opens the add menu as online; every item saves offline. | Must | T | `pwa.spec.ts` ("offline: … + logs an expense") |
 | FR-NAV-07 | "Shared expense": no groups → create a group first; one group → its expense form; several → pick a group. | Should | T | `split.spec.ts` ("sample groups and the Add menu") |
 | FR-NAV-08 | Any unknown address goes to Home (`/`); signed-out visitors go to sign in except on public screens. | Must | T, I | `user/redirect.test.ts`; `Routes.tsx` (`path="*"`) |
 | FR-NAV-09 | Flagged routes (`/split/*`, `/calendar`, `/business/*`, `/emi`, `/prepay`) exist only while their flag is on; otherwise Home. Debts sub-views `plan`, `breakdown`, `cards` follow `payoff`, `breakdown`, `cards`. | Must | T | `business.spec.ts`, `help.spec.ts` |
@@ -852,7 +853,7 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 | # | User does | System does |
 |---|---|---|
 | 1 | Types an amount, taps a category | Saves the spend (date today, Paid from remembered); toast "Saved. …left today"; jars and safe to spend update. |
-| 2 | Logs a spend while offline | Saves it to the per-user outbox with its own id, shows "Waiting to send"; sends it when back online (also every 30 s and when the app returns to the front); a duplicate send counts as sent. |
+| 2 | Logs a spend while offline | Saves it to the per-user sync queue with its own id, shows "Waiting to sync"; sends it when back online (also every 30 s while changes wait and when the app returns to the front); a repeated send counts as sent. |
 | 3 | Opens a tab, buys on it, pays the shop | Tab page shows Bought / Paid / Due and history; Home's Due now shows the open tab total. |
 
 | ID | Requirement | Pri | Ver | Verified in |
@@ -862,10 +863,10 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 | FR-SPEND-03 | "Paid from" is one select: "Savings / bank", each open credit card, and a "Shop tabs" group with open tabs. Last choice remembered on the device (`dft.paidFrom`). | Must | T | `cards.spec.ts`, `tabs.spec.ts` |
 | FR-SPEND-04 | Card spends do not change the card balance (see §4.5). | Must | T | `cards.spec.ts` |
 | FR-SPEND-05 | A spend is on a card or a tab, never both (database check `expenses_card_or_tab`). | Must | T | `sql/85_tabs` |
-| FR-SPEND-06 | Offline outbox as in stimulus 2. | Must | T | `states-offline.spec.ts`, `user/outbox.test.ts` |
+| FR-SPEND-06 | Offline saves as in stimulus 2 (FR-PWA-02). | Must | T | `states-offline.spec.ts`, `offline-sync.spec.ts`, `user/sync/*.test.ts` |
 | FR-SPEND-07 | The page shows safe to spend, spent by jar, the salary cycle dates and "Where the money went" by category for the cycle. | Must | T | `habits.spec.ts` |
 | FR-SPEND-08 | Salary day 1–31, clamped to the month's last day. | Must | T | `core/spending.test.ts` |
-| FR-SPEND-09 | Spends can be edited and deleted (delete with Undo; **Undo** brings the spend back with everything you can see (amount, date, category, note, event, tab, card), even if its event or shop tab was closed since (one deleted since comes back unlinked); it may move to the top of its day, and pressed twice gives one spend; 23 Dec). **Edit spend** (22 Dec): tap a spend in the entries list (the month chosen in "Where the money went") or on an event page; the Add form in edit mode with Amount, Paid from, Date, Note, Category and Event filled in; Save changes; two-tap Delete spend. Needs the internet (offline note, Save disabled); a queued spend opens nothing. A tab or card link survives a save that doesn't change Paid from. | Must | T | `habits.spec.ts` ("…delete with undo"), `spend-edit.spec.ts`; `api/spending` mapper tests |
+| FR-SPEND-09 | Spends can be edited and deleted (delete with Undo; **Undo** brings the spend back with everything you can see (amount, date, category, note, event, tab, card), even if its event or shop tab was closed since (one deleted since comes back unlinked); it may move to the top of its day, and pressed twice gives one spend; 23 Dec). **Edit spend** (22 Dec): tap a spend in the entries list (the month chosen in "Where the money went") or on an event page; the Add form in edit mode with Amount, Paid from, Date, Note, Category and Event filled in; Save changes; two-tap Delete spend. Works offline (24 Dec): a spend still waiting to sync can be edited too, and its × removes it. A tab or card link survives a save that doesn't change Paid from. | Must | T | `habits.spec.ts` ("…delete with undo"), `spend-edit.spec.ts`; `api/spending` mapper tests |
 | FR-SPEND-10 | Amount > ₹0 and ≤ ₹1,00,00,00,000 (1e9); note ≤ 120; date 1 Jan 2000 – tomorrow (database checks too). | Must | T | `sql/80_spending` |
 | FR-SPEND-11 (new) | With no income set yet, Spending asks for it. | Should | T | `habits.spec.ts` ("no income yet: spending asks for it") |
 | FR-SPEND-12 (new) | **Floating + (24 Dec).** Spend has the same lime + (see FR-BIZ-39); it opens Add an expense; the two-tap save is unchanged. | Should | T | `spend-fab.spec.ts` |
@@ -1286,7 +1287,9 @@ except the More › Admin console row for admins. Admin status is checked on the
 ### 4.20 Offline and PWA (PWA)
 
 **Description.** The user app installs as a PWA, opens offline from the service worker and the
-IndexedDB cache, queues spends offline, and keeps drafts through session expiry.
+IndexedDB cache, saves every change offline and syncs it in the background (offline sync, 24 Dec;
+spec `docs/superpowers/specs/2026-12-24-offline-sync-design.md`), and keeps drafts through
+session expiry.
 
 **Priority:** Must.
 
@@ -1295,17 +1298,25 @@ IndexedDB cache, queues spends offline, and keeps drafts through session expiry.
 | # | Event | System does |
 |---|---|---|
 | 1 | App opened with no network | Shell from the service worker; last-seen data from IndexedDB (≤ 7 days); offline banner. With nothing cached: says so at once and what still works. |
-| 2 | Any form submitted offline (except expense forms) | Submit stopped; toast "Saving this needs the internet. Nothing you typed is lost…"; form stays open. |
-| 3 | New version deployed | Update toast when ready; the first open after a deploy may still show the old version. |
-| 4 | First sign-up done (after the tour) | Install welcome sheet once per user, matched to the platform. |
+| 2 | Any form saved offline | Saves on the phone at once and closes; the row shows **Waiting to sync**; the banner counts what waits. Back online, the queue sends in order and toasts "Synced {n} changes." |
+| 3 | Taps an online-only control offline | It is disabled, with "This needs the internet." under it. |
+| 4 | A shared item was changed, deleted, closed or locked by someone else, or the user was removed, before the change synced | The change goes to **More › Sync** ("Couldn't sync") with the reason; Keep mine (changed, deleted) sends it anyway; closed, locked and removed offer Discard only. A toast says "Couldn't sync: {title}". |
+| 5 | Signs out with changes waiting | First tap warns "{n} changes haven't synced. They stay on this phone and sync next time you sign in here."; a second tap signs out. Another account on the phone never sends them. |
+| 6 | New version deployed | Update toast when ready; the first open after a deploy may still show the old version. |
+| 7 | First sign-up done (after the tour) | Install welcome sheet once per user, matched to the platform. |
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
 | FR-ONB-09 | Install welcome sheet appears once per user (`profiles.install_prompt_seen`), not when already installed. "Install the app" is also on More › Settings. | Should | T | `pwa.spec.ts` ("manifest, service worker file and install sheet") |
 | FR-ONB-10 | Install guidance by platform: one-tap on Chrome/Edge/Android Chromium; Share → Add to Home Screen on iPhone/iPad; browser menu on other Android browsers; File → Add to Dock on Mac Safari; "Firefox can't install apps" on desktop Firefox; in-app browsers (Instagram, WhatsApp…) "Open in your browser" with Copy link. | Should | T | `user/install.test.ts` |
 | FR-PWA-01 (new) | Manifest: name "Debt-Free Tracker", short name "Debt-Free", theme and background `#0A1233`, display standalone, icons 192 and 512 (any and maskable; navy with a lime arrow), relative start URL and scope so it works under a sub-path. | Must | T | `pwa.spec.ts`, `pages.spec.ts` ("service workers, install manifest and icons resolve under the sub-path") |
-| FR-PWA-02 (new) | Offline outbox for spends (FR-SPEND-06); other writes blocked offline with the form kept (SS-06). | Must | T | `states-offline.spec.ts` |
+| FR-PWA-02 (changed 24 Dec) | **Offline sync.** Every save shows at once and goes to a per-user queue in IndexedDB (`dft-sync`), sent in order in the background by one tab (Web Locks) on save, online, back to the front, every 30 s while waiting and at sign-in; network errors back off 2–60 s. Ids are made on the phone and every send is safe to repeat (no duplicates after a lost answer). Split and Business queue too. Files (receipts, photo) are kept with their change. Without IndexedDB, changes are kept in memory and the banner says so. | Must | T | `offline-sync.spec.ts`, `offline-shared.spec.ts`, `offline-business.spec.ts`, `states-offline.spec.ts`, `user/sync/*.test.ts`, `api/sync.test.ts` |
 | FR-PWA-03 (new) | Session expiry keeps drafts and returns to the same screen (FR-AUTH-33). | Must | T | `states-session.spec.ts` |
+| FR-PWA-04 (new, 24 Dec) | **Clashes.** Own data: the change that reaches the server last wins. Shared items send the `updated_at` the phone last saw; if it changed, the change is "Couldn't sync" (reasons: changed, deleted, closed, view-only, removed, refused). A second edit of the same row, or an edit of a row made offline, never clashes with the first. | Must | T | `offline-shared.spec.ts`, `sync-problems.spec.ts`, `sql/99f_offline_sync_shared`, `user/sync/runner.test.ts` |
+| FR-PWA-05 (new, 24 Dec) | **Sync page** `/sync` (More › Settings › **Sync**, with a count under it): one row per stuck change with its title, amount, area and reason; **Keep mine** (changed or deleted) or **Try again** (refused); a two-tap **Discard** ("Tap again to discard {n} changes") that also drops the changes depending on it; empty state "Everything is synced." Rows that wait on a stuck change say "Waits for “{t}”, which couldn't sync." | Must | T | `sync-problems.spec.ts` |
+| FR-PWA-06 (new, 24 Dec) | **Online-only** (disabled offline with "This needs the internet."): sign in and sign up; change password or email; restore from a file, erase all data, delete account; turning on phone notifications; loading or clearing sample data; opening a receipt not kept on this phone. A receipt uploaded from this phone or opened here once is kept for that user and opens offline; signing out removes it. Invoices made offline show "Number given when synced" until they land. | Must | T | `states-offline.spec.ts`, `offline-business.spec.ts` |
+| FR-PWA-07 (new, 24 Dec) | Sign out with changes waiting warns first (stimulus 5); the changes stay for that user and are never sent under another account. | Must | T | `states-offline.spec.ts` ("sign out with 2 waiting…"), `offline-sync.spec.ts` ("another user never sends my queue") |
+| FR-PWA-08 (new, 24 Dec) | Sync banner and toasts as in §3.1.2 ("Synced {n} changes.", "Couldn't sync: {title}"). | Must | T | `offline-sync.spec.ts`, `sync-problems.spec.ts` |
 
 Non-functional PWA requirements are in §6.4.
 
@@ -1329,7 +1340,7 @@ Design: `docs/superpowers/specs/2026-12-21-events-design.md`. Code: `apps/user/s
 | 1 | Spend › Events › + New event, fills name (and optionally type, dates, budget, notes), Create event | Saves `spend_events`; the card shows in the Events section; at 50 open events shows the `event_limit` message. |
 | 2 | Adds an expense and picks the event | Saves the spend with `event_id`; toast "Saved ₹850 to Petrol & travel · Goa trip"; the pick stays for the next spend in the same sheet. |
 | 3 | Opens an event | Event page: Spent, Budget, Left or Over, a bar, By category, Paid from, every spend newest first. |
-| 4 | Taps a spend, changes the event or amount, Save changes | Edit spend (online only); the server updates the row. A spend in a closed event can be edited and keeps its event. |
+| 4 | Taps a spend, changes the event or amount, Save changes | Edit spend (offline too, 24 Dec); the change syncs to the server. A spend in a closed event can be edited and keeps its event. |
 | 5 | Closes, reopens or deletes (two taps) an event | Closed: Closed tag, no + Add spend, not offered on Add. Delete: spends keep existing with no event. |
 | 6 | Taps PDF or CSV | Builds the file (English only) and shares it, or saves it if sharing isn't available. |
 | 7 | Logs a spend offline with an event that is closed or deleted before it syncs | The spend is saved **without the event**; it is not marked failed. |
@@ -1348,6 +1359,25 @@ Design: `docs/superpowers/specs/2026-12-21-events-design.md`. Code: `apps/user/s
 **Rules used:** BR-EV-01…04 (`REQUIREMENTS.md` §4.16): total = sum of linked spends; counted once;
 offline keeps the event or drops it quietly; budget bar levels. Row-level security: owner and
 admin read; owner writes; `owns_event()` stops a spend being linked to someone else's event.
+
+---
+
+### 4.22 Add and Edit forms (FORM)
+
+**Description.** Every Add/Edit pair is one form; every form ends with the shared footer
+(`FormActions`, `DeleteLink` in `packages/ui/src/components/Form.tsx`); every payment can be
+edited. Added 25 Dec 2026 from the v2.1 addendum §3. Design:
+`docs/superpowers/specs/2026-12-24-form-parity-design.md`. Migration
+`20261225000100_form_parity.sql` (`update_debt_payment`, `bpt_save_expense` updating its own
+payment, `split_save_group` refusing non-owners). **Status: done.**
+
+| ID | Requirement | Pri | Ver | Verified in |
+|---|---|---|---|---|
+| FR-FORM-01 | One form per entity: Edit is the Add form prefilled (same fields, order, words); card form one list with "Bill details (optional)"; business bill Edit has Paid? chips, Paid by, Mode; shop tab Edit shows the first purchase. | Must | T | `forms.spec.ts`, `cards.spec.ts`, `business-bills.spec.ts`, `tabs.spec.ts` |
+| FR-FORM-02 | Footer: Add one lime primary; Edit Save changes + two-tap Delete link (3.5 s); no Cancel anywhere; Spend Add has no primary. | Must | T | `ui/test/components.test.tsx`, `forms.spec.ts` |
+| FR-FORM-03 | Delete inside Edit for debts, investments, goals, split expenses, shop tabs, spend funds; project delete by typing its name. | Must | T | `debts.spec.ts`, `savings.spec.ts`, `split.spec.ts`, `tabs.spec.ts`, `habits.spec.ts`, `business.spec.ts` |
+| FR-FORM-04 | Payment Edit forms for debt, investment, tab, bill and order payments; limits count this payment as unpaid; server recalculates debt balances; queued and synced later; `payment_gone` to "Couldn't sync"; 5 s Undo on debt and bill payment deletes. | Must | T | `sql/99g_form_parity`, `core/debts.test.ts`, `sync/runner.test.ts`, `debts.spec.ts`, `savings.spec.ts`, `tabs.spec.ts`, `business-bills.spec.ts`, `business.spec.ts` |
+| FR-FORM-05 | Owner-only controls disabled with the note and refused by the server; inline error when removing someone with entries; footers fit 320 px in Malayalam. | Must | T | `sql/99g_form_parity`, `split.spec.ts`, `business.spec.ts`, `forms.spec.ts` |
 
 ---
 
@@ -1505,7 +1535,7 @@ the e2e tests use the same household through the fake Supabase.
 | DR-05 | Realtime is on for `app_config`, the five Split tables and the eleven Business tables from 18 Dec; **not** for `bpt_expense_payments`, `credit_tabs`, `app_notifications` or personal tables. | I | migrations `…0600_seed_config`, `…20261218000100_business_tracker` |
 | DR-06 | Retention: inbox 60 days; rate-limit rows 1 day; activity 200 per project; everything else until the user deletes it or the account. | T | `api/functions/send-reminders.test.ts`, `sql/95_business` |
 | DR-07 | The browser keeps a TanStack Query cache in IndexedDB (`keyval-store`) for up to 7 days; changing `CACHE_VERSION` discards it; signing out clears it. | T | `pwa.spec.ts` |
-| DR-08 | Device-only keys: `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, the per-user spend outbox (localStorage) and session drafts and return address (sessionStorage, tagged with the user id). | T | `user/outbox.test.ts`, `user/drafts.test.ts` |
+| DR-08 | Device-only keys: `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, session drafts and return address (sessionStorage, tagged with the user id), and the sync queue in IndexedDB `dft-sync` (`op.<uid>.<seq>`, `blob.<opId>`, kept receipts `seen.<uid>.<path>`). The old localStorage outbox `dft.outbox.<uid>` is moved into the queue on first start. | T | `user/sync/store.test.ts`, `user/sync/migrateOutbox.test.ts`, `user/drafts.test.ts` |
 | DR-09 (new) | The backup format is version 2 as in §5.4 (the file still reads version 1); any change to it needs a new version number and a reader for the earlier ones. | I | `packages/api/src/account.ts` |
 | DR-10 (new) | Every delete the app makes is run against the real schema with data attached in `sql/99_app_deletes`; add a line there for any new delete (the fake Supabase does not enforce keys or triggers). | T | `sql/99_app_deletes` |
 
@@ -1595,8 +1625,8 @@ portability) use new prefixes and are marked (new).
 |---|---|---|---|---|
 | NFR-REL-01 | No screen spins forever: every load ends in data, empty, error, offline, slow or denied state. | Must | T | `states-loader.spec.ts`, `nav.spec.ts` |
 | NFR-REL-02 | Each screen has an error boundary that resets on route change, with Try again. | Must | T | `nav.spec.ts` ("a screen that fails to load says so and can try again") |
-| NFR-REL-03 | Multi-row saves are atomic on the server: order + lines (`bpt_save_order`), bill + first payment (`bpt_save_expense`), invoice numbering (`bpt_save_invoice`). | Must | T | `sql/95_business`, `sql/95b_bill_payments` |
-| NFR-REL-04 | Offline spends are sent exactly once (client id; duplicate = sent). | Must | T | `states-offline.spec.ts` ("a queued expense sent twice still makes one row") |
+| NFR-REL-03 | Multi-row saves are atomic on the server: order + lines (`bpt_save_order`), bill + first payment (`bpt_save_expense`), invoice numbering (`bpt_save_invoice`); since 24 Dec also debt payment + balance (`record_debt_payment`, `delete_debt_payment`), Split group + members and expense + shares (`split_save_group`, `split_save_expense`), project + partners (`bpt_save_project`, `bpt_copy_project`). | Must | T | `sql/95_business`, `sql/95b_bill_payments`, `sql/99e_offline_sync_personal`, `sql/99f_offline_sync_shared` |
+| NFR-REL-04 | Every queued change lands exactly once: client ids, a repeated insert counts as sent, a lost answer is checked before calling it a clash, a change found `sending` after a crash is sent again safely, and two tabs never both send. | Must | T | `states-offline.spec.ts` ("a queued expense sent twice still makes one row"), `offline-sync.spec.ts` ("two tabs send once", "…reloads mid-send…"), `user/sync/runner.test.ts` |
 | NFR-REL-05 | `send-reminders` keeps going when one user fails or has a bad time zone; a failed inbox write is retried next run; it pages past the 1,000-row API cap. | Must | T | `api/functions/send-reminders.test.ts` |
 | NFR-REL-06 | Availability follows GitHub Pages and Supabase free tier (no SLA). A paused Supabase project must be resumed by the owner (GAP-11). | Should | A | — |
 | NFR-REL-07 | Focus moves to the first wrong field only if the user has not moved focus since Save (stops typing landing in the wrong box). | Should | T | `user/fieldErrors.test.ts` |
@@ -1607,7 +1637,7 @@ portability) use new prefixes and are marked (new).
 |---|---|---|---|---|
 | NFR-PWA-01 | Installs as a PWA with its own icon and opens full screen (standalone). | Must | T | `pwa.spec.ts`, `pages.spec.ts` |
 | NFR-PWA-02 | App shell and last-seen data open offline (cache ≤ 7 days). | Must | T | `pwa.spec.ts` ("offline: data is kept for reading…") |
-| NFR-PWA-03 | Spends can be added offline and sent later; other changes need a connection and say so. | Must | T | `states-offline.spec.ts` |
+| NFR-PWA-03 | (changed 24 Dec) Every change can be made offline and is sent later; only the online-only list (FR-PWA-06) needs a connection and says so. A save never waits on the network (requests still time out at 20 s). | Must | T | `states-offline.spec.ts`, `offline-sync.spec.ts` ("slow network: the sheet closes at once…") |
 | NFR-PWA-04 | A custom service worker shows push notifications and opens the right screen on tap. | Should | T | `user/push.test.ts` |
 | NFR-PWA-05 | A new version is picked up on the next open; an update toast appears when one is ready (`registerType: 'prompt'`). | Should | I | `app/SwUpdates.tsx`, `vite.config.ts` |
 | NFR-PWA-06 (new) | The `pnpm dev` server has no service worker (no install option there); install is tested on the built app. | Could | I | `vite.config.ts` (`devOptions.enabled: false`) |
@@ -1795,7 +1825,11 @@ e2e 236; admin e2e 22; pages 5; crawl 76.
 | `states-dev.spec.ts` | Every `?state=` preview; not in production |
 | `states-forms.spec.ts` | Field messages on debt, goal and payment forms |
 | `states-loader.spec.ts` | Slow network, no access, server error |
-| `states-offline.spec.ts` | Outbox sends once; duplicate send; other forms blocked offline |
+| `states-offline.spec.ts` | Queued spend sends once; duplicate send; online-only controls disabled; sign out with changes waiting; kept receipts |
+| `offline-sync.spec.ts` | Personal data offline: spends, edits and deletes in order, reload mid-send, outbox migration, another user, two tabs, tabs, events, debts and payments, profile, photo, notifications, funds |
+| `offline-shared.spec.ts` | Split offline: group and expense, clashes, locked, removed |
+| `offline-business.spec.ts` | Business offline: receipts, closed project, invoice numbers, copy project, business details clash |
+| `sync-problems.spec.ts` | The Sync page: Try again, Discard with dependents, Discard only, empty state, Malayalam at 320 px |
 | `states-session.spec.ts` | Session ends mid-form; sign-out forgets drafts |
 | `tabs.spec.ts` | Shop tab life cycle; close with money due; not your tab |
 | `tools.spec.ts` | Tools signed out; link prefill; signed-in budget, split and income |
@@ -1817,7 +1851,7 @@ reloaded fresh).
 |---|---|
 | `packages/core/test` (204) | acceptance, auth, billing, bizreport, budget, business, calendar, cardbills, cards, dates, debts, demo, format, goals, habits, investments, invoice, loans, npv, payoff, reminders, retirement, spending, split, tabs, tools |
 | `packages/api/test` (131) | auth, business, client, debts, devstates, mappers, sample, savings, screens, settings, states, v2; `functions/` admin-user-action, delete-account, send-reminders |
-| `apps/user/src` (53) | business/reportData, business/share, help/search, lib/drafts, lib/fieldErrors, lib/install, lib/outbox, lib/redirect, report/csv, sw/push |
+| `apps/user/src` (53) | business/reportData, business/share, help/search, lib/drafts, lib/fieldErrors, lib/install, lib/redirect, report/csv, sw/push, sync (queue, runner, store, outbox migration, undo patch, overlays) |
 | `packages/i18n/src` (11) | parity, usage, help-copy |
 | `packages/ui/test` (16) | components |
 | `apps/admin/src` (5) | lib/searchHints |
@@ -1873,10 +1907,10 @@ reloaded fresh).
 | Admin (4.18) | FR-ADM-01…14 | BR-FMT-06 | `admin.spec.ts`, `admin-session.spec.ts`, `admin-states.spec.ts`, `api/functions/admin-user-action.test.ts`, `sql/60_admin_support` |
 | Feature flags (4.19) | FR-FLAG-01…04 | — | `api/settings.test.ts`, `business.spec.ts`, `help.spec.ts`, `tour.spec.ts`, `sql/40_admin_and_calcs` |
 | Events (4.21) | FR-EV-01…08 | BR-EV-01…04 | `events.spec.ts`, `events-fake.spec.ts`, `spend-edit.spec.ts`, `nav.spec.ts`, `core/events.test.ts`, `api/events.test.ts`, `spend/eventExport.test.ts`, `sql/99c_events` |
-| Offline and PWA (4.20) | FR-ONB-09/10, FR-PWA-01…03 | — | `pwa.spec.ts`, `states-offline.spec.ts`, `user/install.test.ts`, `user/push.test.ts` |
+| Offline and PWA (4.20) | FR-ONB-09/10, FR-PWA-01…08 | — | `pwa.spec.ts`, `states-offline.spec.ts`, `offline-*.spec.ts`, `sync-problems.spec.ts`, `user/sync/*.test.ts`, `user/install.test.ts`, `user/push.test.ts` |
 | Design system (3.1) | FR-UX-01…11 | — | `design-system.spec.ts`, `more.spec.ts`, `a11y.spec.ts`, `fit-sweep.spec.ts`, `ui/components.test.tsx` |
 | Screen states (3.1.4) | SS-01…10 | — | `states-*.spec.ts`, `empty.spec.ts`, admin `admin-states.spec.ts` |
-| Data (5) | DR-01…10 | — | `sql/*`, `api/sample.test.ts`, `user/outbox.test.ts`, `user/drafts.test.ts` |
+| Data (5) | DR-01…10 | — | `sql/*`, `api/sample.test.ts`, `user/sync/store.test.ts`, `user/drafts.test.ts` |
 | Non-functional (6) | NFR-PERF, SEC, REL, PWA, A11Y, USE, DEV, LOC, PRIV, MNT, OPS | — | as listed in §6 |
 
 Every FR in `REQUIREMENTS.md` §3 appears above by ID: NAV 01–11, AUTH 01–34, ONB 01–15, HOME 01–19,
@@ -2024,6 +2058,7 @@ The F redesign added no migration and changed no Edge Function, so it needed onl
 | 20 Dec | Redesign design stage: directions A–F; owner chose **F · Midnight Minimal**. `PROJECT_ARCHIVE.md`, `REQUIREMENTS.md`, `UI_UX_SPEC.md`, HANDOFF update. |
 | 20–21 Dec | **F redesign built** on `redesign-f`: tokens, Urbanist, pill buttons, lime main button, line icons in tiles; five tabs and the More page (drawer removed); Home in three blocks with the overview moved to Debts; sign-in card, category icons, navy app icon and theme colour; admin sign-in and loading screen; sample loaders called directly; review fixes (navy text on lime in dark, help copy for the new Home); Load sample data busy state; crawler reloads each screen. Applied to the owner's repos. This SRS written (21 Dec). |
 | 22 Dec | **Events, Edit spend, Split in the bar** built on `claude/events`: `spend_events` and `expenses.event_id` (migration `20261222000100_events`), the Events section and event page with PDF / CSV, the Event field on Add an expense, Edit spend, and the bar Home · Spend · Debts · Business · Split · More (Split left More; Events added there). Not yet applied by the owner. |
+| 24 Dec | **Offline sync** built on `claude/glass-undo`: every save is instant and syncs in the background through one IndexedDB queue; Split and Business queue too; clashes on shared items go to **More › Sync** ("Couldn't sync": Keep mine, Try again, Discard); only an approved list needs the internet. Migrations `20261224000100_offline_sync_personal`, `20261224000200_offline_sync_shared` (§4.20, FR-PWA-02, 04–08). |
 
 ---
 

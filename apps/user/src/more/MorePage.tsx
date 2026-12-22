@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { avatarUrl, savingsTabVisible } from '@dft/api';
+import { savingsTabVisible } from '@dft/api';
 import { Avatar, DrawerItem, DrawerRow, Icon, PageTitle, Tag } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
-import { supabase } from '../lib/supabase';
 import { isStandalone } from '../lib/sw';
 import { InstallSheet } from '../app/Install';
+import { useSync } from '../sync/SyncProvider';
+import { usePhoto } from '../sync/usePhoto';
+import { useSignOutWarning } from '../sync/useSignOutWarning';
 import { BusinessDrawerItem } from '../business/DrawerItem';
 import { CurrencySheet, DeleteAccountSheet, LangSwitch } from './DrawerSheets';
 import styles from './MorePage.module.css';
@@ -23,9 +25,12 @@ export function MorePage() {
   const [delOpen, setDelOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const name = profile?.fullName ?? '';
-  const photo = supabase && profile ? avatarUrl(supabase, profile.avatarPath) : null;
+  const photo = usePhoto(profile);
   const adminUrl = import.meta.env.VITE_ADMIN_APP_URL as string | undefined;
   const go = (to: string) => () => nav(to);
+  const { problems, waiting } = useSync();
+  // Changes not synced yet stay on this phone for this user: say so before signing out.
+  const out = useSignOutWarning(() => void signOut().then(() => nav('/signin', { replace: true })));
 
   return (
     <section aria-label={t('nav_more')}>
@@ -135,6 +140,23 @@ export function MorePage() {
           chevron
           onClick={go('/data')}
         />
+        <DrawerItem
+          icon="check"
+          label={t('sync_more')}
+          sub={
+            problems.length === 1
+              ? t('sync_problems_1')
+              : problems.length
+                ? t('sync_problems_n', { n: problems.length })
+                : waiting === 1
+                  ? t('sync_waiting_1')
+                  : waiting
+                    ? t('sync_waiting_n', { n: waiting })
+                    : t('sync_empty')
+          }
+          chevron
+          onClick={go('/sync')}
+        />
         <DrawerItem icon="password" label={t('pr_cpw')} chevron onClick={go('/password')} />
         {!isStandalone() && (
           <DrawerItem
@@ -162,11 +184,12 @@ export function MorePage() {
       </div>
 
       <div className={styles.end}>
-        <button
-          type="button"
-          className={styles.signout}
-          onClick={() => void signOut().then(() => nav('/signin', { replace: true }))}
-        >
+        {out.warning && (
+          <p className="small" role="alert">
+            {out.warning}
+          </p>
+        )}
+        <button type="button" className={styles.signout} onClick={out.tap}>
           <Icon name="signout" size={20} />
           {t('signout')}
         </button>

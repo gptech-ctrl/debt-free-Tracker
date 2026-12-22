@@ -7,6 +7,7 @@ import { useI18n } from './i18n';
 import { errorKey } from './errors';
 import { useAuth } from '../auth/AuthProvider';
 import { useSheetsOptional } from '../debts/sheets';
+import { useSignOutWarning } from '../sync/useSignOutWarning';
 import styles from './loader.module.css';
 
 /** The parts of a TanStack query result the loader needs. */
@@ -113,12 +114,10 @@ function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
   const nav = useNavigate();
   const kind = errorKind(error);
   // A session that ended keeps drafts and comes back here after signing in; no access signs out.
-  const again = () =>
-    // An ended session: the sign-out itself saves this screen and goes to sign-in; navigating
-    // here first would save the wrong screen.
-    kind === 'session'
-      ? void expire()
-      : void signOut().then(() => nav('/signin', { replace: true }));
+  const out = useSignOutWarning(() => void signOut().then(() => nav('/signin', { replace: true })));
+  // An ended session: the sign-out itself saves this screen and goes to sign-in; navigating
+  // here first would save the wrong screen.
+  const again = () => (kind === 'session' ? void expire() : out.tap());
   return (
     <div role="alert">
       <EmptyState
@@ -126,6 +125,11 @@ function LoadFailed({ error, retry }: { error: unknown; retry: () => void }) {
         actions={
           kind === 'denied' || kind === 'session' ? (
             <>
+              {out.warning && (
+                <p className="small" role="alert">
+                  {out.warning}
+                </p>
+              )}
               <Button variant="primary" onClick={again}>
                 {t(kind === 'denied' ? 'ld_signin_again' : 'ld_signin')}
               </Button>

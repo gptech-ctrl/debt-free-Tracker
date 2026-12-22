@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Link,
   NavLink,
@@ -9,15 +9,9 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import { formatDate, formatDayMonth, startOfDay } from '@dft/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { formatDate, formatDayMonth, startOfDay, toLocalISODate } from '@dft/core';
 import {
-  copyProject,
-  deleteProject,
   markSeen,
-  removeIncome,
-  saveProfitIncome,
-  setProjectStatus,
   usesPercent,
   type BillRecord,
   type OrderRecord,
@@ -29,10 +23,10 @@ import {
   ButtonRow,
   ChipGroup,
   Columns,
-  ConfirmButton,
   EmptyState,
   Fab,
   FabMenu,
+  Field,
   List,
   Panel,
   Row,
@@ -47,18 +41,17 @@ import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../auth/AuthProvider';
-import { incomesKey, partnerName, useIncomes, useProjects, useRefreshBiz } from './data';
+import { SyncTag } from '../sync/SyncTag';
+import { useSync } from '../sync/SyncProvider';
+import { partnerName, useBizActions, useIncomes, useProjects, useRefreshBiz } from './data';
 import { BizSheetsProvider } from './sheets';
 import { InvoiceBuilder, InvoiceView } from './InvoiceBuilder';
 import { whatsappUrl } from './share';
 import { copyOrShow } from '../lib/copy';
-import { useActivityText, useBizRun, useBizSheets, useYou } from './hooks';
+import { useActivityText, useBizSheets, useYou } from './hooks';
 import dstyles from '../debts/debts.module.css';
 import { Reports } from './Reports';
 import styles from './business.module.css';
-
-const db = () => supabase!;
 
 export function BusinessPage() {
   return (
@@ -134,6 +127,7 @@ function Home() {
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {p.row.is_sample && <Tag tone="mute">{t('bz_sample')}</Tag>}
           {p.closed && <Tag tone="mute">{t('bz_closed')}</Tag>}
+          <SyncTag id={p.id} inLink />
         </div>
         <div className="small muted">
           {t('bz_spent', { amt: formatMoney(s.expenses) })} ·{' '}
@@ -604,6 +598,7 @@ function Expenses({ p }: { p: ProjectRecord }) {
                 right={
                   <span className={styles.billRight}>
                     <span className="num">{formatMoney(Number(e.amount))}</span>
+                    <SyncTag id={e.id} />
                     {e.status === 'paid' ? (
                       <Tag tone="ok">{t('bl_tag_paid')}</Tag>
                     ) : (
@@ -659,6 +654,7 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
   const nav = useNavigate();
   const toast = useToast();
   const docs = o.invoices.filter((d) => !d.replaced_by);
+  const sync = useSync();
   const b = p.business;
   const remindText = t('bz_wa_remind', {
     name: o.customer_name,
@@ -681,6 +677,7 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {!cancelled && o.paid > 0 && o.due > 0 && <Tag tone="red">{t('bl_part_paid')}</Tag>}
           <Tag tone={tone}>{t(`bz_s_${o.status}` as Key)}</Tag>
+          <SyncTag id={o.id} />
         </span>
       </div>
       {o.delivery_date && !cancelled && o.status !== 'delivered' && (
@@ -745,7 +742,8 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
         <div className={styles.docs} aria-label={t('bz_saved_list')}>
           {docs.map((d) => (
             <Link key={d.id} to={`/business/${p.id}/doc/${d.id}`}>
-              {d.kind === 'receipt' ? '🧾' : '📄'} {d.number ?? t('bz_no_number')}
+              {d.kind === 'receipt' ? '🧾' : '📄'}{' '}
+              {d.number ?? t(sync.stateOf(d.id) ? 'inv_no_pending' : 'bz_no_number')}
             </Link>
           ))}
         </div>
@@ -920,18 +918,11 @@ function Products({ p }: { p: ProjectRecord }) {
 // ---------------------------------------------------------------- my profit as income (§6.6)
 function IncomePanel({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
-  const run = useBizRun();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
+  const act = useBizActions();
   const incQ = useIncomes();
   const share = Math.round((myLine(p)?.share ?? 0) * 100) / 100;
   const cur = incQ.data?.find((x) => x.bpt_project_id === p.id);
-  const done = () => qc.invalidateQueries({ queryKey: incomesKey(uid) });
-  const add = () =>
-    void run(async () => {
-      await saveProfitIncome(db(), p.id, share, p.row.name, startOfDay(), cur);
-      await done();
-    });
+  const add = () => void act.saveIncome(p, cur, share, toLocalISODate(startOfDay()));
   if (!incQ.data) return null;
   return (
     <Panel title={share > 0 ? t('bz_inc_h', { amt: formatMoney(share) }) : undefined}>
@@ -953,15 +944,7 @@ function IncomePanel({ p }: { p: ProjectRecord }) {
                 {t('bz_inc_update', { amt: formatMoney(share) })}
               </Button>
             )}
-            <Button
-              size="sm"
-              onClick={() =>
-                void run(async () => {
-                  await removeIncome(db(), cur.id);
-                  await done();
-                }, 'toast_deleted')
-              }
-            >
+            <Button size="sm" onClick={() => void act.removeIncome(p, cur)}>
               {t('bz_inc_remove')}
             </Button>
           </div>
@@ -983,6 +966,7 @@ function Settle({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
   const you = useYou();
   const { open } = useBizSheets();
+  const sync = useSync();
   const s = p.summary;
   const nm = (id: string) => p.partners.find((m) => m.id === id)?.display_name ?? '?';
   const line = (x: { from: string; to: string; amount: number }) =>
@@ -991,6 +975,9 @@ function Settle({ p }: { p: ProjectRecord }) {
       : x.to === p.me
         ? t('bz_pays_you', { from: nm(x.from), amt: formatMoney(x.amount) })
         : t('bz_pays', { from: nm(x.from), to: nm(x.to), amt: formatMoney(x.amount) });
+  // A copy still waiting to sync has only my partner row: its shares and income aren't right yet.
+  if (sync.list().some((o) => o.kind === 'biz.project.copy' && o.creates.includes(p.id)))
+    return <p className="muted">{t('sync_tag')}</p>;
   return (
     <Columns>
       <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
@@ -1081,14 +1068,60 @@ function Settle({ p }: { p: ProjectRecord }) {
 }
 
 // ---------------------------------------------------------------- settings
+/** Deleting a project takes everything with it, so the owner types its name first. */
+function DeleteProject({ p }: { p: ProjectRecord }) {
+  const { t } = useI18n();
+  const act = useBizActions();
+  const nav = useNavigate();
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Opened by Delete project: the name field is the next thing to do.
+  useEffect(() => nameRef.current?.focus(), []);
+  const same = typed.trim().toLowerCase() === p.row.name.trim().toLowerCase();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!same || busy) return;
+        setBusy(true);
+        void act.deleteProject(p).then((ok) => {
+          setBusy(false);
+          if (ok) nav('/business');
+        });
+      }}
+    >
+      <h3 className={styles.label}>{t('bz_delete_h')}</h3>
+      <p className="small muted">{t('bz_delete_p')}</p>
+      <Field label={t('bz_name')}>
+        <input
+          ref={nameRef}
+          type="text"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={80}
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+        />
+      </Field>
+      <ButtonRow>
+        <Button variant="danger" type="submit" disabled={!same || busy}>
+          {t('bz_delete')}
+        </Button>
+      </ButtonRow>
+    </form>
+  );
+}
+
 function Settings({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
   const you = useYou();
   const { open } = useBizSheets();
-  const run = useBizRun();
+  const act = useBizActions();
   const nav = useNavigate();
-  const uid = useAuth().session?.user.id ?? '';
   const text = useActivityText();
+  const [deleting, setDeleting] = useState(false);
   const rule =
     p.row.split_mode === 'fixed'
       ? `${t('bz_r_fixed')} (${t(p.row.rest_mode === 'percent' ? 'bz_r_percent' : 'bz_r_equal')})`
@@ -1111,7 +1144,7 @@ function Settings({ p }: { p: ProjectRecord }) {
             <span>{t('bz_rule')}</span>
             <span>{rule}</span>
           </div>
-          {p.isOwner && !p.closed && (
+          {!p.closed && (
             <ButtonRow>
               <Button onClick={() => open({ k: 'project', id: p.id })}>{t('bz_proj_edit')}</Button>
             </ButtonRow>
@@ -1153,45 +1186,25 @@ function Settings({ p }: { p: ProjectRecord }) {
           <ButtonRow>
             <Button
               onClick={() =>
-                void (async () => {
-                  let id = '';
-                  const ok = await run(async () => {
-                    id = await copyProject(
-                      db(),
-                      p,
-                      t('bz_copy_name', { name: p.row.name }).slice(0, 80),
-                      uid,
-                    );
-                  }, 'bz_copy_done');
-                  if (ok && id) nav(`/business/${id}/settings`);
-                })()
+                void act
+                  .copyProject(p, t('bz_copy_name', { name: p.row.name }).slice(0, 80))
+                  .then((id) => id && nav(`/business/${id}/settings`))
               }
             >
               {t('bz_copy')}
             </Button>
             {p.isOwner &&
               (p.closed ? (
-                <Button onClick={() => void run(() => setProjectStatus(db(), p.id, 'active'))}>
-                  {t('bz_reopen')}
-                </Button>
+                <Button onClick={() => void act.setStatus(p, 'active')}>{t('bz_reopen')}</Button>
               ) : (
                 <Button onClick={() => open({ k: 'close', p: p.id })}>{t('bz_close')}</Button>
               ))}
-            {p.isOwner && (
-              <ConfirmButton
-                confirmLabel={t('bz_delete_h')}
-                onConfirm={() =>
-                  void run(() => deleteProject(db(), p), 'bz_deleted').then(
-                    (ok) => ok && nav('/business'),
-                  )
-                }
-              >
-                {t('bz_delete')}
-              </ConfirmButton>
+            {p.isOwner && !deleting && (
+              <Button onClick={() => setDeleting(true)}>{t('bz_delete')}</Button>
             )}
           </ButtonRow>
           <p className="small muted">{t('bz_copy_p')}</p>
-          {p.isOwner && <p className="small muted">{t('bz_delete_p')}</p>}
+          {p.isOwner && deleting && <DeleteProject p={p} />}
         </Panel>
       </div>
       <Panel title={t('bz_activity')}>

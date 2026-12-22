@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { debtFields, debtFormToRow, saveCardBill } from '../src/index';
+import {
+  CARD_BILL_FIELDS,
+  DEBT_FIELDS,
+  debtFields,
+  debtFormToRow,
+  debtRecord,
+  debtToForm,
+  saveCardBill,
+} from '../src/index';
 
 describe('debtFormToRow', () => {
   it('requires the marked fields', () => {
@@ -10,7 +18,13 @@ describe('debtFormToRow', () => {
     });
   });
   it('checks due day, rate and negatives', () => {
-    const base = { type: 'card' as const, name: 'HDFC', limit: '100000', balance: '5000' };
+    const base = {
+      type: 'card' as const,
+      name: 'HDFC',
+      limit: '100000',
+      balance: '5000',
+      statementDay: '20',
+    };
     expect(debtFormToRow({ ...base, dueDay: '32' })).toMatchObject({ error: 'err_day' });
     expect(debtFormToRow({ ...base, dueDay: '5', rate: '61' })).toMatchObject({
       error: 'err_rate',
@@ -64,7 +78,6 @@ describe('debtFormToRow', () => {
     expect(r).toMatchObject({ ok: true, row: { lender: 'HDFC Bank', statement_day: 20 } });
     expect(debtFormToRow({ ...card, statementDay: '0' })).toMatchObject({ error: 'err_day' });
     expect(debtFormToRow({ ...card, statementDay: '32' })).toMatchObject({ error: 'err_day' });
-    expect(debtFormToRow(card)).toMatchObject({ ok: true, row: { statement_day: null } });
   });
 });
 
@@ -88,20 +101,66 @@ describe('saveCardBill', () => {
   });
 });
 
-describe('a new credit card', () => {
-  const card = { type: 'card' as const, name: 'Millennia', limit: '100000', dueDay: '5' };
-  it('needs only its details: no current bill, but the statement date', () => {
-    expect(debtFields('card', 'add').map(([k]) => k)).not.toContain('balance');
-    expect(debtFields('card', 'add').map(([k]) => k)).not.toContain('minDue');
-    expect(debtFormToRow(card, 'add')).toEqual({
-      ok: false,
-      error: 'err_req',
-      field: 'statementDay',
-    });
-    const r = debtFormToRow({ ...card, statementDay: '18' }, 'add');
+describe('the credit card form (Add = Edit)', () => {
+  const card = {
+    type: 'card' as const,
+    name: 'Millennia',
+    limit: '100000',
+    statementDay: '18',
+    dueDay: '5',
+  };
+  it('is one list: details, then the optional bill details', () => {
+    expect(DEBT_FIELDS.card).toEqual([
+      ['name', true],
+      ['lender', false],
+      ['limit', true],
+      ['statementDay', true],
+      ['dueDay', true],
+      ['rate', false],
+      ['notes', false],
+      ['balance', false],
+      ['minDue', false],
+    ]);
+    expect(debtFields('card')).toBe(DEBT_FIELDS.card);
+    expect([...CARD_BILL_FIELDS]).toEqual(['balance', 'minDue']);
+  });
+  it('needs the statement day', () => {
+    const { statementDay: _, ...old } = card;
+    expect(debtFormToRow(old)).toEqual({ ok: false, error: 'err_req', field: 'statementDay' });
+  });
+  it('a blank current bill is 0', () => {
+    const r = debtFormToRow(card);
     expect(r.ok && r.row).toMatchObject({ balance: 0, min_due: null, statement_day: 18 });
   });
-  it('editing keeps the current bill fields', () => {
-    expect(debtFields('card', 'edit').map(([k]) => k)).toContain('balance');
+  it('the minimum due cannot be more than the current bill', () => {
+    expect(debtFormToRow({ ...card, balance: '500', minDue: '600' })).toEqual({
+      ok: false,
+      error: 'err_min',
+      field: 'minDue',
+    });
+    const r = debtFormToRow({ ...card, balance: '500', minDue: '500' });
+    expect(r.ok && r.row).toMatchObject({ balance: 500, min_due: 500 });
+  });
+});
+
+describe('editing a paid-down card', () => {
+  it('prefills a minimum due above the bill as the bill, so Save does not refuse it', () => {
+    const row = {
+      id: 'c1',
+      user_id: 'u1',
+      type: 'card',
+      name: 'Regalia',
+      balance: 300,
+      min_due: 600,
+      credit_limit: 200000,
+      statement_day: 20,
+      due_day: 5,
+      closed: false,
+      is_sample: false,
+      created_at: '2026-01-01T00:00:00Z',
+    } as never;
+    const f = debtToForm(debtRecord(row, []));
+    expect([f.balance, f.minDue]).toEqual(['300', '300']);
+    expect(debtFormToRow(f)).toMatchObject({ ok: true, row: { balance: 300, min_due: 300 } });
   });
 });

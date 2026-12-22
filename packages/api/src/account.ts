@@ -12,6 +12,14 @@ export interface ProfileInput {
   annualIncome: number | null;
 }
 
+/** The profiles columns a profile save writes (the email is Supabase Auth's). */
+export const profileRow = (p: ProfileInput) => ({
+  full_name: p.fullName.trim(),
+  phone: p.phone,
+  dob: p.dob,
+  annual_income: p.annualIncome,
+});
+
 /**
  * Save profile fields. A changed email goes through Supabase Auth, which sends a confirmation
  * to the new address; the profiles row follows once it is confirmed.
@@ -22,15 +30,7 @@ export async function updateProfile(
   currentEmail: string,
   p: ProfileInput,
 ): Promise<AuthResult> {
-  const { error } = await client
-    .from('profiles')
-    .update({
-      full_name: p.fullName.trim(),
-      phone: p.phone,
-      dob: p.dob,
-      annual_income: p.annualIncome,
-    })
-    .eq('id', userId);
+  const { error } = await client.from('profiles').update(profileRow(p)).eq('id', userId);
   if (error) return error.code === '23505' ? fail('err_taken_mobile') : authError(error);
   if (p.email !== currentEmail) {
     const r = await client.auth.updateUser({ email: p.email });

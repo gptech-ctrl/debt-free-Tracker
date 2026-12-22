@@ -15,8 +15,10 @@ import {
   type InvoiceData,
   type OrderStatus,
 } from '@dft/core';
-import type { DftClient } from './client';
-import type { Json, Tables, TablesUpdate } from './database.types';
+import { isDuplicateId, withStatus, type DftClient } from './client';
+import type { Json, Tables } from './database.types';
+import { casDelete, casUpdate, insertShared, type Parent } from './cas';
+import type { Saved } from './split';
 
 export type ProjectRow = Tables<'bpt_projects'>;
 export type PartnerRow = Tables<'bpt_partners'>;
@@ -130,6 +132,8 @@ export interface ProjectRecord {
   /** Newest first. */
   activity: ActivityRow[];
   business: BusinessDetails;
+  /** The details' version (`bpt_business.updated_at`); null until they are first saved. */
+  businessAt: string | null;
   /** This user's partner id. */
   me: string | null;
   isOwner: boolean;
@@ -156,6 +160,7 @@ export interface ProjectRows {
   invoices: InvoiceRow[];
   activity: ActivityRow[];
   business: Json | null;
+  businessAt?: string | null;
 }
 
 const n = (v: unknown) => Number(v) || 0;
@@ -264,7 +269,10 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
       .map((e) => {
         const pays = (r.billPayments ?? [])
           .filter((x) => x.expense_id === e.id)
-          .sort((a, b) => a.paid_on.localeCompare(b.paid_on));
+          .sort(
+            (a, b) =>
+              a.paid_on.localeCompare(b.paid_on) || a.created_at.localeCompare(b.created_at),
+          );
         const bill = {
           amount: n(e.amount),
           payments: pays.map((x) => ({ amount: n(x.amount), paidBy: x.paid_by })),
@@ -287,6 +295,7 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     invoices: [...r.invoices].sort((a, b) => b.created_at.localeCompare(a.created_at)),
     activity,
     business: businessFromJson(r.business),
+    businessAt: r.businessAt ?? null,
     me: mine?.id ?? null,
     isOwner: mine?.role === 'owner',
     closed: r.project.status === 'closed',
@@ -298,8 +307,9 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
   };
 }
 
-const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
-  if (r.error) throw r.error;
+const onProject = (id: string): Parent => ({ table: 'bpt_projects', id });
+const must = <T>(r: { data: T; error: unknown; status?: number }): NonNullable<T> => {
+  if (r.error) throw withStatus(r);
   return r.data as NonNullable<T>;
 };
 
@@ -331,6 +341,7 @@ export async function fetchProjects(client: DftClient, uid: string): Promise<Pro
     .map((project) => {
       const os = by(orders, project.id);
       const oid = new Set(os.map((x) => x.id));
+      const details = (must(biz) ?? []).find((b) => b.project_id === project.id);
       return projectFromRows(
         {
           project,
@@ -344,7 +355,8 @@ export async function fetchProjects(client: DftClient, uid: string): Promise<Pro
           payouts: by(must(po), project.id),
           invoices: by(must(inv) as InvoiceRow[], project.id),
           activity: by(must(act), project.id),
-          business: (must(biz) ?? []).find((b) => b.project_id === project.id)?.data ?? null,
+          business: details?.data ?? null,
+          businessAt: details?.updated_at ?? null,
         },
         uid,
       );
@@ -406,180 +418,118 @@ const inviteOf = (p: PartnerDraft) => inviteFields(p.invite);
 export const inviteText = (m: { invite_email: string | null; invite_phone: string | null }) =>
   m.invite_email ?? m.invite_phone ?? '';
 
-export async function createProject(
+const projectRow = (d: ProjectDraft) => ({
+  name: d.name.trim(),
+  description: d.description?.trim() || null,
+  ...(d.startDate ? { start_date: d.startDate } : {}),
+  end_date: d.endDate || null,
+  split_mode: d.mode,
+  rest_mode: d.restMode,
+});
+
+/** The partners a project form sends, as they are stored (`me` is `ownerPartner`). */
+export const projectPartnerRows = (d: ProjectDraft, ownerPartner: string) =>
+  d.partners
+    .filter((p) => p.me || p.name.trim())
+    .map((p) => ({
+      id: p.me ? ownerPartner : p.id,
+      display_name: p.name.trim(),
+      ...inviteOf(p),
+      ...partnerFields(p),
+    }));
+/**
+ * Create or edit a project and its partners in one step (owner only). Every partner carries
+ * the id the phone made for it; the owner's own row (`me`) is `ownerPartner`. Partners left
+ * out are removed. `base`: the project's `updated_at` when the form opened (null: new, or
+ * "Keep mine").
+ */
+export async function saveProject(
   client: DftClient,
-  d: ProjectDraft,
-  uid: string,
-  isSample = false,
-): Promise<string> {
-  const proj = must(
-    await client
-      .from('bpt_projects')
-      .insert({
-        name: d.name.trim(),
-        description: d.description?.trim() || null,
-        start_date: d.startDate || undefined,
-        end_date: d.endDate || null,
-        split_mode: d.mode,
-        rest_mode: d.restMode,
-        is_sample: isSample,
-      })
-      .select('id')
-      .single(),
-  );
-  const me = d.partners.find((p) => p.me);
-  if (me)
-    must(
-      await client
-        .from('bpt_partners')
-        .update(partnerFields(me))
-        .eq('project_id', proj.id)
-        .eq('user_id', uid),
-    );
-  const others = d.partners.filter((p) => !p.me && p.name.trim());
-  if (others.length)
-    must(
-      await client.from('bpt_partners').insert(
-        others.map((p) => ({
-          project_id: proj.id,
-          display_name: p.name.trim(),
-          ...inviteOf(p),
-          ...partnerFields(p),
-        })),
-      ),
-    );
-  return proj.id;
+  x: {
+    id: string;
+    draft: ProjectDraft;
+    ownerPartner: string;
+    base: string | null;
+    isSample?: boolean;
+  },
+): Promise<Saved> {
+  const r = await client.rpc('bpt_save_project', {
+    p_id: x.id,
+    p_project: { ...projectRow(x.draft), is_sample: !!x.isSample },
+    p_owner_partner: x.ownerPartner,
+    p_partners: projectPartnerRows(x.draft, x.ownerPartner),
+    p_base: x.base as string,
+  });
+  return must(r) as unknown as Saved;
 }
 
-/** A partner in an expense, payment or payout can't be removed. */
+/** A partner in an expense, bill payment, order payment or payout can't be removed. */
 export const partnerUsed = (p: ProjectRecord, id: string) =>
-  p.expenses.some((e) => e.paid_by === id) ||
+  p.expenses.some((e) => e.paid_by === id || e.pays.some((x) => x.paid_by === id)) ||
   p.payments.some((x) => x.received_by === id) ||
   p.payouts.some((x) => x.from_partner === id || x.to_partner === id);
 
-export async function updateProject(
+export async function setProjectStatus(
   client: DftClient,
-  p: ProjectRecord,
-  d: ProjectDraft,
+  id: string,
+  status: 'active' | 'closed',
+  base: string | null = null,
+): Promise<string> {
+  return casUpdate(client, 'bpt_projects', id, base, { status });
+}
+
+/** Delete a project (checked against `base`), then its receipt files. */
+export async function deleteProject(
+  client: DftClient,
+  id: string,
+  receipts: readonly string[],
+  base: string | null = null,
 ): Promise<void> {
-  must(
-    await client
-      .from('bpt_projects')
-      .update({
-        name: d.name.trim(),
-        description: d.description?.trim() || null,
-        start_date: d.startDate || p.row.start_date,
-        end_date: d.endDate || null,
-        split_mode: d.mode,
-        rest_mode: d.restMode,
-      })
-      .eq('id', p.id),
-  );
-  const keep = new Set(d.partners.filter((x) => x.id).map((x) => x.id));
-  for (const m of p.partners)
-    if (m.role !== 'owner' && !keep.has(m.id) && !partnerUsed(p, m.id))
-      must(await client.from('bpt_partners').delete().eq('id', m.id));
-  for (const x of d.partners) {
-    const cur = x.id ? p.partners.find((m) => m.id === x.id) : undefined;
-    if (!cur) {
-      if (!x.name.trim()) continue;
-      must(
-        await client.from('bpt_partners').insert({
-          project_id: p.id,
-          display_name: x.name.trim(),
-          ...inviteOf(x),
-          ...partnerFields(x),
-        }),
-      );
-      continue;
-    }
-    const upd: TablesUpdate<'bpt_partners'> = {};
-    const f = partnerFields(x);
-    if (Number(cur.share_pct) !== f.share_pct) upd.share_pct = f.share_pct;
-    if (Number(cur.fixed_fee) !== f.fixed_fee) upd.fixed_fee = f.fixed_fee;
-    if (!cur.user_id) {
-      if (x.name.trim() && x.name.trim() !== cur.display_name) upd.display_name = x.name.trim();
-      const inv = inviteOf(x);
-      if ((cur.invite_email ?? null) !== inv.invite_email) upd.invite_email = inv.invite_email;
-      if ((cur.invite_phone ?? null) !== inv.invite_phone) upd.invite_phone = inv.invite_phone;
-    }
-    if (Object.keys(upd).length)
-      must(await client.from('bpt_partners').update(upd).eq('id', cur.id));
-  }
+  await casDelete(client, 'bpt_projects', id, base);
+  if (receipts.length) await client.storage.from('bpt-receipts').remove([...receipts]);
 }
 
-export async function setProjectStatus(client: DftClient, id: string, status: 'active' | 'closed') {
-  must(await client.from('bpt_projects').update({ status }).eq('id', id));
-}
-
-export async function deleteProject(client: DftClient, p: ProjectRecord): Promise<void> {
-  const paths = p.expenses.map((e) => e.receipt_path).filter((x): x is string => !!x);
-  if (paths.length) await client.storage.from('bpt-receipts').remove(paths);
-  must(await client.from('bpt_projects').delete().eq('id', p.id));
-}
-
-/** Same split rule, partners, products and business details; no money entries. */
+/** A new project `newId`, with the same split rule, partners, products and business details. */
 export async function copyProject(
   client: DftClient,
-  p: ProjectRecord,
+  fromId: string,
+  newId: string,
   name: string,
-  uid: string,
-): Promise<string> {
-  const meRow = p.partners.find((x) => x.id === p.me);
-  const id = await createProject(
-    client,
-    {
-      name,
-      description: p.row.description ?? '',
-      mode: p.row.split_mode as ProjectDraft['mode'],
-      restMode: p.row.rest_mode as ProjectDraft['restMode'],
-      partners: p.partners.map((x) =>
-        x.id === meRow?.id
-          ? {
-              name: x.display_name,
-              invite: '',
-              sharePct: Number(x.share_pct),
-              fixedFee: Number(x.fixed_fee),
-              me: true,
-            }
-          : {
-              name: x.display_name,
-              invite: inviteText(x),
-              sharePct: Number(x.share_pct),
-              fixedFee: Number(x.fixed_fee),
-            },
-      ),
-    },
-    uid,
-  );
-  if (p.products.length)
-    must(
-      await client.from('bpt_products').insert(
-        p.products.map((x) => ({
-          project_id: id,
-          name: x.name,
-          price: x.price,
-          unit_cost: x.unit_cost,
-          spec: x.spec,
-          sort: x.sort,
-        })),
-      ),
-    );
-  if (p.business.name || p.business.logo || p.business.bank.on || p.business.upi.on)
-    await saveBusiness(client, id, p.business);
-  return id;
+  ownerPartner: string,
+): Promise<Saved> {
+  const r = await client.rpc('bpt_copy_project', {
+    p_from: fromId,
+    p_id: newId,
+    p_name: name.trim(),
+    p_owner_partner: ownerPartner,
+  });
+  return must(r) as unknown as Saved;
 }
 
 export async function markSeen(client: DftClient, projectId: string): Promise<void> {
   must(await client.rpc('bpt_mark_seen', { p_project: projectId }));
 }
 
-export async function saveBusiness(client: DftClient, projectId: string, b: BusinessDetails) {
-  must(
+/** The id a queued change uses for a project's business details (one row per project). */
+export const businessKey = (projectId: string) => `${projectId}:business`;
+
+/** Business details; with a `base`, only if nobody changed them since. Answers the new version. */
+export async function saveBusiness(
+  client: DftClient,
+  projectId: string,
+  b: BusinessDetails,
+  base: string | null = null,
+): Promise<string> {
+  const data = b as unknown as Json;
+  if (base)
+    return casUpdate(client, 'bpt_business', projectId, base, { data }, onProject(projectId));
+  return must(
     await client
       .from('bpt_business')
-      .upsert({ project_id: projectId, data: b as unknown as Json }, { onConflict: 'project_id' }),
-  );
+      .upsert({ project_id: projectId, data }, { onConflict: 'project_id' })
+      .select('updated_at')
+      .single(),
+  ).updated_at;
 }
 
 // ---------------------------------------------------------------- products
@@ -594,20 +544,31 @@ export async function saveProduct(
   client: DftClient,
   projectId: string,
   d: ProductDraft,
-  id?: string,
-  sort = 0,
-) {
+  id: string,
+  o: { isNew: boolean; base?: string | null; sort?: number },
+): Promise<string> {
   const row = {
     name: d.name.trim(),
     price: d.price,
     unit_cost: d.cost,
     spec: d.spec?.trim() || null,
   };
-  if (id) must(await client.from('bpt_products').update(row).eq('id', id));
-  else must(await client.from('bpt_products').insert({ ...row, project_id: projectId, sort }));
+  return o.isNew
+    ? insertShared(client, 'bpt_products', {
+        ...row,
+        id,
+        project_id: projectId,
+        sort: o.sort ?? 0,
+      })
+    : casUpdate(client, 'bpt_products', id, o.base ?? null, row, onProject(projectId));
 }
-export async function deleteProduct(client: DftClient, id: string) {
-  must(await client.from('bpt_products').delete().eq('id', id));
+export async function deleteProduct(
+  client: DftClient,
+  id: string,
+  projectId: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_products', id, base, onProject(projectId));
 }
 
 // ---------------------------------------------------------------- expenses
@@ -627,72 +588,112 @@ export interface BizExpenseDraft {
   supplier: string;
   /** Pay by (optional). */
   due: string | null;
-  /** A payment to save with the bill (paid in full or part paid); null = not paid yet. */
-  pay: BillPayDraft | null;
+  /**
+   * A payment to save with the bill (paid in full or part paid); null = none. A new payment gets
+   * an id made on the phone; the bill's own payment keeps its id and is updated.
+   */
+  pay: (BillPayDraft & { id: string }) | null;
 }
 const money = (x: number) => Math.round(x * 100) / 100;
-/** Save a bill and its first payment in one database call. */
+/** The bill row as it is stored, for the save and for telling our own landed send apart. */
+export const billRow = (d: BizExpenseDraft) => ({
+  title: d.title.trim(),
+  amount: money(d.amount),
+  spent_on: d.date,
+  category: d.category,
+  is_personal: d.personal,
+  receipt_path: d.receipt ?? '',
+  supplier: d.supplier.trim().slice(0, 80),
+  due_date: d.due ?? '',
+});
+/**
+ * Save a bill and its first payment in one database call. `isNew`: create bill `id` (a repeat
+ * is a no-op); otherwise edit it, checked against `base` (null: no check). `payBase`: the version
+ * of the bill's own payment the edit started from, checked the same way (gone counts as changed).
+ */
 export async function saveBizExpense(
   client: DftClient,
   projectId: string,
   d: BizExpenseDraft,
-  id?: string,
-): Promise<string> {
+  id: string,
+  o: { isNew: boolean; base?: string | null; payBase?: string | null },
+): Promise<Saved & { pay_updated_at?: string | null }> {
   const r = await client.rpc('bpt_save_expense', {
     p_project: projectId,
-    p_id: id ?? null,
-    p_expense: {
-      title: d.title.trim(),
-      amount: money(d.amount),
-      spent_on: d.date,
-      category: d.category,
-      is_personal: d.personal,
-      receipt_path: d.receipt ?? '',
-      supplier: d.supplier.trim().slice(0, 80),
-      due_date: d.due ?? '',
-    },
+    p_id: id,
+    p_expense: billRow(d),
     p_payment: d.pay
       ? {
+          id: d.pay.id,
           amount: money(d.pay.amount),
           paid_by: d.pay.paidBy,
           mode: d.pay.mode,
           paid_on: d.pay.date,
+          ...(o.payBase ? { base: o.payBase } : {}),
         }
       : null,
+    p_new: o.isNew,
+    p_base: o.base ?? null,
   } as never);
-  return must(r) as unknown as string;
+  return must(r) as unknown as Saved & { pay_updated_at?: string | null };
 }
+const billPayRow = (d: BillPayDraft) => ({
+  amount: money(d.amount),
+  paid_by: d.paidBy,
+  mode: d.mode,
+  paid_on: d.date,
+});
 export async function payBill(
   client: DftClient,
   projectId: string,
   expenseId: string,
+  id: string,
   d: BillPayDraft,
-) {
-  must(
-    await client.from('bpt_expense_payments').insert({
-      project_id: projectId,
-      expense_id: expenseId,
-      amount: money(d.amount),
-      paid_by: d.paidBy,
-      mode: d.mode,
-      paid_on: d.date,
-    }),
-  );
+): Promise<string> {
+  return insertShared(client, 'bpt_expense_payments', {
+    id,
+    project_id: projectId,
+    expense_id: expenseId,
+    ...billPayRow(d),
+  });
 }
 /** Change one payment of a bill: used when a bill paid in full in one go is edited. */
-export async function updateBillPayment(client: DftClient, id: string, d: BillPayDraft) {
-  must(
-    await client
-      .from('bpt_expense_payments')
-      .update({ amount: money(d.amount), paid_by: d.paidBy, mode: d.mode, paid_on: d.date })
-      .eq('id', id),
+export async function updateBillPayment(
+  client: DftClient,
+  id: string,
+  d: BillPayDraft,
+  projectId?: string,
+  base: string | null = null,
+): Promise<string> {
+  return casUpdate(
+    client,
+    'bpt_expense_payments',
+    id,
+    base,
+    billPayRow(d),
+    projectId ? onProject(projectId) : undefined,
   );
 }
-export async function deleteBillPayment(client: DftClient, id: string) {
-  must(await client.from('bpt_expense_payments').delete().eq('id', id));
+export async function deleteBillPayment(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(
+    client,
+    'bpt_expense_payments',
+    id,
+    base,
+    projectId ? onProject(projectId) : undefined,
+  );
 }
-export async function deleteBizExpense(client: DftClient, e: BizExpenseRow) {
-  must(await client.from('bpt_expenses').delete().eq('id', e.id));
+export async function deleteBizExpense(
+  client: DftClient,
+  e: Pick<BizExpenseRow, 'id' | 'project_id' | 'receipt_path'>,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_expenses', e.id, base, onProject(e.project_id));
   if (e.receipt_path) await client.storage.from('bpt-receipts').remove([e.receipt_path]);
 }
 
@@ -704,20 +705,23 @@ export const RECEIPT_TYPES: Record<string, 'jpg' | 'png' | 'webp' | 'pdf'> = {
 };
 export const RECEIPT_MAX = 2 * 1024 * 1024;
 
-/** Upload a receipt to the project's private folder; returns its path. */
-export async function uploadReceipt(
-  client: DftClient,
-  projectId: string,
-  file: Blob,
-): Promise<string> {
+/** Where a new receipt for the project goes; chosen on the phone, so its upload can queue. */
+export function receiptPath(projectId: string, file: Blob, id: string): string {
   const ext = RECEIPT_TYPES[file.type];
   if (!ext || file.size > RECEIPT_MAX) throw new Error('bad_file');
-  const path = `${projectId}/${crypto.randomUUID()}.${ext}`;
+  return `${projectId}/${id}.${ext}`;
+}
+/** Upload a receipt to `path` in the project's private folder; already there counts as done. */
+export async function uploadReceipt(client: DftClient, path: string, file: Blob): Promise<void> {
   const { error } = await client.storage
     .from('bpt-receipts')
     .upload(path, file, { contentType: file.type, upsert: false });
-  if (error) throw error;
-  return path;
+  const x = (error ?? {}) as { statusCode?: string | number; message?: string };
+  if (
+    error &&
+    !(String(x.statusCode) === '409' || /already exists|duplicate/i.test(x.message ?? ''))
+  )
+    throw error;
 }
 export async function removeReceipt(client: DftClient, path: string) {
   await client.storage.from('bpt-receipts').remove([path]);
@@ -750,26 +754,22 @@ export interface OrderDraft {
   notes: string;
   lines: LineDraft[];
 }
-export async function saveOrder(
-  client: DftClient,
-  projectId: string,
-  d: OrderDraft,
-  id?: string,
-): Promise<string> {
-  const row = {
-    customer_name: d.name.trim(),
-    customer_phone: d.phone.trim() || null,
-    customer_email: d.email.trim() || null,
-    customer_address: d.address.trim() || null,
-    order_date: d.date,
-    delivery_date: d.deliver || null,
-    status: d.status,
-    discount: d.discount || 0,
-    delivery_charge: d.delivery || 0,
-    notes: d.notes.trim() || null,
-  };
-  // One database call: the order and its items are saved together or not at all.
-  const lines = d.lines
+/** The order row as it is stored, for the save and for telling our own landed send apart. */
+export const orderRow = (d: OrderDraft) => ({
+  customer_name: d.name.trim(),
+  customer_phone: d.phone.trim() || null,
+  customer_email: d.email.trim() || null,
+  customer_address: d.address.trim() || null,
+  order_date: d.date,
+  delivery_date: d.deliver || null,
+  status: d.status,
+  discount: d.discount || 0,
+  delivery_charge: d.delivery || 0,
+  notes: d.notes.trim() || null,
+});
+/** An order's items, as they are stored. */
+export const orderLineRows = (d: OrderDraft) =>
+  d.lines
     .filter((l) => l.name.trim() && l.qty > 0)
     .map((l) => ({
       product_id: l.productId,
@@ -778,20 +778,50 @@ export async function saveOrder(
       unit_price: l.price,
       unit_cost: l.cost,
     }));
-  return must(
-    await client.rpc('bpt_save_order', {
-      p_project: projectId,
-      p_id: (id ?? null) as string,
-      p_order: row,
-      p_lines: lines,
-    }),
-  ) as string;
+/**
+ * Save an order and its items in one database call. `isNew`: create order `id` (a repeat is a
+ * no-op); otherwise edit it, checked against `base` (null: no check).
+ */
+export async function saveOrder(
+  client: DftClient,
+  projectId: string,
+  d: OrderDraft,
+  id: string,
+  o: { isNew: boolean; base?: string | null },
+): Promise<Saved> {
+  const r = await client.rpc('bpt_save_order', {
+    p_project: projectId,
+    p_id: id,
+    p_order: orderRow(d),
+    p_lines: orderLineRows(d),
+    p_new: o.isNew,
+    p_base: (o.base ?? null) as string,
+  });
+  return must(r) as unknown as Saved;
 }
-export async function setOrderStatus(client: DftClient, id: string, status: OrderStatus) {
-  must(await client.from('bpt_orders').update({ status }).eq('id', id));
+export async function setOrderStatus(
+  client: DftClient,
+  id: string,
+  status: OrderStatus,
+  projectId?: string,
+  base: string | null = null,
+): Promise<string> {
+  return casUpdate(
+    client,
+    'bpt_orders',
+    id,
+    base,
+    { status },
+    projectId ? onProject(projectId) : undefined,
+  );
 }
-export async function deleteOrder(client: DftClient, id: string) {
-  must(await client.from('bpt_orders').delete().eq('id', id));
+export async function deleteOrder(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_orders', id, base, projectId ? onProject(projectId) : undefined);
 }
 
 export interface Customer {
@@ -834,8 +864,9 @@ export async function saveBizPayment(
   client: DftClient,
   projectId: string,
   d: BizPaymentDraft,
-  id?: string,
-) {
+  id: string,
+  o: { isNew: boolean; base?: string | null },
+): Promise<string> {
   const row = {
     order_id: d.orderId,
     amount: d.amount,
@@ -843,11 +874,17 @@ export async function saveBizPayment(
     received_by: d.receivedBy,
     mode: d.mode,
   };
-  if (id) must(await client.from('bpt_payments').update(row).eq('id', id));
-  else must(await client.from('bpt_payments').insert({ ...row, project_id: projectId }));
+  return o.isNew
+    ? insertShared(client, 'bpt_payments', { ...row, id, project_id: projectId })
+    : casUpdate(client, 'bpt_payments', id, o.base ?? null, row, onProject(projectId));
 }
-export async function deleteBizPayment(client: DftClient, id: string) {
-  must(await client.from('bpt_payments').delete().eq('id', id));
+export async function deleteBizPayment(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_payments', id, base, projectId ? onProject(projectId) : undefined);
 }
 export interface PayoutDraft {
   from: string;
@@ -860,8 +897,9 @@ export async function savePayout(
   client: DftClient,
   projectId: string,
   d: PayoutDraft,
-  id?: string,
-) {
+  id: string,
+  o: { isNew: boolean; base?: string | null },
+): Promise<string> {
   const row = {
     from_partner: d.from,
     to_partner: d.to,
@@ -869,11 +907,17 @@ export async function savePayout(
     paid_on: d.date,
     mode: d.mode,
   };
-  if (id) must(await client.from('bpt_payouts').update(row).eq('id', id));
-  else must(await client.from('bpt_payouts').insert({ ...row, project_id: projectId }));
+  return o.isNew
+    ? insertShared(client, 'bpt_payouts', { ...row, id, project_id: projectId })
+    : casUpdate(client, 'bpt_payouts', id, o.base ?? null, row, onProject(projectId));
 }
-export async function deletePayout(client: DftClient, id: string) {
-  must(await client.from('bpt_payouts').delete().eq('id', id));
+export async function deletePayout(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_payouts', id, base, projectId ? onProject(projectId) : undefined);
 }
 
 // ---------------------------------------------------------------- invoices
@@ -886,6 +930,8 @@ export interface SaveInvoiceArgs {
   number: string;
   data: InvoiceData;
   replaces: string | null;
+  /** Made on the phone: a repeat answers with the invoice (and number) the first send made. */
+  id: string;
 }
 export async function saveInvoice(
   client: DftClient,
@@ -902,6 +948,7 @@ export async function saveInvoice(
       p_auto: !typed && a.data.showNumber,
       p_data: a.data as unknown as Json,
       p_replaces: a.replaces as string,
+      p_id: a.id,
     }),
   ) as { id: string; number: string | null };
   return r;
@@ -910,31 +957,43 @@ export async function fetchInvoiceData(client: DftClient, id: string): Promise<I
   const r = must(await client.from('bpt_invoices').select('data').eq('id', id).single());
   return r.data as unknown as InvoiceData;
 }
-export async function deleteInvoice(client: DftClient, id: string) {
-  must(await client.from('bpt_invoices').delete().eq('id', id));
+export async function deleteInvoice(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_invoices', id, base, projectId ? onProject(projectId) : undefined);
 }
 
 // ---------------------------------------------------------------- one-off income
 export async function fetchIncomes(client: DftClient): Promise<IncomeRow[]> {
   return must(await client.from('incomes').select('*').order('received_on')) ?? [];
 }
-/** Add (or update) this project's profit share as income dated today. */
+/** Add (`isNew`) or update income `id`: this project's profit share, dated `receivedOn`. */
 export async function saveProfitIncome(
   client: DftClient,
-  projectId: string,
-  amount: number,
-  source: string,
-  today: Date,
-  existing?: IncomeRow,
+  i: {
+    id: string;
+    isNew: boolean;
+    projectId: string;
+    amount: number;
+    source: string;
+    receivedOn: string;
+  },
+  userId?: string,
 ) {
   const row = {
-    amount,
-    source: source.slice(0, 80),
-    received_on: toLocalISODate(today),
-    bpt_project_id: projectId,
+    amount: i.amount,
+    source: i.source.slice(0, 80),
+    received_on: i.receivedOn,
+    bpt_project_id: i.projectId,
   };
-  if (existing) must(await client.from('incomes').update(row).eq('id', existing.id));
-  else must(await client.from('incomes').insert(row));
+  if (!i.isNew) return void must(await client.from('incomes').update(row).eq('id', i.id));
+  const r = await client
+    .from('incomes')
+    .insert({ ...row, id: i.id, ...(userId ? { user_id: userId } : {}) });
+  if (!isDuplicateId(r.error)) must(r);
 }
 export async function removeIncome(client: DftClient, id: string) {
   must(await client.from('incomes').delete().eq('id', id));
@@ -1022,21 +1081,23 @@ export async function loadSampleBusiness(client: DftClient, today: Date): Promis
   const uid = (await client.auth.getUser()).data.user?.id;
   if (!uid) return;
   const s = plumCakeSample(today);
-  const pid = await createProject(
-    client,
-    {
+  const pid = crypto.randomUUID();
+  await saveProject(client, {
+    id: pid,
+    ownerPartner: crypto.randomUUID(),
+    base: null,
+    isSample: true,
+    draft: {
       name: s.name,
       mode: 'percent',
       restMode: 'equal',
       startDate: toLocalISODate(dueOn(today.getFullYear(), today.getMonth(), 1)),
       partners: [
         { name: '', invite: '', sharePct: 50, fixedFee: 0, me: true },
-        { name: 'Riya', invite: '', sharePct: 50, fixedFee: 0 },
+        { id: crypto.randomUUID(), name: 'Riya', invite: '', sharePct: 50, fixedFee: 0 },
       ],
     },
-    uid,
-    true,
-  );
+  });
   const partners = must(
     await client.from('bpt_partners').select('*').eq('project_id', pid).order('created_at'),
   );
@@ -1049,52 +1110,71 @@ export async function loadSampleBusiness(client: DftClient, today: Date): Promis
       client,
       pid,
       { name: p.name, price: p.price, cost: p.cost, spec: p.spec },
-      undefined,
-      i,
+      crypto.randomUUID(),
+      { isNew: true, sort: i },
     );
   const prods = must(
     await client.from('bpt_products').select('*').eq('project_id', pid).order('sort'),
   );
   for (const e of s.expenses)
-    await saveBizExpense(client, pid, {
-      title: e.title,
-      amount: e.amount,
-      date: e.date,
-      category: e.category,
-      personal: false,
-      receipt: null,
-      supplier: '',
-      due: null,
-      pay: { amount: e.amount, paidBy: ids[e.by]!, mode: null, date: e.date },
-    });
+    await saveBizExpense(
+      client,
+      pid,
+      {
+        title: e.title,
+        amount: e.amount,
+        date: e.date,
+        category: e.category,
+        personal: false,
+        receipt: null,
+        supplier: '',
+        due: null,
+        pay: {
+          id: crypto.randomUUID(),
+          amount: e.amount,
+          paidBy: ids[e.by]!,
+          mode: null,
+          date: e.date,
+        },
+      },
+      crypto.randomUUID(),
+      { isNew: true },
+    );
   for (const o of s.orders) {
-    const oid = await saveOrder(client, pid, {
-      name: o.name,
-      phone: o.phone ?? '',
-      email: '',
-      address: o.address ?? '',
-      date: o.date,
-      deliver: o.deliver ?? null,
-      status: o.status,
-      discount: 0,
-      delivery: 0,
-      notes: '',
-      lines: o.lines.map(([pi, qty]) => ({
-        productId: prods[pi]?.id ?? null,
-        name: s.products[pi]!.name,
-        qty,
-        price: s.products[pi]!.price,
-        cost: s.products[pi]!.cost,
-      })),
-    });
+    const oid = crypto.randomUUID();
+    await saveOrder(
+      client,
+      pid,
+      {
+        name: o.name,
+        phone: o.phone ?? '',
+        email: '',
+        address: o.address ?? '',
+        date: o.date,
+        deliver: o.deliver ?? null,
+        status: o.status,
+        discount: 0,
+        delivery: 0,
+        notes: '',
+        lines: o.lines.map(([pi, qty]) => ({
+          productId: prods[pi]?.id ?? null,
+          name: s.products[pi]!.name,
+          qty,
+          price: s.products[pi]!.price,
+          cost: s.products[pi]!.cost,
+        })),
+      },
+      oid,
+      { isNew: true },
+    );
     for (const [amount, by, date] of o.payments)
-      await saveBizPayment(client, pid, {
-        orderId: oid,
-        amount,
-        date,
-        receivedBy: ids[by]!,
-        mode: null,
-      });
+      await saveBizPayment(
+        client,
+        pid,
+        { orderId: oid, amount, date, receivedBy: ids[by]!, mode: null },
+        crypto.randomUUID(),
+        { isNew: true },
+      );
   }
 }
 export async function clearSampleBusiness(client: DftClient): Promise<void> {

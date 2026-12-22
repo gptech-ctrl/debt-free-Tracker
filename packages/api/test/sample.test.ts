@@ -16,7 +16,7 @@ describe('sampleDebts', () => {
   });
 });
 
-/** A stand-in client that answers every call with rows that have ids, and records each table. */
+/** A stand-in client that answers every call with rows that have ids, and records each table or rpc. */
 function recordingClient() {
   const tables: string[] = [];
   let n = 0;
@@ -41,7 +41,7 @@ function recordingClient() {
     {},
     {
       get: (_t, k) =>
-        k === 'from'
+        k === 'from' || k === 'rpc'
           ? (t: string) => {
               tables.push(t);
               return chain();
@@ -59,6 +59,6 @@ describe('loadSample', () => {
     await loadSample(client as never, new Date(2026, 11, 7));
     expect(tables).toEqual(expect.arrayContaining(['debts', 'investments', 'goals']));
     expect(tables).toContain('split_groups');
-    expect(tables).toContain('bpt_projects');
+    expect(tables).toContain('bpt_save_project');
   });
 });

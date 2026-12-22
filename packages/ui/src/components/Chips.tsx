@@ -25,17 +25,29 @@ export function ChipGroup<T extends string>({
   onChange,
   label,
   className,
+  disabled,
+  describedBy,
 }: {
   options: readonly ChipOption<T>[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   className?: string;
+  /** Every chip disabled (a read-only form). */
+  disabled?: boolean;
+  /** Id of a note that explains the chips, e.g. why they are locked. */
+  describedBy?: string;
 }) {
   return (
     <div role="group" aria-label={label} className={cx(styles.chips, className)}>
       {options.map((o) => (
-        <Chip key={o.value} pressed={o.value === value} onClick={() => onChange(o.value)}>
+        <Chip
+          key={o.value}
+          pressed={o.value === value}
+          disabled={disabled}
+          aria-describedby={describedBy}
+          onClick={() => onChange(o.value)}
+        >
           {o.label}
         </Chip>
       ))}

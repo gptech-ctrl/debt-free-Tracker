@@ -1,24 +1,16 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { startOfDay, toLocalISODate } from '@dft/core';
 import {
-  deleteGoal,
-  deleteInvestment,
   fetchGoals,
   fetchInvestments,
   fetchSavingsSettings,
-  insertGoal,
-  insertInvestment,
-  markInvestmentPaid,
-  restoreGoal,
-  restoreInvestment,
-  saveSavingsSettings,
-  setInvestmentStopped,
-  unmarkInvestmentPaid,
-  updateGoal,
-  updateInvestment,
   type GoalRecord,
+  type InvestmentPaymentRow,
   type InvestmentRecord,
+  type OpKind,
+  type OpPayloads,
   type SavingsSettings,
+  withTrackFrom,
 } from '@dft/api';
 import type { Key } from '@dft/i18n';
 import { useToast } from '@dft/ui';
@@ -26,6 +18,13 @@ import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { errorKey } from '../lib/errors';
+import { newId } from '../sync/ids';
+import { useOverlaid } from '../sync/overlay';
+import '../sync/overlays/investments';
+import '../sync/overlays/goals';
+import { takeOverSettingsSave } from '../sync/overlays/savingsSettings';
+import { useSync } from '../sync/SyncProvider';
+import { undoPatch } from '../sync/undoPatch';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -34,166 +33,228 @@ const db = () => {
 
 export function useInvestments() {
   const uid = useAuth().session?.user.id;
-  return useQuery({
+  const q = useQuery({
     queryKey: ['investments', uid],
     queryFn: () => fetchInvestments(db(), uid!),
     enabled: !!uid,
   });
+  // With the changes still waiting on this phone shown over it.
+  return { ...q, data: useOverlaid('investments', q.data) };
 }
 
 export function useGoals() {
   const uid = useAuth().session?.user.id;
-  return useQuery({
+  const q = useQuery({
     queryKey: ['goals', uid],
     queryFn: () => fetchGoals(db(), uid!),
     enabled: !!uid,
   });
+  return { ...q, data: useOverlaid('goals', q.data) };
 }
 
-/** Mark a tracked investment due paid, with Undo (§11.6). */
-export function useMarkInvestmentPaid() {
+const today = () => toLocalISODate(startOfDay());
+
+/** Kept on this phone and sent in the background; null only if the phone couldn't keep it. */
+function useKeep() {
   const { t } = useI18n();
   const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
-  const refresh = () => qc.invalidateQueries({ queryKey: ['investments', uid] });
-  return async (x: InvestmentRecord, dueKey: string) => {
-    try {
-      const id = await markInvestmentPaid(
-        db(),
-        x.id,
-        dueKey,
-        x.amount,
-        toLocalISODate(startOfDay()),
-      );
-      await refresh();
-      toast.show(t('toast_paid'), {
-        onUndo: () => void unmarkInvestmentPaid(db(), id).then(refresh),
-      });
-    } catch (e) {
+  const sync = useSync();
+  const keep = <K extends OpKind>(
+    kind: K,
+    payload: OpPayloads[K],
+    o: Parameters<typeof sync.enqueue>[2],
+  ) =>
+    sync.enqueue(kind, payload, o).catch((e: unknown) => {
       toast.show(t(errorKey(e)));
-    }
+      return null;
+    });
+  /** A change to investment or goal `x`; waits on it if it was added offline. */
+  const change = <K extends OpKind>(
+    kind: K,
+    payload: OpPayloads[K],
+    x: { id: string; name: string },
+    amount?: number,
+  ) =>
+    keep(kind, payload, {
+      rows: [x.id],
+      needs: [x.id],
+      label: { area: 'savings', title: x.name, amount },
+    });
+  /** Undo: take the change back if it hasn't been sent, otherwise send the opposite one. */
+  const undo = (opId: string, back: () => unknown) => () => void (sync.cancel(opId) || back());
+  return { t, toast, sync, keep, change, undo };
+}
+
+/** Mark a tracked investment due paid, with Undo (§11.6). Shows at once; syncs in the background. */
+export function useMarkInvestmentPaid() {
+  const { t, toast, keep, undo } = useKeep();
+  return async (x: InvestmentRecord, dueKey: string) => {
+    const id = newId();
+    const o = {
+      rows: [id, x.id],
+      needs: [x.id],
+      label: { area: 'savings' as const, title: x.name, amount: x.amount },
+    };
+    const op = await keep(
+      'investmentPayment.mark',
+      { id, investmentId: x.id, dueDate: dueKey, amount: x.amount, paidOn: today() },
+      o,
+    );
+    if (!op) return;
+    toast.show(t('toast_paid'), {
+      onUndo: undo(op.id, () => keep('investmentPayment.unmark', { id }, o)),
+    });
   };
 }
 
 // ---------------------------------------------------------------- mutations with Undo (§11.2)
 export function useSavingsActions() {
-  const { t } = useI18n();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
-  const refresh = (k: 'investments' | 'goals') => qc.invalidateQueries({ queryKey: [k, uid] });
-  const run = async (
-    k: 'investments' | 'goals',
-    fn: () => Promise<unknown>,
-    msg: Key,
-    undo?: () => Promise<unknown>,
-  ) => {
-    try {
-      await fn();
-      await refresh(k);
-      toast.show(t(msg), undo ? { onUndo: () => void undo().then(() => refresh(k)) } : undefined);
-      return true;
-    } catch (e) {
-      toast.show(t(errorKey(e)));
-      return false;
-    }
+  const { t, toast, sync, keep, change, undo } = useKeep();
+  /** Shows `msg` with Undo once `op` is kept; false if the phone couldn't keep it. */
+  const done = async (op: Promise<{ id: string } | null>, msg: Key, back: () => unknown) => {
+    const o = await op;
+    if (!o) return false;
+    toast.show(t(msg), { onUndo: undo(o.id, back) });
+    return true;
   };
-  const today = () => toLocalISODate(startOfDay());
-  const strip = <R extends { id: string; user_id: string; created_at: string; updated_at: string }>(
-    r: R,
-  ) => {
-    const { id: _i, user_id: _u, created_at: _c, updated_at: _p, ...rest } = r;
-    return rest;
+  /** Payments whose mark couldn't sync aren't put back by Undo of a delete. */
+  const synced = (x: InvestmentRecord) => {
+    const stuck = new Set(sync.problems.flatMap((o) => o.rows));
+    return x.paymentRows.filter((p) => !stuck.has(p.id));
   };
+  const label = (x: { name: string }, amount: number) => ({
+    area: 'savings' as const,
+    title: x.name,
+    amount,
+  });
   return {
-    addInvestment: (row: Parameters<typeof insertInvestment>[1]) => {
-      let id = '';
-      return run(
-        'investments',
-        async () => (id = (await insertInvestment(db(), row)).id),
+    addInvestment: (row: OpPayloads['investment.add']['row']) => {
+      const id = newId();
+      const x = { id, name: row.name };
+      return done(
+        keep(
+          'investment.add',
+          { id, row: withTrackFrom(row, new Date()) },
+          { rows: [id], creates: [id], label: { area: 'savings', title: row.name } },
+        ),
         'ok_inv_added',
-        () => deleteInvestment(db(), id),
+        () => change('investment.delete', { id }, x),
       );
     },
-    editInvestment: (x: InvestmentRecord, row: Partial<InvestmentRecord['row']>) =>
-      run(
-        'investments',
-        () => updateInvestment(db(), x.id, row),
+    editInvestment: (x: InvestmentRecord, patch: Partial<InvestmentRecord['row']>) => {
+      const before = undoPatch(x.row, patch);
+      return done(
+        change('investment.update', { id: x.id, patch }, { id: x.id, name: patch.name ?? x.name }),
         'toast_saved',
-        () => updateInvestment(db(), x.id, strip(x.row)),
-      ),
+        () => change('investment.update', { id: x.id, patch: before }, x),
+      );
+    },
     removeInvestment: (x: InvestmentRecord) =>
-      run(
-        'investments',
-        () => deleteInvestment(db(), x.id),
-        'toast_deleted',
-        () => restoreInvestment(db(), x),
+      done(change('investment.delete', { id: x.id }, x), 'toast_deleted', () =>
+        change('investment.undoDelete', { id: x.id, row: x.row, payments: synced(x) }, x),
       ),
     stopInvestment: (x: InvestmentRecord, stop: boolean) =>
-      run(
-        'investments',
-        () => setInvestmentStopped(db(), x.id, stop, today()),
+      done(
+        change('investment.setStopped', { id: x.id, stopped: stop, today: today() }, x),
         'toast_saved',
-        () => setInvestmentStopped(db(), x.id, !stop, today()),
+        () => change('investment.setStopped', { id: x.id, stopped: !stop, today: today() }, x),
       ),
-    addGoal: (row: Parameters<typeof insertGoal>[1]) => {
-      let id = '';
-      return run(
-        'goals',
-        async () => (id = (await insertGoal(db(), row)).id),
-        'ok_goal_added',
-        () => deleteGoal(db(), id),
+    /** Change a payment's amount and paid-on date; its due stays. Undo puts the old ones back. */
+    editInvestmentPayment: (
+      x: InvestmentRecord,
+      p: InvestmentPaymentRow,
+      amount: number,
+      paidOn: string,
+    ) => {
+      const o = { rows: [p.id, x.id], needs: [x.id], label: label(x, amount) };
+      const back = { id: p.id, amount: Number(p.amount ?? x.amount), paidOn: p.paid_on };
+      return done(
+        keep('investmentPayment.update', { id: p.id, amount, paidOn }, o),
+        'toast_saved',
+        () => keep('investmentPayment.update', back, o),
       );
     },
-    editGoal: (g: GoalRecord, row: Partial<GoalRecord['row']>) =>
-      run(
-        'goals',
-        () => updateGoal(db(), g.id, row),
+    /** Take a payment off (the due is open again). Undo records it again, as it was. */
+    deleteInvestmentPayment: (x: InvestmentRecord, p: InvestmentPaymentRow) => {
+      const amount = Number(p.amount ?? x.amount);
+      const o = { rows: [p.id, x.id], needs: [x.id], label: label(x, amount) };
+      return done(keep('investmentPayment.unmark', { id: p.id }, o), 'toast_deleted', () =>
+        keep(
+          'investmentPayment.mark',
+          { id: p.id, investmentId: x.id, dueDate: p.due_date, amount, paidOn: p.paid_on },
+          o,
+        ),
+      );
+    },
+    addGoal: (row: OpPayloads['goal.add']['row']) => {
+      const id = newId();
+      const g = { id, name: row.name };
+      return done(
+        keep(
+          'goal.add',
+          { id, row },
+          { rows: [id], creates: [id], label: { area: 'savings', title: row.name } },
+        ),
+        'ok_goal_added',
+        () => change('goal.delete', { id }, g),
+      );
+    },
+    editGoal: (g: GoalRecord, patch: Partial<GoalRecord['row']>) => {
+      const before = undoPatch(g.row, patch);
+      return done(
+        change('goal.update', { id: g.id, patch }, { id: g.id, name: patch.name ?? g.name }),
         'toast_saved',
-        () => updateGoal(db(), g.id, strip(g.row)),
-      ),
+        () => change('goal.update', { id: g.id, patch: before }, g),
+      );
+    },
     removeGoal: (g: GoalRecord) =>
-      run(
-        'goals',
-        () => deleteGoal(db(), g.id),
-        'toast_deleted',
-        () => restoreGoal(db(), g),
+      done(change('goal.delete', { id: g.id }, g), 'toast_deleted', () =>
+        change('goal.undoDelete', { id: g.id, row: g.row }, g),
       ),
-    setGoalDone: (g: GoalRecord, done: boolean) =>
-      run(
-        'goals',
-        () => updateGoal(db(), g.id, { achieved: done }),
-        'toast_saved',
-        () => updateGoal(db(), g.id, { achieved: !done }),
+    setGoalDone: (g: GoalRecord, achieved: boolean) =>
+      done(change('goal.update', { id: g.id, patch: { achieved } }, g), 'toast_saved', () =>
+        change('goal.update', { id: g.id, patch: { achieved: !achieved } }, g),
       ),
   };
 }
 
+/** The screen each saved part belongs to, named as its tab is. */
+const PART_LABEL: Record<string, Key> = {
+  budget: 'w_budget',
+  retirement: 'w_retire',
+  npv: 'w_compare',
+};
+
 /** Budget, retirement and NPV inputs, saved to user_settings (debounced by callers). */
 export function useSavingsSettings() {
   const uid = useAuth().session?.user.id;
-  const qc = useQueryClient();
-  const { t } = useI18n();
-  const toast = useToast();
-  const key = ['savings-settings', uid];
+  const { t, keep } = useKeep();
+  const sync = useSync();
   const q = useQuery({
-    queryKey: key,
+    queryKey: ['savings-settings', uid],
     queryFn: () => fetchSavingsSettings(db(), uid!),
     enabled: !!uid,
   });
+  const data = useOverlaid('savings-settings', q.data);
   const save = (patch: Partial<Omit<SavingsSettings, 'lastTab'>> & { lastTab?: string }) => {
-    const prev = qc.getQueryData<SavingsSettings>(key);
-    if (prev) qc.setQueryData(key, { ...prev, ...patch });
     const { lastTab, ...rest } = patch;
-    void saveSavingsSettings(db(), uid!, {
+    // The queue as it is now: a save sent since the last render is not taken over again.
+    const next = takeOverSettingsSave(sync.list(), uid!, {
       ...rest,
       ...(lastTab ? { last_savings_tab: lastTab } : {}),
-    }).catch((e: unknown) => {
-      // Put back what is really saved, and say why the change didn't stick.
-      void qc.invalidateQueries({ queryKey: key });
-      toast.show(t(errorKey(e)));
+    });
+    const parts = Object.keys(next.patch).flatMap((k) => (PART_LABEL[k] ? [t(PART_LABEL[k])] : []));
+    // Kept first, then the one it takes over is dropped, so the screen never shows neither.
+    void keep(
+      'savingsSettings.save',
+      { userId: uid!, patch: next.patch },
+      {
+        rows: [uid!],
+        label: { area: 'savings', title: parts.join(', ') || t('nav_wealth') },
+      },
+    ).then((op) => {
+      if (op && next.replaces) sync.cancel(next.replaces);
     });
   };
-  return { data: q.data, save, query: q };
+  return { data, save, query: { ...q, data } };
 }

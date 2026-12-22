@@ -128,6 +128,6 @@ test('a view-only group and project: everything shows, nothing can be changed', 
   await page.getByRole('button', { name: /Christmas plum cake/ }).click();
   await expect(page.getByText('This project is view-only.', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  for (const name of ['Reopen project', 'Delete project'])
+  for (const name of ['Edit project', 'Reopen project', 'Delete project'])
     await expect(page.getByRole('button', { name })).toHaveCount(0);
 });

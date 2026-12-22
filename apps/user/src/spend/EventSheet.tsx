@@ -1,16 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { startOfDay, toLocalISODate, type EventKind } from '@dft/core';
 import type { EventRecord } from '@dft/api';
-import {
-  Button,
-  ButtonRow,
-  ChipGroup,
-  ConfirmButton,
-  Field,
-  FieldGrid,
-  Sheet,
-  useToast,
-} from '@dft/ui';
+import { ChipGroup, Field, FieldGrid, FormActions, Sheet, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { focusField } from '../lib/fieldErrors';
 import { useEventActions } from './eventsData';
@@ -136,32 +127,24 @@ export function EventSheet({
             />
           </Field>
         </div>
-        <ButtonRow>
-          <Button type="button" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" variant="primary" disabled={busy}>
-            {t(event ? 'evn_save' : 'evn_create')}
-          </Button>
-        </ButtonRow>
-        {event && (
-          <>
-            <p className="small muted">{t('evn_delete_note')}</p>
-            <ConfirmButton
-              confirmLabel={t('del_sure')}
-              onConfirm={() =>
-                void acts.remove(event.id).then((ok) => {
-                  if (!ok) return;
-                  toast.show(t('evn_deleted_ok'));
-                  onClose();
-                  onDeleted?.();
-                })
-              }
-            >
-              {t('evn_delete')}
-            </ConfirmButton>
-          </>
-        )}
+        <FormActions
+          primary={t(event ? 'save_changes' : 'evn_create')}
+          busy={busy}
+          note={event ? t('evn_delete_note') : undefined}
+          onDelete={
+            event
+              ? () =>
+                  void acts.remove(event.id).then((ok) => {
+                    if (!ok) return;
+                    toast.show(t('evn_deleted_ok'));
+                    onClose();
+                    onDeleted?.();
+                  })
+              : undefined
+          }
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
       </form>
     </Sheet>
   );

@@ -1,20 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  deleteEvent,
-  eventErrorKey,
-  fetchEventSpends,
-  fetchEvents,
-  saveEvent,
-  setEventClosed,
-  type EventDraft,
-  type EventRecord,
-} from '@dft/api';
-import { formatDayMonth, parseLocalISODate } from '@dft/core';
+import { useContext } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { fetchEventSpends, fetchEvents, type EventDraft, type EventRecord } from '@dft/api';
+import { MAX_OPEN_EVENTS, formatDayMonth, parseLocalISODate } from '@dft/core';
 import { useToast } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { errorKey } from '../lib/errors';
+import { newId } from '../sync/ids';
+import { OpsContext, useOverlaid } from '../sync/overlay';
+import '../sync/overlays/events';
+import { useOverlaidSpends } from '../sync/overlays/spends';
+import { useSync } from '../sync/SyncProvider';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -31,7 +28,8 @@ export function useEvents() {
     queryFn: () => fetchEvents(db(), uid!),
     enabled: !!uid,
   });
-  return { query, events: query.data ?? [] };
+  // With the changes still waiting on this phone shown over it.
+  return { query, events: useOverlaid('events', query.data) ?? [] };
 }
 
 /** Open events, for "Event" on a new spend. */
@@ -42,42 +40,68 @@ export function useOpenEvents(): EventRecord[] {
 /** Every spend linked to one event. */
 export function useEventSpends(id: string) {
   const uid = useAuth().session?.user.id;
-  return useQuery({
+  // An event made on this phone and not synced yet has no spends on the server to wait for.
+  const madeHere = useContext(OpsContext).some((op) => op.creates.includes(id));
+  const q = useQuery({
     queryKey: [...eventsKey(uid), 'spends', id],
     queryFn: () => fetchEventSpends(db(), id),
     enabled: !!uid && !!id,
+    placeholderData: madeHere ? [] : undefined,
   });
+  return { ...q, data: useOverlaidSpends(q.data, { eventId: id }) };
 }
 
 export function useEventActions() {
   const { t } = useI18n();
   const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
-  // Wait for the events list (a new event's option must exist before it is picked); the
-  // spends refetch (needed after a delete) runs in the background.
-  const refresh = async () => {
-    void qc.invalidateQueries({ queryKey: ['spends', uid] });
-    await qc.invalidateQueries({ queryKey: eventsKey(uid) });
+  const sync = useSync();
+  const { events } = useEvents();
+  const label = (title: string) => ({ area: 'event' as const, title });
+  const name = (id: string) => events.find((e) => e.id === id)?.name ?? '';
+  /** Up to 50 open: says so and answers true when there is no room for one more. */
+  const full = () => {
+    if (events.filter((e) => !e.closed).length < MAX_OPEN_EVENTS) return false;
+    toast.show(t('evn_err_limit'));
+    return true;
   };
-  /** Runs a change; on a refusal says why and answers false. */
-  const run = async <T>(fn: () => Promise<T>): Promise<T | false> => {
+  /** Kept on this phone and sent in the background; false only if the phone couldn't keep it. */
+  const keep = async (f: () => Promise<unknown>): Promise<boolean> => {
     try {
-      const out = await fn();
-      await refresh();
-      return out;
+      await f();
+      return true;
     } catch (e) {
-      toast.show(t(eventErrorKey(e) ?? errorKey(e)));
+      toast.show(t(errorKey(e)));
       return false;
     }
   };
   return {
-    save: (d: EventDraft, id?: string): Promise<string | false> =>
-      run(() => saveEvent(db(), d, id)),
-    setClosed: async (id: string, closed: boolean): Promise<boolean> =>
-      (await run(() => setEventClosed(db(), id, closed))) !== false,
-    remove: async (id: string): Promise<boolean> =>
-      (await run(() => deleteEvent(db(), id))) !== false,
+    save: async (d: EventDraft, id?: string): Promise<string | false> => {
+      if (!id && full()) return false;
+      const eid = id ?? newId();
+      const o = id ? { needs: [eid] } : { creates: [eid] };
+      const ok = await keep(() =>
+        sync.enqueue(
+          'event.save',
+          { id: eid, isNew: !id, draft: d },
+          { rows: [eid], ...o, label: label(d.name.trim()) },
+        ),
+      );
+      return ok ? eid : false;
+    },
+    setClosed: async (id: string, closed: boolean): Promise<boolean> => {
+      if (!closed && full()) return false;
+      return keep(() =>
+        sync.enqueue(
+          'event.setClosed',
+          { id, closed },
+          { rows: [id], needs: [id], label: label(name(id)) },
+        ),
+      );
+    },
+    remove: (id: string): Promise<boolean> =>
+      keep(() =>
+        sync.enqueue('event.delete', { id }, { rows: [id], needs: [id], label: label(name(id)) }),
+      ),
   };
 }
 

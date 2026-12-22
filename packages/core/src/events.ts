@@ -13,6 +13,9 @@ export const EVENT_KINDS = [
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
+/** Open events a person can keep at once (the server refuses more). */
+export const MAX_OPEN_EVENTS = 50;
+
 export interface SpendEvent {
   id: string;
   name: string;

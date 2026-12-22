@@ -1,11 +1,13 @@
 /** Spend events (a label that groups spends into a report); a spend links with expenses.event_id. */
 import type { EventKind, Spend, SpendEvent } from '@dft/core';
-import type { DftClient } from './client';
+import { isDuplicateId, withStatus, type DftClient } from './client';
 import { spendFromRow } from './mappers';
 
 export interface EventRecord extends SpendEvent {
   spent: number;
   count: number;
+  /** The spends on it, so a change waiting on the phone is counted once. */
+  linked: { id: string; amount: number }[];
 }
 export interface EventDraft {
   name: string;
@@ -16,8 +18,8 @@ export interface EventDraft {
   notes: string;
 }
 
-const must = <T>(r: { data: T; error: unknown }): T => {
-  if (r.error) throw r.error;
+const must = <T>(r: { data: T; error: unknown; status?: number }): T => {
+  if (r.error) throw withStatus(r);
   return r.data;
 };
 const money = (n: number) => Math.round(n * 100) / 100;
@@ -32,20 +34,20 @@ export async function fetchEvents(client: DftClient, userId: string): Promise<Ev
       .order('start_date', { ascending: false }),
     client
       .from('expenses')
-      .select('event_id,amount')
+      .select('id,event_id,amount')
       .eq('user_id', userId)
       .not('event_id', 'is', null),
   ]);
-  const totals = new Map<string, { spent: number; count: number }>();
-  for (const x of (must(ex) ?? []) as { event_id: string | null; amount: number }[]) {
+  const linked = new Map<string, { id: string; amount: number }[]>();
+  for (const x of (must(ex) ?? []) as { id: string; event_id: string | null; amount: number }[]) {
     if (!x.event_id) continue;
-    const t = totals.get(x.event_id) ?? { spent: 0, count: 0 };
-    t.spent += Number(x.amount);
-    t.count += 1;
-    totals.set(x.event_id, t);
+    linked.set(x.event_id, [
+      ...(linked.get(x.event_id) ?? []),
+      { id: x.id, amount: Number(x.amount) },
+    ]);
   }
   const out: EventRecord[] = (must(ev) ?? []).map((r) => {
-    const t = totals.get(r.id);
+    const l = linked.get(r.id) ?? [];
     return {
       id: r.id,
       name: r.name,
@@ -55,8 +57,9 @@ export async function fetchEvents(client: DftClient, userId: string): Promise<Ev
       budget: r.budget == null ? null : Number(r.budget),
       notes: r.notes,
       closed: r.closed_at != null,
-      spent: money(t?.spent ?? 0),
-      count: t?.count ?? 0,
+      spent: money(l.reduce((a, x) => a + x.amount, 0)),
+      count: l.length,
+      linked: l,
     };
   });
   return out.sort((a, b) => Number(a.closed) - Number(b.closed));
@@ -76,7 +79,14 @@ export async function fetchEventSpends(client: DftClient, eventId: string): Prom
   return rows.map(spendFromRow);
 }
 
-export async function saveEvent(client: DftClient, d: EventDraft, id?: string): Promise<string> {
+/** A new event (`isNew`) or an edit of event `id`; a repeat of the new one lands once. */
+export async function saveEvent(
+  client: DftClient,
+  d: EventDraft,
+  id: string,
+  isNew: boolean,
+  userId?: string,
+): Promise<void> {
   const row = {
     name: d.name.trim(),
     kind: d.kind,
@@ -85,12 +95,11 @@ export async function saveEvent(client: DftClient, d: EventDraft, id?: string): 
     budget: d.budget ?? null,
     notes: d.notes.trim() ? d.notes.trim() : null,
   };
-  if (id) {
-    must(await client.from('spend_events').update(row).eq('id', id));
-    return id;
-  }
-  const r = must(await client.from('spend_events').insert(row).select('id').single());
-  return (r as { id: string }).id;
+  if (!isNew) return void must(await client.from('spend_events').update(row).eq('id', id));
+  const r = await client
+    .from('spend_events')
+    .insert({ ...row, id, ...(userId ? { user_id: userId } : {}) });
+  if (!isDuplicateId(r.error)) must(r);
 }
 export async function setEventClosed(client: DftClient, id: string, closed: boolean) {
   must(
@@ -102,12 +111,4 @@ export async function setEventClosed(client: DftClient, id: string, closed: bool
 }
 export async function deleteEvent(client: DftClient, id: string) {
   must(await client.from('spend_events').delete().eq('id', id));
-}
-
-/** Why an event change was refused, from the server's hint; null = some other reason. */
-export function eventErrorKey(e: unknown): 'evn_err_limit' | 'evn_err_closed' | null {
-  const hint = (e as { hint?: string } | null)?.hint;
-  if (hint === 'event_limit') return 'evn_err_limit';
-  if (hint === 'event_closed') return 'evn_err_closed';
-  return null;
 }

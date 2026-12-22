@@ -62,11 +62,13 @@ test('offline: data is kept for reading, and + logs an expense', async ({ page, 
 
   await context.setOffline(true);
   await expect(
-    page.getByText(/^You're offline\. Screens you've opened before stay readable/).first(),
+    page.getByText(/^You're offline\. Changes save on this phone/).first(),
   ).toBeVisible();
-  // Offline, + goes straight to logging an expense: the one change that works without internet.
+  // Offline, + opens the same menu: every add saves on the phone and syncs later.
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('dialog').getByLabel('Amount (₹)')).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByRole('button', { name: 'Debt or loan' }),
+  ).toBeVisible();
   await page.keyboard.press('Escape');
   await context.setOffline(false);
   await page.getByRole('button', { name: 'Add', exact: true }).click();

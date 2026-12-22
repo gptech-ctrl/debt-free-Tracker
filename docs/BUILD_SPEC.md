@@ -1014,6 +1014,7 @@ Both apps also need `apple-touch-icon` and `theme-color` meta tags. They're sepa
 - **App shell:** `vite-plugin-pwa` precaches the app shell, with `navigateFallback` = `index.html`. Fonts use stale-while-revalidate.
 - **Data:** TanStack Query is persisted to IndexedDB, so the last data can be read offline.
 - **Offline writes (v1):** writing is disabled while offline. Show the banner "You're offline. You can view your data; changes will work when you're back online."
+- **Offline writes (since 24 Dec 2026, offline sync; replaces the v1 rule above):** every save shows at once and syncs in the background through one per-user queue in IndexedDB (`apps/user/src/sync/`); Split and Business queue too. Own data: the change that reaches the server last wins. Shared items carry the `updated_at` last seen; a clash goes to **More › Sync** ("Couldn't sync": Keep mine, Try again, Discard). Rows show "Waiting to sync". Banner: "You're offline. Changes save on this phone and sync when you're back online." **Online-only** (disabled with "This needs the internet."): sign in and sign up, change password or email, restore, erase all data, delete account, turning on phone notifications, loading or clearing sample data, opening a receipt not on this phone. Invoice numbers are given when the invoice syncs. Full rules: `docs/superpowers/specs/2026-12-24-offline-sync-design.md`.
 - **Updates:** when a new service worker is waiting, show a toast "Update available · Reload".
 
 ---

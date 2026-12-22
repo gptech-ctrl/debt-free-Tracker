@@ -19,4 +19,4 @@ export * from './components/Form';
 export * from './components/DataTable';
 export * from './components/Skeleton';
 export { niceMax } from './chart-math';
-export { useToast, type ToastApi, type ToastOptions } from './toast-context';
+export { TOAST_MS, useToast, type ToastApi, type ToastOptions } from './toast-context';

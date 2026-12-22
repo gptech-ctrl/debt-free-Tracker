@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DftClient } from '../src/client';
 import {
   addTabPayment,
+  fetchTabs,
   insertSpend,
   markRead,
   payBill,
   updateBillPayment,
+  updateTabPayment,
   saveBizExpense,
   saveTab,
   spendFromRow,
@@ -41,6 +43,27 @@ function chain(result: unknown = { data: null, error: null }) {
   return { q, calls };
 }
 
+const purchase = (
+  id: string,
+  amount: number,
+  spentOn: string,
+  note: string | null,
+  createdAt = '2026-12-01T00:00:00Z',
+) => ({
+  ...stamp,
+  created_at: createdAt,
+  id,
+  user_id: 'u',
+  amount,
+  jar: 'needs',
+  category: 'home',
+  note,
+  spent_on: spentOn,
+  paid_with: null,
+  tab_id: 't1',
+  event_id: null,
+});
+
 describe('shop tabs', () => {
   it('builds tab records with totals from rows', () => {
     const tabs = tabsFromRows(
@@ -66,10 +89,7 @@ describe('shop tabs', () => {
           closed_at: '2026-02-01T00:00:00Z',
         },
       ],
-      [
-        { id: 'e1', amount: 30000, spent_on: '2026-11-28', note: 'Paint', tab_id: 't1' },
-        { id: 'e2', amount: 8400, spent_on: '2026-12-06', note: null, tab_id: 't1' },
-      ],
+      [purchase('e1', 30000, '2026-11-28', 'Paint'), purchase('e2', 8400, '2026-12-06', null)],
       [
         {
           ...stamp,
@@ -92,17 +112,61 @@ describe('shop tabs', () => {
     });
     expect(tabs[0]!.summary.history).toHaveLength(3);
     expect(tabs[1]).toMatchObject({ closed: true, summary: { due: 0 } });
+    expect(tabs[0]!.purchases.map((x) => x.id)).toEqual(['e1', 'e2']);
+    expect(tabs[1]).toMatchObject({ purchases: [], firstPurchase: null });
+  });
+  it('fetchTabs reads whole purchase rows; the first purchase is the earliest made', async () => {
+    const tabRow = {
+      ...stamp,
+      id: 't1',
+      user_id: 'u',
+      shop: 'Ravi Paints',
+      purpose: null,
+      clear_by: null,
+      opened_on: '2026-11-28',
+      closed_at: null,
+    };
+    const rows: Record<string, unknown[]> = {
+      credit_tabs: [tabRow],
+      expenses: [
+        purchase('e3', 500, '2026-11-20', null, '2026-12-03T00:00:00Z'),
+        purchase('e2', 300, '2026-12-06', null, '2026-12-02T00:00:00Z'),
+        purchase('e1', 200, '2026-12-07', 'Brush', '2026-12-02T00:00:00Z'),
+      ],
+      tab_payments: [],
+    };
+    const made: Record<string, [string, unknown[]][]> = {};
+    const client = {
+      from: (t: string) => {
+        const c = chain({ data: rows[t], error: null });
+        made[t] = c.calls;
+        return Object.assign(c.q, { not: (...a: unknown[]) => (c.calls.push(['not', a]), c.q) });
+      },
+    } as unknown as DftClient;
+    const [tab] = await fetchTabs(client, 'u');
+    expect(made.expenses![0]).toEqual(['select', ['*']]);
+    // Same moment: the smaller id wins; a purchase dated earlier but made later does not.
+    expect(tab!.firstPurchase).toMatchObject({
+      id: 'e1',
+      amount: 200,
+      note: 'Brush',
+      jar: 'needs',
+    });
+    expect(tab!.purchases).toHaveLength(3);
   });
   it('saves a tab with trimmed text', async () => {
     const { q, calls } = chain({ data: { id: 't9' }, error: null });
     const client = { from: vi.fn(() => q) } as unknown as DftClient;
-    await saveTab(client, { shop: '  Ravi Paints ', purpose: ' ', clearBy: null });
-    expect(calls[0]).toEqual(['insert', [{ shop: 'Ravi Paints', purpose: null, clear_by: null }]]);
+    await saveTab(client, { shop: '  Ravi Paints ', purpose: ' ', clearBy: null }, 't9', true);
+    expect(calls[0]).toEqual([
+      'insert',
+      [{ id: 't9', shop: 'Ravi Paints', purpose: null, clear_by: null }],
+    ]);
   });
   it('records a payment', async () => {
     const { q, calls } = chain();
     const client = { from: vi.fn(() => q) } as unknown as DftClient;
-    await addTabPayment(client, {
+    await addTabPayment(client, 'p1', {
       tabId: 't1',
       amount: 10000.004,
       date: '2026-12-20',
@@ -111,7 +175,22 @@ describe('shop tabs', () => {
     });
     expect(calls[0]).toEqual([
       'insert',
-      [{ tab_id: 't1', amount: 10000, paid_on: '2026-12-20', mode: 'upi', note: null }],
+      [{ id: 'p1', tab_id: 't1', amount: 10000, paid_on: '2026-12-20', mode: 'upi', note: null }],
+    ]);
+  });
+  it('updates a tab payment: amount, date, mode and note', async () => {
+    const { q, calls } = chain({ data: null, error: null });
+    const client = { from: vi.fn(() => q) } as unknown as DftClient;
+    await updateTabPayment(client, 'p1', {
+      amount: 2500.556,
+      date: '2026-12-21',
+      mode: 'cash',
+      note: '  Part  ',
+    });
+    expect(client.from).toHaveBeenCalledWith('tab_payments');
+    expect(calls).toEqual([
+      ['update', [{ amount: 2500.56, paid_on: '2026-12-21', mode: 'cash', note: 'Part' }]],
+      ['eq', ['id', 'p1']],
     ]);
   });
   it('a spend can go on a tab', async () => {
@@ -132,6 +211,7 @@ describe('shop tabs', () => {
     const { q, calls } = chain({ data: row, error: null });
     const client = { from: vi.fn(() => q) } as unknown as DftClient;
     await insertSpend(client, {
+      id: 'e1',
       amount: 1100,
       jar: 'needs',
       category: 'home',
@@ -144,22 +224,28 @@ describe('shop tabs', () => {
 
 describe('business bills', () => {
   it('saves a bill and its first payment in one call', async () => {
-    const rpc = vi.fn(async () => ({ data: 'e1', error: null }));
+    const rpc = vi.fn(async () => ({ data: { id: 'e1', updated_at: 't1' }, error: null }));
     const client = { rpc } as unknown as DftClient;
-    await saveBizExpense(client, 'p1', {
-      title: ' Oven gas ',
-      amount: 1600,
-      date: '2026-12-19',
-      category: 'other',
-      personal: false,
-      receipt: null,
-      supplier: ' ',
-      due: '2026-12-26',
-      pay: { amount: 600, paidBy: 'riya', mode: 'upi', date: '2026-12-19' },
-    });
+    const r = await saveBizExpense(
+      client,
+      'p1',
+      {
+        title: ' Oven gas ',
+        amount: 1600,
+        date: '2026-12-19',
+        category: 'other',
+        personal: false,
+        receipt: null,
+        supplier: ' ',
+        due: '2026-12-26',
+        pay: { id: 'x1', amount: 600, paidBy: 'riya', mode: 'upi', date: '2026-12-19' },
+      },
+      'e1',
+      { isNew: true },
+    );
     expect(rpc).toHaveBeenCalledWith('bpt_save_expense', {
       p_project: 'p1',
-      p_id: null,
+      p_id: 'e1',
       p_expense: {
         title: 'Oven gas',
         amount: 1600,
@@ -170,11 +256,48 @@ describe('business bills', () => {
         supplier: '',
         due_date: '2026-12-26',
       },
-      p_payment: { amount: 600, paid_by: 'riya', mode: 'upi', paid_on: '2026-12-19' },
+      p_payment: { id: 'x1', amount: 600, paid_by: 'riya', mode: 'upi', paid_on: '2026-12-19' },
+      p_new: true,
+      p_base: null,
     });
+    expect(r).toEqual({ id: 'e1', updated_at: 't1' });
+  });
+  it("sends the version of the bill's own payment it moves, inside the payment", async () => {
+    const rpc = vi.fn(async () => ({ data: { id: 'e1', updated_at: 't2' }, error: null }));
+    await saveBizExpense(
+      { rpc } as unknown as DftClient,
+      'p1',
+      {
+        title: 'Courier',
+        amount: 1500,
+        date: '2026-12-08',
+        category: 'delivery',
+        personal: false,
+        receipt: null,
+        supplier: '',
+        due: null,
+        pay: { id: 'x1', amount: 1500, paidBy: 'anu', mode: null, date: '2026-12-08' },
+      },
+      'e1',
+      { isNew: false, base: 'v1', payBase: 'pv1' },
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      'bpt_save_expense',
+      expect.objectContaining({
+        p_base: 'v1',
+        p_payment: {
+          id: 'x1',
+          amount: 1500,
+          paid_by: 'anu',
+          mode: null,
+          paid_on: '2026-12-08',
+          base: 'pv1',
+        },
+      }),
+    );
   });
   it('an unpaid bill has no payment', async () => {
-    const rpc = vi.fn(async () => ({ data: 'e1', error: null }));
+    const rpc = vi.fn(async () => ({ data: { id: 'e1', updated_at: 't1' }, error: null }));
     await saveBizExpense(
       { rpc } as unknown as DftClient,
       'p1',
@@ -190,16 +313,17 @@ describe('business bills', () => {
         pay: null,
       },
       'e1',
+      { isNew: false, base: 'v1' },
     );
     expect(rpc).toHaveBeenCalledWith(
       'bpt_save_expense',
-      expect.objectContaining({ p_id: 'e1', p_payment: null }),
+      expect.objectContaining({ p_id: 'e1', p_payment: null, p_new: false, p_base: 'v1' }),
     );
   });
   it('pays a bill', async () => {
-    const { q, calls } = chain();
+    const { q, calls } = chain({ data: { updated_at: 'v1' }, error: null });
     const client = { from: vi.fn(() => q) } as unknown as DftClient;
-    await payBill(client, 'p1', 'e1', {
+    await payBill(client, 'p1', 'e1', 'x1', {
       amount: 1000,
       paidBy: 'anu',
       mode: 'cash',
@@ -209,6 +333,7 @@ describe('business bills', () => {
       'insert',
       [
         {
+          id: 'x1',
           project_id: 'p1',
           expense_id: 'e1',
           amount: 1000,
@@ -220,7 +345,7 @@ describe('business bills', () => {
     ]);
   });
   it('updates one payment of a bill (a fully paid bill whose amount is edited)', async () => {
-    const { q, calls } = chain();
+    const { q, calls } = chain({ data: [{ updated_at: 'v2' }], error: null });
     const from = vi.fn(() => q);
     const client = { from } as unknown as DftClient;
     await updateBillPayment(client, 'x1', {
@@ -233,6 +358,7 @@ describe('business bills', () => {
     expect(calls).toEqual([
       ['update', [{ amount: 1700.01, paid_by: 'riya', mode: null, paid_on: '2026-12-02' }]],
       ['eq', ['id', 'x1']],
+      ['select', ['updated_at']],
     ]);
   });
 });

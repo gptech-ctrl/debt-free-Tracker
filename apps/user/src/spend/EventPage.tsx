@@ -11,6 +11,7 @@ import type { EventRecord } from '@dft/api';
 import { Button, ButtonRow, EmptyState, Meter, Section, Tag, useToast } from '@dft/ui';
 import { t as tr } from '@dft/i18n';
 import { useI18n } from '../lib/i18n';
+import { SyncTag } from '../sync/SyncTag';
 import { Loader } from '../lib/Loader';
 import { formatMoney, moneyCurrency } from '../lib/money';
 import { useDebts } from '../debts/data';
@@ -167,7 +168,7 @@ export function EventPage() {
         </Button>
       </div>
       <p className="small muted" style={{ marginTop: 0 }}>
-        {head} {ev.closed ? <Tag tone="mute">{t('evn_closed')}</Tag> : null}
+        {head} {ev.closed ? <Tag tone="mute">{t('evn_closed')}</Tag> : null} <SyncTag id={ev.id} />
       </p>
 
       <div className={styles.tabKpis}>
@@ -256,6 +257,7 @@ export function EventPage() {
                     {formatDayMonth(parseLocalISODate(x.spentOn), lang)} · {catName(x.category)} ·{' '}
                     {paidName(x.tabId ? `tab:${x.tabId}` : x.paidWith ? `card:${x.paidWith}` : '')}
                   </span>
+                  <SyncTag id={x.id} inLink />
                 </span>
                 <b className="num">{formatMoney(x.amount)}</b>
                 <span />

@@ -1,15 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { ActivityRow, ProjectRecord } from '@dft/api';
 import type { Key } from '@dft/i18n';
-import { useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
-import { bizErrorKey, useRefreshBiz } from './data';
 
 export type BizSheet =
   | { k: 'project'; id?: string }
   | { k: 'expense'; p: string; id?: string }
-  | { k: 'billPay'; p: string; id: string }
+  | { k: 'billPay'; p: string; id: string; pay?: string }
   | { k: 'product'; p: string; id?: string }
   | { k: 'order'; p: string; id?: string }
   | { k: 'payment'; p: string; order: string; id?: string }
@@ -26,24 +24,6 @@ export function useBizSheets(): Ctx {
   const v = useContext(C);
   if (!v) throw new Error('useBizSheets outside BizSheetsProvider');
   return v;
-}
-
-/** Runs a write, refreshes, and shows a toast; false when it failed. */
-export function useBizRun() {
-  const { t } = useI18n();
-  const toast = useToast();
-  const refresh = useRefreshBiz();
-  return async (fn: () => Promise<unknown>, msg: Key = 'toast_saved') => {
-    try {
-      await fn();
-      await refresh();
-      toast.show(t(msg));
-      return true;
-    } catch (e) {
-      toast.show(t(bizErrorKey(e)));
-      return false;
-    }
-  };
 }
 
 export function useYou() {

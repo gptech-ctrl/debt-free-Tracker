@@ -102,6 +102,7 @@ test('create an event: name, type, budget', async ({ page }) => {
   await sheet.getByLabel('Budget (optional)').fill('40000');
   await sheet.getByRole('button', { name: 'Create event' }).click();
   await expect(sheet).toBeHidden();
+  await expect.poll(() => sb.rows('spend_events').length).toBe(1);
   const row = sb.rows('spend_events')[0]!;
   expect(row).toMatchObject({ name: 'Goa trip', kind: 'travel', budget: 40000 });
   const card = section.getByRole('link', { name: /Goa trip/ });
@@ -186,7 +187,7 @@ test('at 50 open events, creating one says the limit is reached', async ({ page 
   expect(sb.rows('spend_events')).toHaveLength(50);
 });
 
-test('offline: the sheet stays open with what was typed and nothing is saved', async ({
+test('offline: a new event saves at once, waits on the phone, and syncs later', async ({
   page,
   context,
 }) => {
@@ -197,9 +198,14 @@ test('offline: the sheet stays open with what was typed and nothing is saved', a
   await sheet.getByLabel('Name *').fill('Offline trip');
   await context.setOffline(true);
   await sheet.getByRole('button', { name: 'Create event' }).click();
-  await expect(page.getByText(/needs the internet.*Nothing you typed is lost/)).toBeVisible();
-  await expect(sheet.getByLabel('Name *')).toHaveValue('Offline trip');
+  await expect(sheet).toBeHidden();
+  const card = page.getByRole('link', { name: /Offline trip/ });
+  await expect(card.getByText('Waiting to sync')).toBeVisible();
   expect(sb.rows('spend_events')).toHaveLength(0);
+  await context.setOffline(false);
+  await expect(card.getByText('Waiting to sync')).toHaveCount(0);
+  expect(sb.rows('spend_events')).toHaveLength(1);
+  expect(sb.rows('spend_events')[0]).toMatchObject({ name: 'Offline trip' });
 });
 
 // ------------------------------------------------------------------ event page and exports
@@ -302,7 +308,7 @@ test('+ Add spend saves onto the event and into the month total', async ({ page 
   await expect(add).toBeHidden();
   await expect(page.getByTestId('event-spent')).toContainText('₹32,950');
   await expect(page.getByRole('list', { name: 'Spends' }).getByRole('listitem')).toHaveCount(10);
-  expect(sb.rows('expenses').find((r) => r.amount === 500)).toMatchObject({ event_id: GOA_ID });
+  await expect.poll(() => sb.rows('expenses').find((r) => r.amount === 500)?.event_id).toBe(GOA_ID);
   await page.getByRole('link', { name: 'Back to Spending' }).click();
   await expect(page.getByText(/Total ₹32,950/)).toBeVisible();
 });
@@ -314,7 +320,7 @@ test('close hides + Add spend and shows Closed; reopen brings it back', async ({
   await page.getByRole('button', { name: 'Close event' }).click();
   await expect(page.getByText('Closed', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Add spend' })).toHaveCount(0);
-  expect(sb.rows('spend_events')[0]!.closed_at).toBeTruthy();
+  await expect.poll(() => sb.rows('spend_events')[0]!.closed_at).toBeTruthy();
   await page.getByRole('button', { name: 'Reopen event' }).click();
   await expect(page.getByRole('button', { name: '+ Add spend' })).toBeVisible();
   await expect(page.getByText('Closed', { exact: true })).toHaveCount(0);
@@ -330,7 +336,7 @@ test('Edit renames the event and the header follows', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Goa and Gokarna' })).toBeVisible();
-  expect(sb.rows('spend_events')[0]!.name).toBe('Goa and Gokarna');
+  await expect.poll(() => sb.rows('spend_events')[0]!.name).toBe('Goa and Gokarna');
 });
 
 test('Delete event (two taps) goes back to Spend; the spends stay in the month', async ({
@@ -341,14 +347,45 @@ test('Delete event (two taps) goes back to Spend; the spends stay in the month',
   await page.goto(`/spend/events/${GOA_ID}`);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Edit event' });
-  await sheet.getByRole('button', { name: 'Delete event' }).click();
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
   await expect(page).toHaveURL(/\/spend$/);
   await expect(page.getByText('Event deleted; spends kept')).toBeVisible();
-  expect(sb.rows('spend_events')).toHaveLength(0);
+  await expect.poll(() => sb.rows('spend_events').length).toBe(0);
   expect(sb.rows('expenses')).toHaveLength(9);
   expect(sb.rows('expenses').every((r) => r.event_id == null)).toBe(true);
   await expect(page.getByText(/Total ₹32,450/)).toBeVisible();
+});
+
+test('event sheet has no Cancel; Edit shows Save changes and the delete note above Delete', async ({
+  page,
+}) => {
+  seedGoa();
+  await signIn(page);
+  await page.goto('/spend');
+  await page
+    .getByRole('region', { name: 'Events' })
+    .getByRole('button', { name: '+ New event' })
+    .click();
+  const add = page.getByRole('dialog', { name: 'New event' });
+  await expect(add.getByRole('button', { name: 'Create event' })).toBeVisible();
+  await expect(add.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await expect(add.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+  await add.getByRole('button', { name: 'Close' }).click();
+  await page.goto(`/spend/events/${GOA_ID}`);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit event' });
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  const tail = await sheet.evaluate((el) => {
+    const form = el.querySelector('form')!;
+    const kids = [...form.querySelectorAll('button, small')];
+    return kids.slice(-3).map((x) => x.textContent?.trim());
+  });
+  expect(tail).toEqual([
+    'Save changes',
+    'Deleting an event keeps its spends as ordinary spends.',
+    'Delete',
+  ]);
 });
 
 test('an unknown event shows the not-found state', async ({ page }) => {
@@ -464,6 +501,7 @@ test('+ New event… on Add an expense creates the event and picks it', async ({
   await ev.getByLabel('Name *').fill('Cousin wedding');
   await ev.getByRole('button', { name: 'Create event' }).click();
   await expect(ev).toBeHidden();
+  await expect.poll(() => sb.rows('spend_events').length).toBe(1);
   const made = sb.rows('spend_events')[0]!;
   await expect(sheet.getByLabel('Event (optional)')).toHaveValue(String(made.id));
 });
@@ -502,7 +540,7 @@ test('+ Add spend on an event page preselects that event; a closed event is not 
   await expect(field.locator('option')).toHaveText(['None', 'Goa trip', '+ New event…']);
 });
 
-test('offline: a spend with an event queues, then sends and shows on the event page', async ({
+test('offline: a spend with an event queues, then syncs and shows on the event page', async ({
   page,
   context,
 }) => {
@@ -514,10 +552,10 @@ test('offline: a spend with an event queues, then sends and shows on the event p
   await page.getByLabel('Amount (₹)').fill('300');
   await page.getByLabel('Event (optional)').selectOption({ label: 'Goa trip' });
   await page.getByRole('button', { name: 'Groceries' }).click();
-  await expect(page.getByText(/Saved on this phone/)).toBeVisible();
+  await expect(page.getByText(/Saved ₹300 to Groceries · Goa trip/)).toBeVisible();
   expect(sb.rows('expenses')).toHaveLength(0);
   await context.setOffline(false);
-  await expect(page.getByText('1 expense sent')).toBeVisible();
+  await expect(page.getByText('Synced 1 changes.')).toBeVisible();
   expect(sb.rows('expenses')[0]).toMatchObject({ amount: 300, event_id: 'goa' });
   await page.getByRole('link', { name: /Goa trip/ }).click();
   await expect(page.getByTestId('event-spent')).toContainText('₹300');

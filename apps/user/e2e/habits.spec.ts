@@ -114,6 +114,44 @@ test('spending: two-tap logging, jars, funds, breakdown, delete with undo', asyn
     .toBe(25);
 });
 
+test('tap a fund: Edit fund opens filled in, saves, and Delete takes two taps', async ({
+  page,
+}) => {
+  await signIn(page, {
+    income: 30000,
+    preset: 'jars',
+    salary_day: 1,
+    funds: [{ id: 'f1', name: 'Petrol', monthly: 500, jar: 'needs' }],
+  });
+  const funds = () =>
+    (sb.rows('user_settings')[0]!.budget as { funds?: { monthly: number }[] }).funds ?? [];
+  await page.goto('/spend');
+  const row = page.locator('[data-fund="Petrol"]');
+  await expect(row).toContainText('₹0 of ₹500');
+  await expect(row.getByRole('button', { name: 'Remove Petrol' })).toHaveCount(0);
+  await row.click();
+  const sheet = page.getByRole('dialog', { name: 'Edit fund' });
+  await expect(sheet.getByLabel('Fund name *')).toHaveValue('Petrol');
+  await expect(sheet.getByLabel('Each month (₹) *')).toHaveValue('500');
+  await expect(sheet.getByRole('button', { name: 'Needs' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await sheet.getByLabel('Each month (₹) *').fill('800');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => funds()[0]?.monthly).toBe(800);
+  await expect(row).toContainText('₹0 of ₹800');
+  await row.click();
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Tap again to delete' })).toBeVisible();
+  expect(funds()).toHaveLength(1);
+  await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
+  await expect(sheet).toBeHidden();
+  await expect.poll(() => funds().length).toBe(0);
+  await expect(row).toHaveCount(0);
+});
+
 test('no income yet: spending asks for it', async ({ page }) => {
   const u = await signIn(page, { income: 0 });
   u.annualIncome = 0;

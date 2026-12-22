@@ -1,17 +1,9 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatDayMonth, parseLocalISODate } from '@dft/core';
-import {
-  Button,
-  ButtonRow,
-  ConfirmButton,
-  EmptyState,
-  Note,
-  Section,
-  Tag,
-  useToast,
-} from '@dft/ui';
+import { Button, ButtonRow, EmptyState, Note, Section, Tag, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
+import { SyncTag } from '../sync/SyncTag';
 import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { useSpendBudget } from './data';
@@ -23,7 +15,7 @@ import styles from './spend.module.css';
 
 type Open = null | 'pay' | 'edit' | 'buy';
 
-/** One shop tab: bought / paid / due, history, pay, buy more, close, delete. */
+/** One shop tab: bought / paid / due, history (tap a row to edit it), pay, buy more, close. */
 export function TabPage() {
   const { t, lang } = useI18n();
   const { id } = useParams();
@@ -35,6 +27,8 @@ export function TabPage() {
   const b = useSpendBudget();
   const [open, setOpen] = useState<Open>(null);
   const [asking, setAsking] = useState(false);
+  // The history row being edited; its sheet goes if the row does.
+  const [editing, setEditing] = useState<{ kind: 'payment' | 'purchase'; id: string } | null>(null);
 
   if (!q.data) return <Loader queries={[q]} variant="form" />;
   const tab = q.data.find((x) => x.id === id);
@@ -54,6 +48,9 @@ export function TabPage() {
 
   const s = tab.summary;
   const pay = (pid: string) => tab.payments.find((p) => p.id === pid);
+  const editPay = editing?.kind === 'payment' ? pay(editing.id) : undefined;
+  const editBuy =
+    editing?.kind === 'purchase' ? tab.purchases.find((p) => p.id === editing.id) : undefined;
   const close = async () => {
     setAsking(false);
     if ((await acts.setClosed(tab.id, true)) !== false) toast.show(t('tab_closed_ok'));
@@ -71,7 +68,8 @@ export function TabPage() {
         </Button>
       </div>
       <p className="small muted" style={{ marginTop: 0 }}>
-        {line(tab)} {tab.closed ? <Tag tone="mute">{t('tab_closed')}</Tag> : null}
+        {line(tab)} {tab.closed ? <Tag tone="mute">{t('tab_closed')}</Tag> : null}{' '}
+        <SyncTag id={tab.id} />
       </p>
 
       <div className={styles.tabKpis}>
@@ -117,34 +115,41 @@ export function TabPage() {
                     (p?.mode
                       ? t('tab_paid_by_mode', { m: t(`bz_m_${p.mode as 'upi'}`) })
                       : t('tab_paid_plain'));
+              // Open tabs: a payment opens Edit payment, a purchase Edit spend.
+              const edit = tab.closed ? null : () => setEditing({ kind: h.kind, id: h.id });
+              const rowId = `th-${h.kind}-${h.id}`; // the row's name is its words, then its amount
               return (
-                <li key={`${h.kind}${h.id}`}>
-                  <span>
+                <li key={`${h.kind}${h.id}`} onClick={edit ?? undefined}>
+                  <span
+                    id={rowId}
+                    {...(edit && {
+                      role: 'button',
+                      'aria-labelledby': `${rowId} ${rowId}-amt`,
+                      tabIndex: 0,
+                      onKeyDown: (e: KeyboardEvent) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          edit();
+                        }
+                      },
+                    })}
+                  >
                     {title}
                     <span className="small muted" style={{ display: 'block' }}>
                       {formatDayMonth(parseLocalISODate(h.date), lang)} ·{' '}
                       {t(h.kind === 'purchase' ? 'tab_purchase' : 'tab_payment')}
                     </span>
+                    <SyncTag id={h.id} inLink />
                   </span>
                   <b
+                    id={`${rowId}-amt`}
                     className="num"
                     style={h.kind === 'payment' ? { color: 'var(--ok)' } : undefined}
                   >
                     {h.kind === 'purchase' ? '+ ' : '− '}
                     {formatMoney(h.amount)}
                   </b>
-                  {h.kind === 'payment' && !tab.closed ? (
-                    <button
-                      type="button"
-                      className={styles.x}
-                      aria-label={t('tab_pay_del', { x: formatMoney(h.amount) })}
-                      onClick={() => void acts.removePayment(h.id)}
-                    >
-                      ×
-                    </button>
-                  ) : (
-                    <span />
-                  )}
+                  <span />
                 </li>
               );
             })}
@@ -179,25 +184,25 @@ export function TabPage() {
         </>
       )}
 
-      <p className="small muted">{t('tab_delete_note')}</p>
-      <ConfirmButton
-        confirmLabel={t('del_sure')}
-        onConfirm={() =>
-          void acts.remove(tab.id).then((ok) => {
-            if (ok === false) return;
-            toast.show(t('tab_deleted_ok'));
-            nav('/spend');
-          })
-        }
-      >
-        {t('tab_delete')}
-      </ConfirmButton>
-
       {open === 'pay' && <PayTabSheet tab={tab} onClose={() => setOpen(null)} />}
       {open === 'edit' && (
-        <TabSheet tab={tab} funds={b?.funds ?? []} onClose={() => setOpen(null)} />
+        <TabSheet
+          tab={tab}
+          funds={b?.funds ?? []}
+          onClose={() => setOpen(null)}
+          onDeleted={() => nav('/spend')}
+        />
       )}
       {open === 'buy' && <SpendSheet tabId={tab.id} onClose={() => setOpen(null)} />}
+      {editPay && (
+        <PayTabSheet
+          key={editPay.id}
+          tab={tab}
+          payment={editPay}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {editBuy && <SpendSheet edit={editBuy} onClose={() => setEditing(null)} />}
     </>
   );
 }

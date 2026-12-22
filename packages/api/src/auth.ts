@@ -257,13 +257,15 @@ export interface MyProfile {
   dob: string | null;
   annualIncome: number | null;
   createdAt: string | null;
+  /** Moves on every profile change: marks the photo's URL so a new photo isn't read from cache. */
+  updatedAt?: string | null;
 }
 
 export async function fetchMyProfile(client: DftClient, userId: string): Promise<MyProfile | null> {
   const { data, error } = await client
     .from('profiles')
     .select(
-      'id, full_name, email, phone, avatar_path, role, lang, currency, must_change_password, disabled, install_prompt_seen, dob, annual_income, created_at',
+      'id, full_name, email, phone, avatar_path, role, lang, currency, must_change_password, disabled, install_prompt_seen, dob, annual_income, created_at, updated_at',
     )
     .eq('id', userId)
     .maybeSingle();
@@ -284,6 +286,7 @@ export async function fetchMyProfile(client: DftClient, userId: string): Promise
     dob: data.dob ?? null,
     annualIncome: data.annual_income == null ? null : Number(data.annual_income),
     createdAt: data.created_at ?? null,
+    updatedAt: data.updated_at ?? null,
   };
 }
 

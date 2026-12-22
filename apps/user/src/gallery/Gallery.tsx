@@ -26,6 +26,7 @@ import {
   EmptyState,
   Field,
   FieldGrid,
+  FormActions,
   HBars,
   KeyValues,
   List,
@@ -313,16 +314,22 @@ export function Gallery() {
               <Switch label="Reminders" checked={remind} onChange={setRemind} />{' '}
               <span>Reminders</span>
             </div>
+            {/* The footer of every Edit form: Save changes, then a two-tap Delete link; no Cancel. */}
+            <FormActions
+              primary="Save changes"
+              onPrimary={() => toast.show('Saved')}
+              onDelete={() => toast.show('Deleted', { onUndo: () => {} })}
+              deleteLabel="Delete"
+              confirmLabel="Tap again to delete"
+              note="Its payments are deleted too."
+            />
+            {/* Outside forms (erase, delete account), two taps on a red button. */}
             <ButtonRow>
-              <Button variant="primary" onClick={() => toast.show('Saved')}>
-                Save
-              </Button>
-              <Button>Cancel</Button>
               <ConfirmButton
-                confirmLabel="Tap again to delete"
-                onConfirm={() => toast.show('Deleted', { onUndo: () => {} })}
+                confirmLabel="Tap again to erase"
+                onConfirm={() => toast.show('Erased', { onUndo: () => {} })}
               >
-                Delete
+                Erase all data
               </ConfirmButton>
             </ButtonRow>
           </Section>
@@ -377,18 +384,14 @@ export function Gallery() {
             <PrefixInput prefix="₹" inputMode="decimal" />
           </Field>
         </FieldGrid>
-        <ButtonRow>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setSheet(false);
-              toast.show('Saved');
-            }}
-          >
-            Save
-          </Button>
-          <Button onClick={() => setSheet(false)}>Cancel</Button>
-        </ButtonRow>
+        {/* The footer of every Add form: one lime primary. */}
+        <FormActions
+          primary="Save"
+          onPrimary={() => {
+            setSheet(false);
+            toast.show('Saved');
+          }}
+        />
       </Sheet>
     </>
   );

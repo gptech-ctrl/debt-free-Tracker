@@ -43,7 +43,7 @@ select tests.ok(tests.count(format('select * from bpt_expenses where project_id 
 
 -- Orders are saved with their items in one step.
 select bpt_save_order(:'p', null, '{"customer_name":"Asha","order_date":"2026-12-10","status":"to_make"}',
-  '[{"name":"Plum cake 1 kg","qty":2,"unit_price":900},{"name":"Box","qty":1,"unit_price":50}]') as o9 \gset
+  '[{"name":"Plum cake 1 kg","qty":2,"unit_price":900},{"name":"Box","qty":1,"unit_price":50}]') ->> 'id' as o9 \gset
 select tests.ok(tests.count(format('select * from bpt_order_lines where order_id = %L', :'o9')) = 2, 'a new order is saved with its items');
 select bpt_save_order(:'p', :'o9', '{"customer_name":"Asha K","order_date":"2026-12-10","status":"ready","discount":10}',
   '[{"name":"Plum cake 1 kg","qty":3,"unit_price":900,"unit_cost":520}]');
@@ -73,7 +73,7 @@ select tests.throws(format($$ insert into bpt_expenses (project_id, title, amoun
 select tests.throws(format($$ insert into bpt_payments (project_id, order_id, amount, received_by) values (%L, %L, 1, %L) $$, :'p2', :'o1', :'m_out'),
   'payment order must be in the same project', 'another project');
 select tests.throws(format($$ select bpt_save_order(%L, %L, '{"customer_name":"X","order_date":"2026-12-10","status":"to_make"}', '[]') $$, :'p', :'o1'),
-  'outsider cannot save an order in the project', 'not found');
+  'outsider cannot save an order in the project', 'not allowed');
 select tests.throws(format($$ select bpt_save_order(%L, %L, '{"customer_name":"X","order_date":"2026-12-10","status":"to_make"}', '[]') $$, :'p2', :'o1'),
   'an order id from another project is refused', 'not found');
 select tests.ok(tests.count(format('select * from bpt_projects where id = %L', :'p')) = 0, 'outsider cannot see the project');

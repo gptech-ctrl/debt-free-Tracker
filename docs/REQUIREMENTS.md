@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker (user app + admin app) |
-| Version described | 2.0 with the F · Midnight Minimal redesign (live), plus Events, Edit spend and Split in the bottom bar (built 22 Dec, branch `claude/events`, not yet applied) |
-| Document date | 20 December 2026, updated 22 December 2026 |
+| Version described | 2.0 with the F · Midnight Minimal redesign (live), plus Events, Edit spend and Split in the bottom bar (built 22 Dec, branch `claude/events`, not yet applied), plus offline sync (built 24 Dec, branch `claude/glass-undo`, not yet applied; §3.24), plus Add/Edit form parity (built 25 Dec, branch `claude/form-parity`, not yet applied; §3.25) |
+| Document date | 20 December 2026, updated 25 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin console at `/admin/`) |
 | Status | Describes what is built today. Section 9 (the F redesign) is built and applied; the navigation, Home and tour rows in section 3 describe the app after it. See also `SRS.md` and `BFRD.md`. |
 | Rule of precedence | **The code is the final word.** Where an older document disagrees with the code, this document follows the code and says so (see section 8.2). |
@@ -57,7 +57,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 - **G1.** A user can add all their debts in a few minutes and immediately see the date they can be debt-free.
 - **G2.** A user never misses a due date because of the reminders, the bell inbox and the calendar.
 - **G3.** A user knows each day how much they can safely spend.
-- **G4.** Logging a spend takes two taps after typing the amount, and works offline.
+- **G4.** Logging a spend takes two taps after typing the amount, and works offline (since 24 Dec every change does; §3.24).
 - **G5.** The app is fully usable in Malayalam as well as English.
 - **G6.** Personal money data is private: only the owner can change it; admins can only read it, and every admin read is audited.
 - **G7.** The service runs on free tiers (GitHub Pages + Supabase free plan).
@@ -117,7 +117,8 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | Spend / expense | A day-to-day purchase logged in Spending. (In Split and Business, "expense" means a shared or business cost.) |
 | Paid from | Where a spend's money came from: savings/bank, a credit card, or a shop tab. |
 | Shop tab | Credit at a local shop ("pattu" / "kadam" book): buy now, pay the shop later. |
-| Outbox | Spends saved on the phone while offline, waiting to be sent. |
+| Sync queue | Changes saved on the phone and waiting to be sent, in order (offline sync, 24 Dec; it replaced the spends-only outbox). |
+| Couldn't sync | A change the server didn't take; it waits on More › Sync with Keep mine, Try again or Discard. |
 | Money Date | A monthly 6-step money check-in the user does with themselves or a partner. |
 | Salary-day streak | Months in a row the user paid debts within 3 days of salary day. |
 | Split group | A group of people sharing costs (a trip, a flat). |
@@ -155,7 +156,7 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-NAV-03 | The Business item is hidden when the `business` flag is off and the Split item when the `split` flag is off (with both off, four items remain). `/split` highlights Split. Any other screen that isn't one of the bar's items (Savings, Calendar, Report, Help, Profile and so on) highlights the More tab. On the More page, Savings is hidden when all five savings flags (invest, goals, retire, compare, budget) are off, and Calendar is hidden when its own flag is off. |
 | FR-NAV-04 | The **More** page (`/more`) shows a profile card at the top (photo, name, email, role; opens Profile), then four groups. **Money:** Savings, Events (opens `/spend#events`), Calendar, Monthly report, Money Date, Business (each flagged item hidden when its flag is off; Business shows a dot or count when partners have new activity). **Tools and learning:** Free money tools, EMI calculator (flag), Prepayment calculator (flag), Learn. **Settings:** Reminders, Language (English \| മലയാളം switch in the row), Currency (flag; shows the current code), Your data, Change password, Install the app (hidden when already installed). **Help:** Help, and Admin console (admins only, when the admin app address is set). At the bottom: **Sign out** and **Delete my account**. Each row has an icon tile, a short line under the name and a chevron. |
 | FR-NAV-05 | The **+** menu is titled "What do you want to add?" and offers, in order: Expense, Debt or loan, Investment or insurance, Savings goal, Shared expense. Items whose feature is off are hidden. |
-| FR-NAV-06 | When the device is offline, tapping **+** opens the Add expense sheet directly. |
+| FR-NAV-06 | (changed 24 Dec) Offline, **+** opens the same add menu as online; everything in it saves offline (§3.24). |
 | FR-NAV-07 | "Shared expense": with no Split groups, the user is asked to create a group first; with exactly one group, that group's expense form opens; with several groups, the user picks one first. |
 | FR-NAV-08 | Any unknown address sends the user to Home (`/`). |
 | FR-NAV-09 | Routes shown only when their flag is on: `/split/*`, `/calendar`, `/business/*`, `/emi`, `/prepay`. Visiting one while its flag is off returns the user to Home. |
@@ -337,10 +338,10 @@ Debt-Free Tracker helps an ordinary household in India — especially Kerala —
 | FR-SPEND-03 | "Paid from" is one dropdown with "Savings / bank", each open credit card, and a group "Shop tabs" listing open tabs. The last choice is remembered on the device (`dft.paidFrom`). |
 | FR-SPEND-04 | A spend paid by card is recorded against that card for the next bill prefill, but **does not change the card balance** immediately. |
 | FR-SPEND-05 | A spend can be on a card or on a shop tab, never both. |
-| FR-SPEND-06 | **Offline:** when offline, the spend is saved to an outbox on the device (per user) with its own id and shown with a "Waiting to send" tag. The outbox retries every 30 seconds and whenever the app comes back to the front. If the server says the spend already exists, it counts as sent (no duplicates). |
+| FR-SPEND-06 | **Offline:** the spend is saved in the sync queue on the device (per user) with its own id and shown with a "Waiting to sync" tag. The queue retries every 30 seconds while changes wait, when back online and whenever the app comes back to the front. If the server says the spend already exists, it counts as sent (no duplicates). See §3.24. |
 | FR-SPEND-07 | The Spending page shows safe to spend, spent so far by jar, the salary cycle dates, and "Where the money went" for the current cycle by category. |
 | FR-SPEND-08 | The user sets the salary day (1–31; clamped to the month's last day). |
-| FR-SPEND-09 | Spends can be edited and deleted. **Undo** after a delete (5 s) brings the spend back with everything you can see (amount, date, category, note, event, tab, card), even if its event or shop tab was closed since (one deleted since comes back unlinked); it may move to the top of its day; pressing it twice gives one spend. **Edit spend** opens by tapping a spend in the Spend page's entries list (the month chosen in "Where the money went") or on an event page (any date). It is the Add form in edit mode: Amount, Paid from, Date, Note, Category and Event are filled in; Save changes; two-tap Delete spend. Editing needs the internet: offline, the form shows its offline note and Save is disabled. A spend still waiting in the offline outbox opens nothing (it keeps its × delete). A spend on a shop tab or card keeps that link unless Paid from is changed. |
+| FR-SPEND-09 | Spends can be edited and deleted. **Undo** after a delete (5 s) brings the spend back with everything you can see (amount, date, category, note, event, tab, card), even if its event or shop tab was closed since (one deleted since comes back unlinked); it may move to the top of its day; pressing it twice gives one spend. **Edit spend** opens by tapping a spend in the Spend page's entries list (the month chosen in "Where the money went") or on an event page (any date). It is the Add form in edit mode: Amount, Paid from, Date, Note, Category and Event are filled in; Save changes; two-tap Delete spend. Editing works offline too (24 Dec), and a spend still waiting to sync can be edited (it keeps its × delete). A spend on a shop tab or card keeps that link unless Paid from is changed. |
 | FR-SPEND-10 | A spend amount must be more than ₹0 and at most ₹1,00,00,00,000 (1e9); the note at most 120 characters; the date between 1 Jan 2000 and tomorrow. |
 | FR-SPEND-12 | **Floating + (24 Dec).** The Spend page has the same lime + button; it opens Add an expense. The two-tap save is unchanged. |
 
@@ -602,6 +603,36 @@ Added 22 Dec 2026 from the v2.1 addendum §1 (addendum ids FR-CAUSE-01…07, BR-
 | FR-EV-07 | (FR-CAUSE-07) A closed event is hidden from Add and takes no new links (message `event_closed`). Deleting an event is two taps and **keeps its spends** as ordinary spends. |
 | FR-EV-08 | Event dates are information only: a spend dated outside them can still be linked. Events are included in backup, restore and erase. There is no sample event in the demo data. |
 
+### 3.24 Offline sync (PWA)
+
+Added 24 Dec 2026. Design: `docs/superpowers/specs/2026-12-24-offline-sync-design.md` (owner
+decisions: instant save everywhere; Split and Business queue too; own data: latest to reach the
+server wins; shared clashes go to a list with Keep mine or Discard).
+
+| ID | Requirement |
+|---|---|
+| FR-PWA-02 | (changed 24 Dec) **Every save is instant and syncs in the background**, on a fast, slow or missing connection. It is kept on the phone in a per-user queue (IndexedDB) with any file it needs (receipt, photo), shown at once with a **Waiting to sync** tag, and sent in order: on save, when back online, when the app returns to the front, every 30 s while changes wait, and at sign-in. Only one open tab sends. A failed network try waits 2, 4, 8 … 60 s. A repeated send never makes a duplicate. If the browser can't keep the queue, changes are kept until the app closes and the banner says so. |
+| FR-PWA-04 | **Clashes.** Your own data: the change that reaches the server last wins. Shared Split and Business items: if someone else changed or deleted the item, closed the project, made it view-only, or removed you before your change synced, it goes to the "Couldn't sync" list with the reason ("Someone else changed this after you last saw it.", "Someone else deleted this.", "This was closed, so it can't change.", "This is view-only now.", "You're no longer in this group or project."). A refusal shows "Not saved: {reason}". Your own second edit of a row never clashes with your first. A toast says "Couldn't sync: {title}". |
+| FR-PWA-05 | **The Sync page** (`/sync`; More › Settings › **Sync**, with the number waiting or stuck under it): one row per stuck change (title, amount, area, reason); **Keep mine** for changed or deleted items, **Try again** for refusals; **Discard** takes two taps ("Tap again to discard {n} changes") and also drops the changes that depend on it (for example a group's expenses). Closed, view-only and removed items offer Discard only. Changes waiting on a stuck one say "Waits for “{t}”, which couldn't sync." Empty: "Everything is synced." |
+| FR-PWA-06 | **Online-only** (the control is disabled offline with "This needs the internet." under it): sign in and sign up; change password or email; restore from a file, erase all data, delete account; turning on phone notifications; loading or clearing sample data; opening a receipt that isn't on this phone. A receipt uploaded from this phone, or opened on it once, stays on it for that user and opens offline; signing out removes them. An invoice made offline shows "Number given when synced" and can't be shared until it lands. |
+| FR-PWA-07 | **Sign out with changes waiting:** the first tap warns "{n} changes haven't synced. They stay on this phone and sync next time you sign in here."; a second tap signs out. Another person signing in on the same phone never sends them. |
+| FR-PWA-08 | **Banner:** offline, "You're offline. Changes save on this phone and sync when you're back online." with "{n} changes waiting to sync."; online with stuck changes, "{n} changes couldn't sync. Review" (a link to the Sync page). Toast "Synced {n} changes." after a pass that sent something. |
+
+### 3.25 Add and Edit forms (FORM)
+
+Added 25 Dec 2026 from the v2.1 addendum §3 and the owner's decisions of 23 Dec. The addendum
+names FR-FORM-01…05; their wording here follows the design
+`docs/superpowers/specs/2026-12-24-form-parity-design.md`. **Status: all five done** (branch
+`claude/form-parity`).
+
+| ID | Requirement |
+|---|---|
+| FR-FORM-01 | One form per entity: Add and Edit show the same fields, in the same order, with the same words; Edit is the Add form prefilled. They differ only in the title, the prefilled values and the footer. Changing a debt's type or an investment's kind after creation is not offered. Credit card: Name\*, Bank, Limit\*, Statement day\*, Due day\*, Rate, Notes, then "Bill details (optional)" (Current bill, Minimum due). Business bill Edit has the Paid? chips (Paid in full / Part paid / Not paid yet), Paid by and Mode as Add; a status that doesn't fit the recorded payments shows an inline error next to the chips. Shop tab Edit shows the first purchase (amount, date, Count it under). |
+| FR-FORM-02 | Every form ends the same way: Add has one lime primary ("Create …" / "Save …"); Edit has **Save changes** and under it a red text **Delete** that needs two taps (**Tap again to delete**, 3.5 s; never a popup). No form has a Cancel button; the sheet's × closes it. Spend Add keeps its two-tap save (tap a category) and has no primary. |
+| FR-FORM-03 | Delete is inside the Edit form for debts, investments, goals, split expenses, shop tabs and spend funds (funds gain an Edit form), not on detail screens or one-tap × buttons. Business project delete stays on its Settings tab and needs the project name typed (trimmed, any case). |
+| FR-FORM-04 | Every payment can be edited and deleted from its own Edit form (tap its row): debt, investment, shop tab, business bill and order payments. Amount limits count the payment being edited as unpaid. Debt balances are worked out again on the server (`update_debt_payment`). Edits save at once and sync later through the offline queue; an edit of a payment deleted elsewhere shows in "Couldn't sync". Deleting a debt payment or a business bill payment offers Undo for 5 s; the delete waits on the phone meanwhile. |
+| FR-FORM-05 | Owner-only controls (split group name and member removal; business project fields) show disabled to others with "Only the owner can change this.", and the server refuses them. Removing a split member or business partner who has entries keeps the button and shows an inline error on that row. Every form footer fits a 320 px phone in Malayalam. |
+
 ---
 
 ## 4. Business rules and calculations
@@ -781,7 +812,7 @@ These rules live in `packages/core` (a copy is used by the Edge Functions in `su
 |---|---|
 | BR-EV-01 | (BR-CAUSE-01) **Event total** = the sum of the amounts of the spends linked to it. Left = budget − total (shown as Over when negative). With no budget, or a budget of 0, there is no Left and no bar. |
 | BR-EV-02 | (BR-CAUSE-02) **Counted once.** Linking a spend to an event adds nothing to any other total and removes nothing from it. Deleting an event sets its spends' event to none; no spend is deleted. |
-| BR-EV-03 | (BR-CAUSE-03) **Offline keeps the event.** A spend saved offline keeps its event in the outbox. If the event was closed or deleted before it syncs, the spend is saved **without the event** (never marked failed, so it stays in the month). Only a *new or changed* link to a closed event is refused when editing; editing other fields of a spend already in a closed event works. |
+| BR-EV-03 | (BR-CAUSE-03) **Offline keeps the event.** A spend saved offline keeps its event in the sync queue. If the event was closed or deleted before it syncs, the spend is saved **without the event** (never marked failed, so it stays in the month). Only a *new or changed* link to a closed event is refused when editing; editing other fields of a spend already in a closed event works. |
 | BR-EV-04 | **Budget bar level:** good under 85% of the budget, caution from 85%, high over 100%. |
 
 ---
@@ -855,7 +886,7 @@ All data lives in Supabase Postgres. **Row Level Security (RLS) is on for every 
 | DR-05 | Realtime is enabled for `app_config`, the split tables and the bpt tables only. |
 | DR-06 | Retention: inbox 60 days; rate-limit rows 1 day; activity 200 per project; everything else until the user deletes it or their account. |
 | DR-07 | The browser app keeps a cache of query results in IndexedDB for up to 7 days; changing `CACHE_VERSION` discards it. Signing out clears it. |
-| DR-08 | Device-only keys (localStorage/sessionStorage): `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, the per-user spend outbox, and session drafts. |
+| DR-08 | Device-only keys (localStorage/sessionStorage): `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, and session drafts. IndexedDB `dft-sync`: the per-user sync queue, the files of waiting changes, and receipts kept on this phone (`seen.<uid>.<path>`, removed at sign-out). |
 
 ---
 
@@ -916,7 +947,7 @@ All data lives in Supabase Postgres. **Row Level Security (RLS) is on for every 
 |---|---|
 | NFR-PWA-01 | The app installs as a PWA with its own icon and opens full screen. |
 | NFR-PWA-02 | The app shell and last-seen data open offline (cached data up to 7 days). |
-| NFR-PWA-03 | Spends can be added offline and are sent later (FR-SPEND-06). Other changes need a connection and say so when offline. |
+| NFR-PWA-03 | (changed 24 Dec) Every change can be made offline and is sent later (§3.24). Only the online-only list (FR-PWA-06) needs a connection and says so. A save never waits on the network. |
 | NFR-PWA-04 | A custom service worker shows push notifications and opens the right screen when one is tapped. |
 | NFR-PWA-05 | A new version is picked up automatically on the next open. |
 
@@ -977,8 +1008,8 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 | SS-03 | Empty | A friendly line saying there is nothing yet, one clear action to add the first item, and (where useful) "Load sample data". |
 | SS-04 | No results after filter/search | "Nothing matches" with a button to clear the filter (for example "Show all debts"). |
 | SS-05 | Error | A plain message of what went wrong and a Retry button; typed input is kept. |
-| SS-06 | Offline | A banner saying the app is offline; cached data still shows; actions that need the network are disabled with a reason; spends go to the outbox. |
-| SS-07 | Saving / pending | The button shows progress and cannot be pressed twice; optimistic changes show at once, and roll back with a message if they fail. |
+| SS-06 | Offline | A banner saying the app is offline and how many changes wait; cached data still shows; every save shows at once with "Waiting to sync"; the online-only actions are disabled with "This needs the internet." |
+| SS-07 | Saving / pending | The button shows progress and cannot be pressed twice; changes show at once with "Waiting to sync" until they land; a change that can't sync shows "Couldn't sync" and waits on More › Sync. |
 | SS-08 | Success / undo | A toast confirming the action, with Undo where the action can be undone (payments: 5 s). |
 | SS-09 | Validation | Field-level messages next to each wrong field, the first wrong field focused, and the form not sent. |
 | SS-10 | Not allowed / turned off / session expired | Feature off → back to Home; not the owner → read-only with a note; closed project → read-only; session expired → sign in again with the draft kept (FR-AUTH-33). |
@@ -1026,7 +1057,7 @@ Every screen must handle each of these states. Where a state cannot happen on a 
 | D-14 | Drawer contents | Original spec: no Business, Spending, Report, Money Date, Learn, Tools entries | Drawer as in FR-NAV-04 |
 | D-15 | Business invites | Business spec: email only | **Email or mobile** (mobile links only existing accounts) |
 | D-16 | Business project tabs | Business spec: 5 tabs | **6 tabs** (Products added) |
-| D-17 | Offline writes | Original spec: all writes disabled offline | **Spends queue offline** in an outbox |
+| D-17 | Offline writes | Original spec: all writes disabled offline | **Every change queues offline** (offline sync, 24 Dec; before that only spends, in an outbox); a short list stays online-only |
 | D-18 | Legacy copy | Prototype said data stays in the browser | Data is in Supabase (GAP-08) |
 
 ### 8.3 Rows found on 21 Dec to differ from the code (code wins)

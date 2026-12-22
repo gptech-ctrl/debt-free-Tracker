@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyPayment,
-  dueInfo,
-  groupBalances,
-  investmentSchedule,
-  goalSchedule,
-  expenseShares,
-} from '@dft/core';
+import { dueInfo, groupBalances, investmentSchedule, goalSchedule, expenseShares } from '@dft/core';
 import {
   debtFromRow,
   debtRecord,
+  editedPreview,
   paidPreview,
+  unpaidPreview,
   goalFromRow,
   goalMonthsToRow,
   investmentFromRow,
-  paymentWrites,
   shareRows,
   spendFromRow,
   splitGroupFromRows,
@@ -66,6 +60,8 @@ describe('debts', () => {
         amount: 8885,
         interest_part: 1000,
         principal_part: 7885,
+        months_applied: null,
+        interest_due: null,
         ...stamp,
       },
       {
@@ -76,6 +72,8 @@ describe('debts', () => {
         amount: 8885,
         interest_part: null,
         principal_part: null,
+        months_applied: null,
+        interest_due: null,
         ...stamp,
       },
       {
@@ -86,6 +84,8 @@ describe('debts', () => {
         amount: 1,
         interest_part: null,
         principal_part: null,
+        months_applied: null,
+        interest_due: null,
         ...stamp,
       },
     ]);
@@ -101,18 +101,6 @@ describe('debts', () => {
     expect(d.payments!.map((p) => p.date)).toEqual(['2026-11-05', '2026-12-05']);
     expect(d.payments![1]).toEqual({ date: '2026-12-05', amount: 8885, interest: 1000 });
     expect(dueInfo(d, new Date(2026, 11, 7)).status).toBe('paid');
-  });
-  it('turns a core payment result into the rows to write', () => {
-    const r = applyPayment(debtFromRow(debtRow), 8885, '2026-12-07');
-    const w = paymentWrites('d1', r);
-    expect(w.payment).toEqual({
-      debt_id: 'd1',
-      paid_on: '2026-12-07',
-      amount: 8885,
-      interest_part: 1000,
-      principal_part: 7885,
-    });
-    expect(w.debt).toEqual({ balance: 92115, months_paid: null, closed: false });
   });
 });
 
@@ -223,22 +211,128 @@ describe('split', () => {
   });
 });
 
-describe('paidPreview (instant Mark paid)', () => {
+describe('paidPreview / unpaidPreview (as record_debt_payment / delete_debt_payment)', () => {
+  const rec = (over: Partial<Tables<'debts'>> = {}) => debtRecord({ ...debtRow, ...over }, []);
   it('shows the payment and the new balance before the server answers', () => {
-    const d = debtRecord(debtRow, []);
-    const p = paidPreview(d, 8885, '2026-12-05');
-    const saved = applyPayment(d, 8885, '2026-12-05');
-    expect(p.balance).toBe(saved.debt.balance);
-    expect(p.balance).toBeLessThan(100000);
-    expect(p.paymentRows).toHaveLength(1);
-    expect(p.paymentRows[0]).toMatchObject({ debt_id: 'd1', paid_on: '2026-12-05', amount: 8885 });
+    const d = rec();
+    const p = paidPreview(d, 8885, '2026-12-05', 'p1');
+    expect(p.balance).toBe(92115);
+    expect(p.paymentRows).toEqual([
+      expect.objectContaining({
+        id: 'p1',
+        debt_id: 'd1',
+        user_id: 'u1',
+        paid_on: '2026-12-05',
+        amount: 8885,
+        interest_part: 1000,
+        principal_part: 7885,
+        months_applied: null,
+        interest_due: 1000,
+      }),
+    ]);
     expect(p.row.closed).toBe(false);
-    expect(d.paymentRows).toHaveLength(0); // the original is untouched (for rollback)
+    expect(d.paymentRows).toHaveLength(0); // the original is untouched
   });
-  it('closes a debt paid in full', () => {
-    const p = paidPreview(debtRecord(debtRow, []), 101000, '2026-12-05');
+  it('principal part is what came off the balance, so an overpay that closes reverses exactly', () => {
+    const p = paidPreview(rec({ type: 'paylater', balance: 1000.4 }), 1500, '2026-12-05', 'p1');
+    expect(p.balance).toBe(0);
     expect(p.row.closed).toBe(true);
     expect(p.row.closed_at).not.toBeNull();
+    expect(p.paymentRows[0]).toMatchObject({ principal_part: 1000.4, interest_part: null });
+    const back = unpaidPreview(p, 'p1');
+    expect(back.balance).toBe(1000.4);
+    expect(back.row.closed).toBe(false);
+    expect(back.row.closed_at).toBeNull();
+    expect(back.paymentRows).toHaveLength(0);
+  });
+  it('rounds first, then a balance of 0.5 or less is zero', () => {
+    const p = paidPreview(rec({ type: 'card', balance: 1000.503 }), 1000, '2026-12-05', 'p1');
+    expect(p.balance).toBe(0);
+    expect(p.paymentRows[0]!.principal_part).toBe(1000.5);
+  });
+  it('chitty: counts the months it paid and takes back exactly those', () => {
+    const chitty = rec({
+      type: 'chitty',
+      balance: 20000,
+      instalment: 5000,
+      total_months: 10,
+      months_paid: 6,
+      interest_rate: 0,
+    });
+    const p = paidPreview(chitty, 15000, '2026-12-05', 'p1');
+    expect(p.row.months_paid).toBe(9);
+    expect(p.balance).toBe(5000);
+    expect(p.paymentRows[0]).toMatchObject({ months_applied: 3, principal_part: null });
+    const full = paidPreview(p, 15000, '2026-12-06', 'p2'); // clamped at 10
+    expect(full.paymentRows[1]).toMatchObject({ months_applied: 1 });
+    expect(full.row.closed).toBe(true);
+    const back = unpaidPreview(full, 'p1');
+    expect(back.row.months_paid).toBe(7);
+    expect(back.balance).toBe(15000);
+    expect(back.row.closed).toBe(false); // the balance is above 0.5 again: open again
+  });
+  it('a payment that is not there changes nothing', () => {
+    const d = rec();
+    expect(unpaidPreview(d, 'nope')).toBe(d);
+  });
+  it('editedPreview: the payment and debt as update_debt_payment leaves them', () => {
+    const d = paidPreview(rec({ type: 'paylater', balance: 1000 }), 400, '2026-12-05', 'p1');
+    const e = editedPreview(d, 'p1', 1500, '2026-12-06');
+    expect(e.balance).toBe(0);
+    expect(e.row.closed).toBe(true);
+    expect(e.row.closed_at).not.toBeNull();
+    expect(e.paymentRows).toEqual([
+      expect.objectContaining({
+        id: 'p1',
+        amount: 1500,
+        paid_on: '2026-12-06',
+        principal_part: 1000,
+        interest_part: null,
+      }),
+    ]);
+    const back = editedPreview(e, 'p1', 300, '2026-12-06');
+    expect(back.balance).toBe(700);
+    expect(back.row.closed).toBe(false);
+    expect(back.row.closed_at).toBeNull();
+    expect(back.paymentRows[0]).toMatchObject({ amount: 300, principal_part: 300 });
+  });
+  it('editedPreview: a loan counts the interest that was due again (₹100 typo → ₹10,000)', () => {
+    const typo = paidPreview(rec(), 100, '2026-12-05', 'p1'); // 1000 due, all 100 interest
+    expect(typo.paymentRows[0]).toMatchObject({ interest_part: 100, interest_due: 1000 });
+    const e = editedPreview(typo, 'p1', 10000, '2026-12-05');
+    expect(e.balance).toBe(91000);
+    expect(e.paymentRows[0]).toMatchObject({
+      interest_part: 1000,
+      principal_part: 9000,
+      interest_due: 1000,
+    });
+  });
+  it('editedPreview: a loan keeps its interest; a chitty counts months again', () => {
+    const loan = paidPreview(rec(), 8885, '2026-12-05', 'p1'); // 1000 interest, 7885 principal
+    const e = editedPreview(loan, 'p1', 10000, '2026-12-05');
+    expect(e.balance).toBe(91000);
+    expect(e.paymentRows[0]).toMatchObject({ interest_part: 1000, principal_part: 9000 });
+    const chitty = rec({
+      type: 'chitty',
+      balance: 20000,
+      instalment: 5000,
+      total_months: 10,
+      months_paid: 6,
+      interest_rate: 0,
+    });
+    const c = editedPreview(
+      paidPreview(chitty, 15000, '2026-12-05', 'p1'),
+      'p1',
+      5000,
+      '2026-12-05',
+    );
+    expect(c.row.months_paid).toBe(7);
+    expect(c.balance).toBe(15000);
+    expect(c.paymentRows[0]).toMatchObject({ months_applied: 1, principal_part: null });
+  });
+  it('editedPreview: a payment that is not there changes nothing', () => {
+    const d = rec();
+    expect(editedPreview(d, 'nope', 10, '2026-12-05')).toBe(d);
   });
 });
 

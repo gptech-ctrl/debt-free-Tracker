@@ -1,9 +1,6 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  fetchReminderSettings,
   removePushSubscription,
-  saveReminderSettings,
   savePushSubscription,
   sendTestNotification,
   type ReminderSettings,
@@ -25,7 +22,10 @@ import { useDebts } from '../debts/data';
 import { useInvestments } from '../savings/data';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
+import { NeedsNet } from '../lib/NeedsNet';
+import { useOnline } from '../lib/online';
 import { supabase } from '../lib/supabase';
+import { useReminders } from '../notifications/data';
 import { isIOS, isStandalone, pushPermission, subscribePush, unsubscribePush } from '../lib/sw';
 import styles from './more.module.css';
 import { errorKey } from '../lib/errors';
@@ -44,15 +44,12 @@ export function RemindersPage() {
   const { t } = useI18n();
   const { session } = useAuth();
   const toast = useToast();
-  const qc = useQueryClient();
   const uid = session?.user.id;
-  const key = ['reminders', uid];
-  const remQ = useQuery({
-    queryKey: key,
-    queryFn: () => fetchReminderSettings(supabase!, uid!),
-    enabled: !!uid,
-  });
-  const s = remQ.data;
+  const rem = useReminders();
+  // Turning notifications on registers this phone with the server: online only.
+  const online = useOnline();
+  const remQ = rem.query;
+  const s = rem.data;
   const { data: debts = [] } = useDebts();
   const { data: investments = [] } = useInvestments();
   // Why notifications can't be used here, if they can't: blocked by the user, or not supported.
@@ -68,15 +65,9 @@ export function RemindersPage() {
     );
   const client = supabase;
 
-  const save = async (next: ReminderSettings, note = true) => {
-    qc.setQueryData(key, next);
-    try {
-      await saveReminderSettings(client, uid, next);
-      if (note) toast.show(t('rem_saved'));
-    } catch (e) {
-      qc.setQueryData(key, s);
-      toast.show(t(errorKey(e)));
-    }
+  /** Shows at once and syncs in the background. */
+  const save = async (patch: Partial<ReminderSettings>) => {
+    if (await rem.save(patch)) toast.show(t('rem_saved'));
   };
 
   const recheck = () => {
@@ -89,7 +80,7 @@ export function RemindersPage() {
     if (!on) {
       const endpoint = await unsubscribePush();
       if (endpoint) await removePushSubscription(client, endpoint).catch(() => {});
-      return save({ ...s!, push: false });
+      return save({ push: false });
     }
     const r = await subscribePush(vapid);
     if (!r.ok) {
@@ -101,7 +92,7 @@ export function RemindersPage() {
     } catch (e) {
       return toast.show(t(errorKey(e)));
     }
-    await save({ ...s!, push: true, tz: localTz() });
+    await save({ push: true, tz: localTz() });
   }
 
   function exportIcs() {
@@ -143,13 +134,19 @@ export function RemindersPage() {
           )}
           <div className={styles.phrow} style={{ justifyContent: 'space-between' }}>
             <span>{t('rem_push')}</span>
-            <Switch label={t('rem_push')} checked={s.push} onChange={(on) => void togglePush(on)} />
+            <Switch
+              label={t('rem_push')}
+              checked={s.push}
+              disabled={!s.push && !online}
+              onChange={(on) => void togglePush(on)}
+            />
           </div>
+          {!s.push && <NeedsNet />}
           <div className={styles.stack} style={{ marginTop: 12 }}>
             <ChipGroup
               label={t('rem_days')}
               value={String(s.days_before) as '0' | '1' | '2' | '3'}
-              onChange={(v) => void save({ ...s, days_before: Number(v) as 0 | 1 | 2 | 3 })}
+              onChange={(v) => void save({ days_before: Number(v) as 0 | 1 | 2 | 3 })}
               options={days.map((n) => ({
                 value: String(n) as '0' | '1' | '2' | '3',
                 label: n === 0 ? t('rem_day0') : n === 1 ? t('rem_day1') : t('rem_dayn', { n }),
@@ -161,7 +158,7 @@ export function RemindersPage() {
                 step={1800}
                 value={s.time}
                 onChange={(e) =>
-                  e.target.value && void save({ ...s, time: e.target.value, tz: localTz() })
+                  e.target.value && void save({ time: e.target.value, tz: localTz() })
                 }
               />
             </Field>
@@ -170,7 +167,7 @@ export function RemindersPage() {
               <Switch
                 label={t('rem_goals')}
                 checked={s.goals}
-                onChange={(on) => void save({ ...s, goals: on })}
+                onChange={(on) => void save({ goals: on })}
               />
             </div>
             {(
@@ -182,11 +179,7 @@ export function RemindersPage() {
             ).map(([k, label]) => (
               <div key={k} className={styles.phrow} style={{ justifyContent: 'space-between' }}>
                 <span>{t(label)}</span>
-                <Switch
-                  label={t(label)}
-                  checked={s[k]}
-                  onChange={(on) => void save({ ...s, [k]: on })}
-                />
+                <Switch label={t(label)} checked={s[k]} onChange={(on) => void save({ [k]: on })} />
               </div>
             ))}
             <div className={styles.phrow} style={{ justifyContent: 'space-between' }}>
@@ -194,14 +187,14 @@ export function RemindersPage() {
               <Switch
                 label={t('rem_ev_t')}
                 checked={s.evening}
-                onChange={(on) => void save({ ...s, evening: on, tz: localTz() })}
+                onChange={(on) => void save({ evening: on, tz: localTz() })}
               />
             </div>
             {s.evening && (
               <ChipGroup
                 label={t('rem_ev_time')}
                 value={s.evening_time}
-                onChange={(v) => void save({ ...s, evening_time: v, tz: localTz() })}
+                onChange={(v) => void save({ evening_time: v, tz: localTz() })}
                 options={[
                   { value: '19:00', label: t('rem_7pm') },
                   { value: '20:00', label: t('rem_8pm') },
@@ -216,11 +209,7 @@ export function RemindersPage() {
             ).map(([k, label]) => (
               <div key={k} className={styles.phrow} style={{ justifyContent: 'space-between' }}>
                 <span>{t(label)}</span>
-                <Switch
-                  label={t(label)}
-                  checked={s[k]}
-                  onChange={(on) => void save({ ...s, [k]: on })}
-                />
+                <Switch label={t(label)} checked={s[k]} onChange={(on) => void save({ [k]: on })} />
               </div>
             ))}
             <p className="small muted" style={{ margin: 0 }}>
@@ -229,7 +218,7 @@ export function RemindersPage() {
             <Field label={t('rem_md_day')}>
               <select
                 value={s.money_date_day}
-                onChange={(e) => void save({ ...s, money_date_day: Number(e.target.value) })}
+                onChange={(e) => void save({ money_date_day: Number(e.target.value) })}
               >
                 {Array.from({ length: 28 }, (_, i) => (
                   <option key={i + 1} value={i + 1}>

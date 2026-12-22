@@ -154,13 +154,31 @@ test('a card without a statement date never asks', async ({ page }) => {
   await expect(page.getByTestId('card-bills')).toHaveCount(0);
 });
 
-test('a new card asks only for its details; the current bill comes after', async ({ page }) => {
+/** The card form, Add and Edit alike: its labels and the Bill details heading, in order. */
+const CARD_FORM = [
+  'Name *',
+  'Bank that issued the card',
+  'Credit limit (₹) *',
+  'Statement date (day of month) *',
+  'Due day of the month *',
+  'Interest rate (% a year)',
+  'Notes (optional)',
+  'Bill details (optional)',
+  'Current bill (₹)',
+  'Minimum due (₹)',
+];
+const formLabels = (page: Page) =>
+  page.getByRole('dialog').locator('form label > span:first-child, form h3').allInnerTexts();
+
+test('Add card shows Bill details (optional) with Current bill and Minimum due, after Notes', async ({
+  page,
+}) => {
   await signIn(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Credit card' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByLabel(/Current bill/)).toHaveCount(0);
-  await expect(sheet.getByLabel(/Minimum due/)).toHaveCount(0);
+  expect(await formLabels(page)).toEqual(CARD_FORM);
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
   await sheet.getByLabel('Name *').fill('Millennia');
   await sheet.getByLabel('Bank that issued the card').fill('HDFC Bank');
   await sheet.getByLabel('Credit limit (₹) *').fill('100000');
@@ -177,7 +195,7 @@ test('a new card asks only for its details; the current bill comes after', async
   const row = sb.rows('debts')[0]!;
   expect(row.lender).toBe('HDFC Bank');
   expect(row.balance).toBe(0);
-  // Next step: the current bill, now or later from the card.
+  // Bill left blank: the next step is the current bill, now or later from the card.
   // The message and both its buttons fit on a phone; no button label wraps.
   await expectFits(page.getByRole('status').filter({ hasText: 'Card added' }));
   await page.getByRole('button', { name: 'Add current bill' }).first().click();
@@ -185,13 +203,94 @@ test('a new card asks only for its details; the current bill comes after', async
   await bill.getByLabel('Total bill (₹)').fill('5000');
   await bill.getByRole('button', { name: 'Save bill' }).click();
   await expect.poll(() => sb.rows('debts')[0]?.balance).toBe(5000);
+
+  // A card added with its bill: no "Add current bill" step.
+  await page.goto('/debts/cards');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Debt or loan' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Credit card', exact: true }).click();
+  await sheet.getByLabel('Name *').fill('Amazon Pay');
+  await sheet.getByLabel('Credit limit (₹) *').fill('50000');
+  await sheet.getByLabel('Statement date (day of month) *').fill('10');
+  await sheet.getByLabel('Due day of the month *').fill('28');
+  await sheet.getByLabel('Current bill (₹)').fill('5000');
+  await sheet.getByLabel('Minimum due (₹)').fill('6000');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet.getByLabel('Minimum due (₹)')).toBeFocused();
+  await expect(sheet.getByText("The minimum due can't be more than the total bill.")).toBeVisible();
+  await sheet.getByLabel('Minimum due (₹)').fill('250');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => sb.rows('debts')[1]?.balance).toBe(5000);
+  expect(sb.rows('debts')[1]).toMatchObject({ name: 'Amazon Pay', min_due: 250 });
+  await expect(page.getByRole('status').filter({ hasText: 'Debt added' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add current bill' })).toHaveCount(0);
 });
 
-test('editing a card still shows its current bill and minimum due', async ({ page }) => {
+test('Edit card shows the same form with Bill details prefilled from the current bill', async ({
+  page,
+}) => {
+  addCard({ statement_day: 20 });
+  await signIn(page);
+  await page.goto('/debts/cards');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  const sheet = page.getByRole('dialog');
+  expect(await formLabels(page)).toEqual(CARD_FORM);
+  await expect(sheet.getByLabel('Statement date (day of month) *')).toHaveValue('20');
+  await expect(sheet.getByLabel('Current bill (₹)')).toHaveValue('12000');
+  await expect(sheet.getByLabel('Minimum due (₹)')).toHaveValue('600');
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await sheet.getByLabel('Current bill (₹)').fill('15000');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.balance).toBe(15000);
+});
+
+test('an old card without a statement day must get one on Save', async ({ page }) => {
   addCard();
   await signIn(page);
   await page.goto('/debts/cards');
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
-  await expect(page.getByRole('dialog').getByLabel(/Current bill/)).toBeVisible();
-  await expect(page.getByRole('dialog').getByLabel(/Minimum due/)).toBeVisible();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Notes (optional)').fill('Lounge access');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sheet.getByText(/Enter the statement date/)).toBeVisible();
+  await expect(sheet.getByLabel('Statement date (day of month) *')).toBeFocused();
+  // Nothing typed is lost.
+  await expect(sheet.getByLabel('Notes (optional)')).toHaveValue('Lounge access');
+  await expect(sheet.getByLabel('Current bill (₹)')).toHaveValue('12000');
+  expect(sb.rows('debts')[0]?.statement_day).toBeNull();
+  await sheet.getByLabel('Statement date (day of month) *').fill('20');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => sb.rows('debts')[0]?.statement_day).toBe(20);
+  expect(sb.rows('debts')[0]).toMatchObject({ notes: 'Lounge access', balance: 12000 });
+});
+
+test('Edit payment on a card: Full bill counts the payment being edited', async ({ page }) => {
+  // A ₹12,000 bill with ₹5,000 paid: ₹7,000 left.
+  addCard({ balance: 7000, statement_day: 20 });
+  sb.rows('debt_payments').push({
+    id: 'pay-1',
+    debt_id: 'card-1',
+    user_id: uid,
+    paid_on: iso(new Date()),
+    amount: 5000,
+    interest_part: null,
+    principal_part: 5000,
+    months_applied: null,
+    created_at: '2026-01-02T00:00:00Z',
+    updated_at: '2026-01-02T00:00:00Z',
+  });
+  await signIn(page);
+  await page.goto('/debts');
+  await page
+    .getByRole('button', { name: /Regalia/ })
+    .first()
+    .click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: /₹5,000/ }).click();
+  await expect(sheet.getByRole('heading', { name: 'Edit payment · Regalia' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Full bill · ₹12,000' }).click();
+  await expect(sheet.getByLabel('Amount')).toHaveValue('12000');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  // Sent once its Undo is over.
+  await expect.poll(() => sb.rows('debts')[0]?.balance, { timeout: 10_000 }).toBe(0);
 });

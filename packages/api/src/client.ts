@@ -98,6 +98,21 @@ export function refreshEnded(e: unknown): boolean {
   return !!e && !isNetworkError(e);
 }
 
+/**
+ * A refused insert whose own id is already there (the table's primary key): an earlier send of
+ * the same row got through. Other duplicates (a phone number taken) are real refusals.
+ */
+export function isDuplicateId(e: unknown): boolean {
+  const x = (e ?? {}) as { code?: string; message?: string; details?: string };
+  return x.code === '23505' && /_pkey/.test(`${x.message ?? ''} ${x.details ?? ''}`);
+}
+
+/** The error of a failed request with its HTTP status, so a server fault (5xx) can be told apart. */
+export function withStatus(r: { error: unknown; status?: number }): unknown {
+  const e = r.error;
+  return e && typeof e === 'object' && r.status ? Object.assign(e, { status: r.status }) : e;
+}
+
 export type ErrorKind = 'network' | 'session' | 'denied' | 'server';
 
 /** What kind of trouble a failed request had, so the message can say how to fix it. */

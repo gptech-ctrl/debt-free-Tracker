@@ -1,6 +1,7 @@
 // An in-memory stand-in for Supabase Auth, PostgREST and Functions, served through
 // page.route so the auth flows run end to end in the browser without a backend.
 import type { Page } from '@playwright/test';
+import { applyPaymentEdit, type DebtType } from '@dft/core';
 
 /** The slice of Playwright's Route this fake uses; the demo build supplies its own (src/demo). */
 export interface Route {
@@ -45,6 +46,9 @@ export interface FakeUser {
   lang?: 'en' | 'ml';
   currency?: string;
   role?: 'user' | 'admin';
+  installSeen?: boolean;
+  /** profiles.updated_at: set on every profile update. */
+  updatedAt?: string;
 }
 
 const OWNED = new Set([
@@ -96,6 +100,22 @@ export class FakeSupabase {
   tables: Record<string, Record<string, unknown>[]> = {};
   private seq = 0;
   private rowSeq = 0;
+  /** Milliseconds every data, rpc and storage answer waits (after the change is made): a slow network. */
+  delayMs = 0;
+  /** Stored files, "<bucket>/<path>". */
+  private objects = new Set<string>();
+  private lastStamp = 0;
+  /** now(), always later than the last one, so every write gets a new updated_at. */
+  private stamp(): string {
+    this.lastStamp = Math.max(Date.now(), this.lastStamp + 1);
+    return new Date(this.lastStamp).toISOString();
+  }
+  /** Change a row as someone else would (a test plays another person): merges `patch`, new updated_at. */
+  touch(table: string, id: string, patch: Record<string, unknown> = {}): void {
+    const r = this.rows(table).find((x) => x.id === id);
+    if (!r) throw new Error(`fake-supabase: no ${table} row ${id}`);
+    Object.assign(r, patch, { updated_at: this.stamp() });
+  }
 
   // ---------------------------------------------------------------- business tracker triggers
   private bptProjectOf(table: string, r: Record<string, unknown>): unknown {
@@ -200,7 +220,7 @@ export class FakeSupabase {
         npv: { rate: 10, round: true, options: [] },
         reminders: { push: false, days_before: 1, time: '08:00', tz: 'Asia/Kolkata' },
       });
-    const now = new Date().toISOString();
+    const now = this.stamp();
     const unlink = { user_id: null, invite_email: null, invite_phone: null };
     const gone = new Set<unknown>();
     for (const m of this.rows('split_members').filter((x) => x.user_id === u.id)) {
@@ -298,7 +318,7 @@ export class FakeSupabase {
       ]),
     );
     for (const t of wipe) this.tables[t] = this.rows(t).filter((r) => r.user_id !== u.id);
-    const now = new Date().toISOString();
+    const now = this.stamp();
     for (const t of secs)
       for (const r of p[t] as Record<string, unknown>[]) {
         const row: Record<string, unknown> = {
@@ -462,7 +482,7 @@ export class FakeSupabase {
     }
   }
   private bptInserted(table: string, made: Record<string, unknown>[], u: FakeUser | undefined) {
-    const now = new Date().toISOString();
+    const now = this.stamp();
     const defaults: Record<string, Record<string, unknown>> = {
       bpt_projects: {
         status: 'active',
@@ -621,31 +641,39 @@ export class FakeSupabase {
     const u = this.byToken(route);
     const b = body as Record<string, unknown>;
     const proj = this.rows('bpt_projects').find((p) => p.id === b.p_project);
-    if (
-      !u ||
-      !proj ||
-      !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
-    )
-      return json(400, { code: '22023', message: 'Order not found' });
+    if (!u) return json(403, { code: '28000', message: 'Not signed in' });
+    if (!Array.isArray(b.p_lines) || b.p_lines.length > 100)
+      return json(400, { code: '22023', message: 'Up to 100 items' });
+    if (!proj || !this.inProject(proj.id, u.id))
+      return json(403, { code: '42501', message: 'Not allowed' });
+    const fields = b.p_order as Record<string, unknown>;
+    let order = b.p_id
+      ? this.rows('bpt_orders').find((o) => o.id === b.p_id && o.project_id === proj.id)
+      : undefined;
+    if (b.p_new && b.p_id) {
+      // A repeat of a new order: it landed already.
+      if (order) return json(200, { id: order.id, updated_at: order.updated_at });
+      if (this.rows('bpt_orders').some((o) => o.id === b.p_id))
+        return json(403, { code: '42501', message: 'Not allowed' });
+    } else if (b.p_id) {
+      const clash = this.clash(order, b.p_base);
+      if (clash) return json(409, clash);
+      if (!order) return json(400, { code: '22023', message: 'Order not found' });
+    }
     if (proj.status === 'closed')
       return json(403, {
         code: '42501',
         message: 'This project is closed.',
         hint: 'project_closed',
       });
-    const fields = b.p_order as Record<string, unknown>;
-    const now = new Date().toISOString();
-    let order = b.p_id
-      ? this.rows('bpt_orders').find((o) => o.id === b.p_id && o.project_id === proj.id)
-      : undefined;
-    if (b.p_id && !order) return json(400, { code: '22023', message: 'Order not found' });
+    const now = this.stamp();
     if (order) {
       const before = { ...order };
       Object.assign(order, fields, { updated_at: now });
       this.bptUpdated('bpt_orders', before, order, u);
     } else {
       order = {
-        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        id: b.p_id ?? `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
         project_id: proj.id,
         created_by: u.id,
         created_at: now,
@@ -659,15 +687,15 @@ export class FakeSupabase {
     this.tables.bpt_order_lines = this.rows('bpt_order_lines').filter((l) => l.order_id !== oid);
     (b.p_lines as Record<string, unknown>[]).forEach((l, i) =>
       this.rows('bpt_order_lines').push({
-        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
         order_id: oid,
         sort: i,
         created_at: now,
         updated_at: now,
         ...l,
+        id: l.id ?? `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
       }),
     );
-    return json(200, oid);
+    return json(200, { id: oid, updated_at: order.updated_at });
   }
   /** Like check_bill_paid: what is paid can't pass the bill. */
   private billOverpaid(expenseId: unknown, amount: number, skip?: unknown): boolean {
@@ -686,12 +714,31 @@ export class FakeSupabase {
     const u = this.byToken(route);
     const b = body as Record<string, unknown>;
     const proj = this.rows('bpt_projects').find((p) => p.id === b.p_project);
-    if (
-      !u ||
-      !proj ||
-      !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
-    )
-      return json(400, { code: '22023', message: 'Expense not found' });
+    if (!u) return json(403, { code: '28000', message: 'Not signed in' });
+    if (!proj || !this.inProject(proj.id, u.id))
+      return json(403, { code: '42501', message: 'Not allowed' });
+    let bill = b.p_id
+      ? this.rows('bpt_expenses').find((x) => x.id === b.p_id && x.project_id === proj.id)
+      : undefined;
+    const pay0 = b.p_payment as Record<string, unknown> | null;
+    const own = pay0?.id
+      ? this.rows('bpt_expense_payments').find((x) => x.id === pay0.id)
+      : undefined;
+    if (own && own.expense_id !== b.p_id)
+      return json(400, { code: '22023', message: 'That payment is on another bill' });
+    // The bill's own payment, clash-checked by its base: changed or gone both read 'changed'.
+    if (pay0?.base && own?.updated_at !== pay0.base)
+      return json(409, { code: 'PT409', message: 'changed', hint: 'changed' });
+    if (b.p_new && b.p_id) {
+      // A repeat of a new bill: it landed already.
+      if (bill) return json(200, { id: bill.id, updated_at: bill.updated_at });
+      if (this.rows('bpt_expenses').some((x) => x.id === b.p_id))
+        return json(403, { code: '42501', message: 'Not allowed' });
+    } else if (b.p_id) {
+      const clash = this.clash(bill, b.p_base);
+      if (clash) return json(409, clash);
+      if (!bill) return json(400, { code: '22023', message: 'Expense not found' });
+    }
     if (proj.status === 'closed')
       return json(403, {
         code: '42501',
@@ -710,28 +757,55 @@ export class FakeSupabase {
       supplier: String(e.supplier ?? '').trim() || null,
       due_date: e.due_date || null,
     };
-    const now = new Date().toISOString();
-    let bill = b.p_id
-      ? this.rows('bpt_expenses').find((x) => x.id === b.p_id && x.project_id === proj.id)
-      : undefined;
-    if (b.p_id && !bill) return json(400, { code: '22023', message: 'Expense not found' });
+    const now = this.stamp();
+    // The payment checked before anything is written: the server's call is one transaction.
+    const overpaid = () =>
+      !!pay &&
+      typeof pay === 'object' &&
+      this.rows('bpt_expense_payments')
+        .filter((x) => bill && x.expense_id === bill.id && x !== own)
+        .reduce((s, x) => s + Number(x.amount), Number(pay.amount)) >
+        fields.amount + 1e-9;
+    const overpaidErr = {
+      code: '22023',
+      message: 'That is more than is left to pay on this bill.',
+      hint: 'overpaid',
+    };
     if (bill) {
       const id = bill.id;
+      // The bill's own payment moves with it (the server orders the two writes to fit).
       const paid = this.rows('bpt_expense_payments')
         .filter((x) => x.expense_id === id)
+        .reduce((s, x) => s + (x === own ? Number(pay0!.amount) : Number(x.amount)), 0);
+      // As the server orders the writes: a growing payment goes after the bill, so the bill is
+      // first checked against what was paid before (below_paid), then the payment (overpaid).
+      const paidBefore = this.rows('bpt_expense_payments')
+        .filter((x) => x.expense_id === id)
         .reduce((s, x) => s + Number(x.amount), 0);
-      if (fields.amount < paid)
-        return json(400, {
-          code: '22023',
-          message: "The bill can't be less than what is already paid.",
-          hint: 'below_paid',
-        });
+      const grows = !!own && Number(pay0!.amount) > Number(own.amount);
+      if (fields.amount < paid || (grows && fields.amount < paidBefore))
+        return json(
+          400,
+          grows && fields.amount >= paidBefore
+            ? {
+                code: '22023',
+                message: 'That is more than is left to pay on this bill.',
+                hint: 'overpaid',
+              }
+            : {
+                code: '22023',
+                message: "The bill can't be less than what is already paid.",
+                hint: 'below_paid',
+              },
+        );
+      if (overpaid()) return json(400, overpaidErr);
       const before = { ...bill };
       Object.assign(bill, fields, { updated_at: now });
       this.bptUpdated('bpt_expenses', before, bill, u);
     } else {
+      if (overpaid()) return json(400, overpaidErr);
       bill = {
-        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        id: b.p_id ?? `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
         project_id: proj.id,
         created_by: u.id,
         created_at: now,
@@ -741,15 +815,20 @@ export class FakeSupabase {
       this.rows('bpt_expenses').push(bill);
       this.bptInserted('bpt_expenses', [bill], u);
     }
-    if (pay && typeof pay === 'object') {
-      if (this.billOverpaid(bill.id, Number(pay.amount)))
-        return json(400, {
-          code: '22023',
-          message: 'That is more than is left to pay on this bill.',
-          hint: 'overpaid',
-        });
+    if (own && pay) {
+      const before = { ...own };
+      Object.assign(own, {
+        amount: Number(pay.amount),
+        paid_on: pay.paid_on ?? own.paid_on,
+        paid_by: pay.paid_by ?? own.paid_by,
+        mode: pay.mode || null,
+        updated_at: now,
+      });
+      this.bptUpdated('bpt_expense_payments', before, own, u);
+    }
+    if (pay && typeof pay === 'object' && !own) {
       const row = {
-        id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
+        id: pay.id ?? `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
         project_id: proj.id,
         expense_id: bill.id,
         amount: Number(pay.amount),
@@ -763,7 +842,7 @@ export class FakeSupabase {
       this.rows('bpt_expense_payments').push(row);
       this.bptInserted('bpt_expense_payments', [row], u);
     }
-    return json(200, bill.id);
+    return json(200, { id: bill.id, updated_at: bill.updated_at });
   }
   private bptSaveInvoice(
     route: Route,
@@ -779,6 +858,10 @@ export class FakeSupabase {
       !this.rows('bpt_partners').some((m) => m.project_id === proj.id && m.user_id === u.id)
     )
       return json(403, { code: '42501', message: 'Not a partner in this project.' });
+    const again = b.p_id
+      ? this.rows('bpt_invoices').find((i) => i.id === b.p_id && i.project_id === proj.id)
+      : undefined;
+    if (again) return json(200, { id: again.id, number: again.number });
     if (proj.status === 'closed')
       return json(403, {
         code: '42501',
@@ -814,8 +897,10 @@ export class FakeSupabase {
         message: 'That number is already used.',
         hint: 'number_taken',
       });
-    const now = new Date().toISOString();
-    const id = `40000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`;
+    const now = this.stamp();
+    const id =
+      (b.p_id as string | undefined) ??
+      `40000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`;
     invs.push({
       id,
       project_id: proj.id,
@@ -832,6 +917,487 @@ export class FakeSupabase {
     if (old) old.replaced_by = id;
     this.bptLog(proj.id, u, `${String(b.p_kind)}_add`, { number });
     return json(200, { id, number });
+  }
+
+  // ---------------------------------------------------------------- offline sync rpcs (spec 2026-12-24)
+  private inGroup(gid: unknown, uid: unknown): boolean {
+    return !!uid && this.rows('split_members').some((m) => m.group_id === gid && m.user_id === uid);
+  }
+  private inProject(pid: unknown, uid: unknown): boolean {
+    return (
+      !!uid && this.rows('bpt_partners').some((m) => m.project_id === pid && m.user_id === uid)
+    );
+  }
+  /** Like the p_base checks: PT409 'deleted' or 'changed', or null when the save may go on. */
+  private clash(row: Record<string, unknown> | undefined, base: unknown) {
+    if (base == null) return null;
+    if (!row) return { code: 'PT409', message: 'deleted', hint: 'deleted' };
+    return row.updated_at === base ? null : { code: 'PT409', message: 'changed', hint: 'changed' };
+  }
+  private newRowId() {
+    return `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`;
+  }
+
+  /** Like record_debt_payment: applyPayment on the stored balance; a repeat id changes nothing. */
+  private recordDebtPayment(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const amount = Number(b.p_amount);
+    if (!(amount > 0) || !b.p_paid_on) return [400, { code: '22023', message: 'Invalid payment' }];
+    const d = this.rows('debts').find((x) => x.id === b.p_debt && x.user_id === u.id);
+    if (!d) return [403, { code: '42501', message: 'Not allowed' }];
+    const answer = () => ({
+      id: b.p_id,
+      debt_updated_at: d.updated_at,
+      balance: d.balance,
+      closed: d.closed,
+    });
+    const had = this.rows('debt_payments').find((x) => x.id === b.p_id);
+    if (had)
+      return had.debt_id === d.id
+        ? [200, answer()]
+        : [403, { code: '42501', message: 'Not allowed' }];
+    const bal0 = Number(d.balance);
+    let bal = bal0;
+    let months = d.months_paid as number | null;
+    let interest: number | null = null;
+    let due: number | null = null;
+    let added: number | null = null;
+    if (d.type === 'loan' || d.type === 'gold') {
+      const i =
+        d.type === 'loan'
+          ? (bal0 * Number(d.interest_rate)) / 1200
+          : Number(d.monthly_interest ?? 0);
+      interest = Math.round(Math.min(i, amount));
+      due = i;
+      bal = Math.max(0, bal0 - Math.max(0, amount - i));
+    } else if (d.type === 'chitty') {
+      const inst = Number(d.instalment ?? 0);
+      const paid = Number(d.months_paid ?? 0);
+      months = Math.min(
+        Number(d.total_months ?? 0),
+        paid + Math.max(1, Math.round(amount / (inst || amount))),
+      );
+      added = months - paid;
+      bal = (Number(d.total_months ?? 0) - months) * inst;
+    } else bal = Math.max(0, bal0 - amount);
+    bal = Math.round(bal * 100) / 100;
+    if (bal <= 0.5) bal = 0;
+    const now = this.stamp();
+    this.rows('debt_payments').push({
+      id: b.p_id,
+      user_id: u.id,
+      debt_id: d.id,
+      paid_on: b.p_paid_on,
+      amount: Math.round(amount * 100) / 100,
+      interest_part: interest,
+      principal_part: d.type === 'chitty' ? null : bal0 - bal,
+      months_applied: added,
+      interest_due: due,
+      created_at: now,
+      updated_at: now,
+    });
+    const closing = !d.closed && bal === 0;
+    Object.assign(d, {
+      balance: bal,
+      months_paid: months,
+      closed: !!d.closed || bal === 0,
+      ...(closing ? { closed_at: now } : {}),
+      updated_at: now,
+    });
+    return [200, answer()];
+  }
+  /**
+   * Like update_debt_payment: applyPaymentEdit on the stored rows (the old payment taken back,
+   * the new amount applied). Gone or someone else's: the same payment_gone.
+   */
+  private updateDebtPayment(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const amount = Math.round(Number(b.p_amount) * 100) / 100;
+    const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    if (!(amount > 0) || amount > 1e9 || !b.p_paid_on || String(b.p_paid_on) > today)
+      return [400, { code: '22023', message: 'Invalid payment' }];
+    // Gone, or someone else's (row security hides it): the same answer either way.
+    const p = this.rows('debt_payments').find((x) => x.id === b.p_id && x.user_id === u.id);
+    if (!p) return [400, { code: '22023', message: 'Payment not found', hint: 'payment_gone' }];
+    const d = this.rows('debts').find((x) => x.id === p.debt_id)!;
+    const now = this.stamp();
+    const changed = Number(p.amount) !== amount || p.paid_on !== b.p_paid_on;
+    if (Number(p.amount) !== amount) {
+      const num = (v: unknown) => (v == null ? null : Number(v));
+      const e = applyPaymentEdit(
+        {
+          id: String(d.id),
+          name: String(d.name),
+          type: d.type as DebtType,
+          balance: Number(d.balance),
+          instalment: num(d.instalment),
+          totalMonths: num(d.total_months),
+          monthsPaid: num(d.months_paid),
+          closed: !!d.closed,
+        },
+        {
+          amount: Number(p.amount),
+          interest: num(p.interest_part),
+          principal: num(p.principal_part),
+          months: num(p.months_applied),
+          interestDue: num(p.interest_due),
+        },
+        amount,
+      );
+      const lg = d.type === 'loan' || d.type === 'gold';
+      Object.assign(p, {
+        amount,
+        interest_part: lg ? e.interest : p.interest_part,
+        principal_part: e.principal,
+        months_applied: e.monthsApplied,
+      });
+      Object.assign(d, {
+        balance: e.balance,
+        months_paid: e.monthsPaid,
+        closed: e.closed,
+        closed_at: !e.closed ? null : d.closed ? d.closed_at : now,
+        updated_at: now,
+      });
+    }
+    if (changed) Object.assign(p, { paid_on: b.p_paid_on, updated_at: now });
+    return [200, { id: p.id, debt_updated_at: d.updated_at, balance: d.balance, closed: d.closed }];
+  }
+  /** Like delete_debt_payment: puts back what the payment took; gone or not yours: no-op. */
+  private deleteDebtPayment(u: FakeUser, b: Record<string, unknown>) {
+    const p = this.rows('debt_payments').find((x) => x.id === b.p_id && x.user_id === u.id);
+    if (!p) return;
+    const d = this.rows('debts').find((x) => x.id === p.debt_id)!;
+    this.tables.debt_payments = this.rows('debt_payments').filter((x) => x !== p);
+    let months = d.months_paid as number | null;
+    let bal: number;
+    if (d.type === 'chitty') {
+      const inst = Number(d.instalment ?? 0);
+      months = Math.max(
+        0,
+        Number(d.months_paid ?? 0) -
+          Number(p.months_applied ?? Math.max(1, Math.round(Number(p.amount) / (inst || 1)))),
+      );
+      bal = (Number(d.total_months ?? 0) - months) * inst;
+    } else bal = Number(d.balance) + Number(p.principal_part ?? p.amount);
+    const reopen = Number(d.balance) <= 0.5 && bal > 0.5;
+    Object.assign(d, {
+      balance: Math.round(bal * 100) / 100,
+      months_paid: months,
+      closed: !!d.closed && !reopen,
+      ...(d.closed && reopen ? { closed_at: null } : {}),
+      updated_at: this.stamp(),
+    });
+  }
+  /** Like undo_delete: the row and its payments back as they were; any already there: no-op. */
+  private undoDelete(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const kids: Record<string, string> = {
+      debts: 'debt_payments',
+      investments: 'investment_payments',
+      goals: '',
+    };
+    const t = String(b.p_table);
+    if (!(t in kids)) return [400, { code: '22023', message: 'Not undoable here' }];
+    const row: Record<string, unknown> = { ...(b.p_row as Record<string, unknown>), user_id: u.id };
+    const children = ((b.p_children ?? []) as Record<string, unknown>[]).map((c) => ({
+      ...c,
+      user_id: u.id,
+    }));
+    const taken = (table: string, r: Record<string, unknown>) =>
+      this.rows(table).some((x) => x.id === r.id);
+    if (taken(t, row) || (kids[t] && children.some((c) => taken(kids[t]!, c)))) return [200, null];
+    if (t === 'debts' && row.split_group_id != null && !this.inGroup(row.split_group_id, u.id))
+      row.split_group_id = null;
+    this.rows(t).push(row);
+    if (kids[t]) this.rows(kids[t]!).push(...children);
+    return [200, null];
+  }
+
+  /** Like split_save_group: the group and its members in one step. */
+  private splitSaveGroup(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const members = b.p_members as Record<string, unknown>[];
+    if (!Array.isArray(members) || members.length > 100)
+      return [400, { code: '22023', message: 'Up to 100 members' }];
+    const now = this.stamp();
+    let g = this.rows('split_groups').find((x) => x.id === b.p_id);
+    if (!g && b.p_base == null && !this.rows('split_groups').some((x) => x.id === b.p_id)) {
+      g = {
+        id: b.p_id,
+        name: String(b.p_name).trim(),
+        created_by: u.id,
+        is_sample: false,
+        locked_at: null,
+        created_at: now,
+        updated_at: now,
+      };
+      this.rows('split_groups').push(g);
+      this.rows('split_members').push({
+        id: b.p_owner_member ?? this.newRowId(),
+        group_id: g.id,
+        user_id: u.id,
+        display_name: u.fullName || 'Owner',
+        role: 'owner',
+        invite_email: null,
+        invite_phone: null,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    if (!g || !this.inGroup(g.id, u.id)) return [403, { code: '42501', message: 'Not allowed' }];
+    if (g.locked_at)
+      return [403, { code: '42501', message: 'This group is view-only.', hint: 'group_locked' }];
+    const owner = this.rows('split_members').some(
+      (m) => m.group_id === g.id && m.user_id === u.id && m.role === 'owner',
+    );
+    if (b.p_base != null && g.updated_at !== b.p_base)
+      return [409, { code: 'PT409', message: 'changed', hint: 'changed' }];
+    // Only the owner renames the group or removes members; one with entries can't go (nothing
+    // saved).
+    const removed = new Set((b.p_removed ?? []) as unknown[]);
+    const gone = this.rows('split_members').filter(
+      (m) => m.group_id === g.id && m.role !== 'owner' && removed.has(m.id),
+    );
+    // With no base ("Keep mine") a member's old copy of the name is ignored, not a rename.
+    const renamed = b.p_base != null && String(b.p_name).trim() !== g.name;
+    if (!owner && (renamed || gone.length))
+      return [
+        403,
+        { code: '42501', message: 'Only the owner can change this.', hint: 'owner_only' },
+      ];
+    const used = (id: unknown) =>
+      this.rows('split_expenses').some((e) => e.group_id === g.id && e.paid_by === id) ||
+      this.rows('split_expense_shares').some((x) => x.member_id === id) ||
+      this.rows('split_settlements').some((x) => x.from_member === id || x.to_member === id);
+    if (gone.some((m) => used(m.id)))
+      return [400, { code: '23503', message: 'That member has entries.', hint: 'member_used' }];
+    if (owner) Object.assign(g, { name: String(b.p_name).trim(), updated_at: now });
+    this.tables.split_members = this.rows('split_members').filter((m) => !gone.includes(m));
+    for (const x of members) {
+      const fields = {
+        display_name: String(x.display_name).trim(),
+        invite_email: x.invite_email ?? null,
+        invite_phone: x.invite_phone ?? null,
+      };
+      const m = this.rows('split_members').find((r) => r.id === x.id);
+      if (m) {
+        if (m.group_id === g.id && !m.user_id) Object.assign(m, fields, { updated_at: now });
+      } else
+        this.rows('split_members').push({
+          id: x.id,
+          group_id: g.id,
+          user_id: null,
+          role: 'member',
+          ...fields,
+          created_at: now,
+          updated_at: now,
+        });
+    }
+    return [200, { id: g.id, updated_at: g.updated_at }];
+  }
+  /** Like split_save_expense: the expense and a full replace of its shares. */
+  private splitSaveExpense(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const shares = b.p_shares as Record<string, unknown>[];
+    if (!Array.isArray(shares) || shares.length > 100)
+      return [400, { code: '22023', message: 'Up to 100 shares' }];
+    if (!this.inGroup(b.p_group, u.id)) return [403, { code: '42501', message: 'Not allowed' }];
+    let x = this.rows('split_expenses').find((r) => r.id === b.p_id && r.group_id === b.p_group);
+    const clash = this.clash(x, b.p_base);
+    if (clash) return [409, clash];
+    if (this.rows('split_groups').some((g) => g.id === b.p_group && g.locked_at))
+      return [403, { code: '42501', message: 'This group is view-only.', hint: 'group_locked' }];
+    if (!x && this.rows('split_expenses').some((r) => r.id === b.p_id))
+      return [403, { code: '42501', message: 'Not allowed' }];
+    const e = b.p_expense as Record<string, unknown>;
+    const now = this.stamp();
+    const fields = {
+      title: e.title,
+      amount: Number(e.amount),
+      paid_by: e.paid_by,
+      spent_on: e.spent_on ?? x?.spent_on ?? now.slice(0, 10),
+      category: e.category ?? x?.category ?? 'other',
+      mode: e.mode ?? x?.mode ?? 'equal',
+    };
+    if (x) Object.assign(x, fields, { updated_at: now });
+    else {
+      x = { id: b.p_id, group_id: b.p_group, ...fields, created_at: now, updated_at: now };
+      this.rows('split_expenses').push(x);
+    }
+    this.tables.split_expense_shares = this.rows('split_expense_shares').filter(
+      (r) => r.expense_id !== b.p_id,
+    );
+    for (const sh of shares)
+      this.rows('split_expense_shares').push({
+        id: this.newRowId(),
+        expense_id: b.p_id,
+        member_id: sh.member_id,
+        value: Number(sh.value),
+        share_amount: Number(sh.share_amount),
+        created_at: now,
+        updated_at: now,
+      });
+    return [200, { id: x.id, updated_at: x.updated_at }];
+  }
+  /** Rows a partner has, so they can't be removed (the foreign keys). */
+  private partnerUsed(id: unknown): boolean {
+    return (
+      this.rows('bpt_expenses').some((e) => e.paid_by === id) ||
+      this.rows('bpt_expense_payments').some((e) => e.paid_by === id) ||
+      this.rows('bpt_payments').some((x) => x.received_by === id) ||
+      this.rows('bpt_payouts').some((x) => x.from_partner === id || x.to_partner === id)
+    );
+  }
+  /** A new project with its owner row (add_bpt_owner, with the id the phone made). */
+  private newProject(u: FakeUser, row: Record<string, unknown>, owner: unknown) {
+    const now = this.stamp();
+    const p: Record<string, unknown> = { ...row, created_at: now, updated_at: now };
+    this.rows('bpt_projects').push(p);
+    this.bptInserted('bpt_projects', [p], u);
+    const own = this.rows('bpt_partners').find((m) => m.project_id === p.id && m.role === 'owner');
+    if (own && owner) own.id = owner;
+    return p;
+  }
+  /** Like bpt_save_project: the project and its partners in one step (owner only). */
+  private bptSaveProject(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const partners = b.p_partners as Record<string, unknown>[];
+    if (!Array.isArray(partners) || partners.length > 100)
+      return [400, { code: '22023', message: 'Up to 100 partners' }];
+    const d = b.p_project as Record<string, unknown>;
+    const text = (v: unknown) => String(v ?? '').trim() || null;
+    if (b.p_base == null && !this.rows('bpt_projects').some((p) => p.id === b.p_id))
+      this.newProject(
+        u,
+        {
+          id: b.p_id,
+          name: String(d.name).trim(),
+          description: text(d.description),
+          start_date: d.start_date || undefined,
+          end_date: d.end_date || null,
+          split_mode: d.split_mode ?? 'equal',
+          rest_mode: d.rest_mode ?? 'equal',
+          is_sample: !!d.is_sample,
+        },
+        b.p_owner_partner,
+      );
+    const p = this.rows('bpt_projects').find((x) => x.id === b.p_id);
+    const isOwner = this.rows('bpt_partners').some(
+      (m) => m.project_id === b.p_id && m.user_id === u.id && m.role === 'owner',
+    );
+    if (!p || !isOwner) return [403, { code: '42501', message: 'Not allowed' }];
+    if (p.status === 'closed')
+      return [403, { code: '42501', message: 'This project is closed.', hint: 'project_closed' }];
+    if (b.p_base != null && p.updated_at !== b.p_base)
+      return [409, { code: 'PT409', message: 'changed', hint: 'changed' }];
+    const listed = new Set(partners.map((x) => x.id));
+    const gone = this.rows('bpt_partners').filter(
+      (m) => m.project_id === p.id && m.role !== 'owner' && !listed.has(m.id),
+    );
+    if (gone.some((m) => this.partnerUsed(m.id)))
+      return [400, { code: '23503', message: 'That partner has entries.', hint: 'partner_used' }];
+    const now = this.stamp();
+    const before = { ...p };
+    Object.assign(p, {
+      name: String(d.name).trim(),
+      description: text(d.description),
+      start_date: d.start_date || p.start_date,
+      end_date: d.end_date || null,
+      split_mode: d.split_mode ?? p.split_mode,
+      rest_mode: d.rest_mode ?? p.rest_mode,
+      updated_at: now,
+    });
+    this.bptUpdated('bpt_projects', before, p, u);
+    this.tables.bpt_partners = this.rows('bpt_partners').filter((m) => !gone.includes(m));
+    this.bptDeleted('bpt_partners', gone, u);
+    const made: Record<string, unknown>[] = [];
+    for (const x of partners) {
+      const money = { share_pct: Number(x.share_pct ?? 0), fixed_fee: Number(x.fixed_fee ?? 0) };
+      const who = {
+        display_name: String(x.display_name ?? '').trim(),
+        invite_email: x.invite_email ?? null,
+        invite_phone: x.invite_phone ?? null,
+      };
+      const m = this.rows('bpt_partners').find((r) => r.id === x.id);
+      if (m) {
+        if (m.project_id !== p.id) continue;
+        Object.assign(m, money, m.user_id ? {} : who, { updated_at: now });
+      } else {
+        const r = {
+          id: x.id,
+          project_id: p.id,
+          ...who,
+          ...money,
+          created_at: now,
+          updated_at: now,
+        };
+        this.rows('bpt_partners').push(r);
+        made.push(r);
+      }
+    }
+    if (made.length) this.bptInserted('bpt_partners', made, u);
+    return [200, { id: p.id, updated_at: p.updated_at }];
+  }
+  /** Like bpt_copy_project: same split rule, partners, products and details; a repeat changes nothing. */
+  private bptCopyProject(u: FakeUser, b: Record<string, unknown>): [number, unknown] {
+    const from = this.rows('bpt_projects').find((p) => p.id === b.p_from);
+    if (!from || !this.inProject(from.id, u.id))
+      return [403, { code: '42501', message: 'Not allowed' }];
+    let p = this.rows('bpt_projects').find((x) => x.id === b.p_id);
+    if (!p) {
+      p = this.newProject(
+        u,
+        {
+          id: b.p_id,
+          name: String(b.p_name).trim(),
+          description: from.description ?? null,
+          split_mode: from.split_mode,
+          rest_mode: from.rest_mode,
+        },
+        b.p_owner_partner,
+      );
+      const now = this.stamp();
+      const mine = this.rows('bpt_partners').find(
+        (m) => m.project_id === from.id && m.user_id === u.id,
+      );
+      const own = this.rows('bpt_partners').find(
+        (m) => m.project_id === p!.id && m.role === 'owner',
+      );
+      if (own && mine) Object.assign(own, { share_pct: mine.share_pct, fixed_fee: mine.fixed_fee });
+      const others = this.rows('bpt_partners')
+        .filter((m) => m.project_id === from.id && m.user_id !== u.id)
+        .map((m) => ({
+          id: this.newRowId(),
+          project_id: p!.id,
+          display_name: m.display_name,
+          invite_email: m.invite_email ?? null,
+          invite_phone: m.invite_phone ?? null,
+          share_pct: m.share_pct,
+          fixed_fee: m.fixed_fee,
+          created_at: now,
+          updated_at: now,
+        }));
+      this.rows('bpt_partners').push(...others);
+      this.bptInserted('bpt_partners', others, u);
+      const prods = this.rows('bpt_products')
+        .filter((x) => x.project_id === from.id)
+        .map((x) => ({
+          ...x,
+          id: this.newRowId(),
+          project_id: p!.id,
+          created_at: now,
+          updated_at: now,
+        }));
+      this.rows('bpt_products').push(...prods);
+      const biz = this.rows('bpt_business').find((x) => x.project_id === from.id);
+      if (biz)
+        this.rows('bpt_business').push({
+          project_id: p.id,
+          data: biz.data,
+          created_at: now,
+          updated_at: now,
+        });
+    } else if (
+      !this.rows('bpt_partners').some(
+        (m) => m.project_id === p!.id && m.user_id === u.id && m.role === 'owner',
+      )
+    )
+      return [403, { code: '42501', message: 'Not allowed' }];
+    return [200, { id: p.id, updated_at: p.updated_at }];
   }
 
   rows(table: string): Record<string, unknown>[] {
@@ -914,11 +1480,22 @@ export class FakeSupabase {
     await page.route(`${this.base}/**`, (route) => this.handle(route));
   }
 
-  async handle(route: Route) {
-    const req = route.request();
+  async handle(route0: Route) {
+    const req = route0.request();
     const url = new URL(req.url());
     const path = url.pathname;
     const method = req.method();
+    // A slow network: the change is made at once, its answer comes late.
+    const route: Route =
+      this.delayMs > 0 && /^\/(rest|storage)\//.test(path)
+        ? {
+            request: () => route0.request(),
+            fulfill: async (r) => {
+              await new Promise((ok) => setTimeout(ok, this.delayMs));
+              return route0.fulfill(r);
+            },
+          }
+        : route0;
     if (method === 'OPTIONS')
       return route.fulfill({
         status: 204,
@@ -1059,10 +1636,11 @@ export class FakeSupabase {
         currency: u.currency ?? 'INR',
         must_change_password: !!u.mustChange,
         disabled: !!u.disabled,
-        install_prompt_seen: false,
+        install_prompt_seen: !!u.installSeen,
         dob: u.dob ?? '1990-04-01',
         annual_income: u.annualIncome ?? 600000,
         created_at: '2026-01-01T00:00:00Z',
+        updated_at: u.updatedAt ?? '2026-01-01T00:00:00Z',
       });
     }
     if (path === '/rest/v1/profiles' && method === 'PATCH') {
@@ -1078,21 +1656,41 @@ export class FakeSupabase {
         if ('avatar_path' in b) u.avatarPath = b.avatar_path as string | null;
         if ('lang' in b) u.lang = b.lang as 'en' | 'ml';
         if ('currency' in b) u.currency = String(b.currency);
+        if ('install_prompt_seen' in b) u.installSeen = !!b.install_prompt_seen;
+        u.updatedAt = new Date().toISOString();
       }
       return json(200, []);
     }
     // ---------------------------------------------------------------- storage
     if (path.startsWith('/storage/v1/object/sign/bpt-receipts/')) {
       const key = path.replace('/storage/v1/object/sign/', '');
+      // Opening the signed link gives the file (a tiny image stands in for every receipt).
+      if (method === 'GET')
+        return route.fulfill({
+          status: 200,
+          contentType: 'image/svg+xml',
+          headers: { 'access-control-allow-origin': '*' },
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
+        });
       return json(200, { signedURL: `/object/sign/${key}?token=fake` });
     }
-    if (path.startsWith('/storage/v1/object/bpt-receipts')) {
+    if (/^\/storage\/v1\/object\/(bpt-receipts|avatars)(\/|$)/.test(path)) {
       this.storage.push(`${method} ${path}`);
-      return json(200, method === 'DELETE' ? [] : { Key: path.replace('/storage/v1/object/', '') });
-    }
-    if (path.startsWith('/storage/v1/object/avatars')) {
-      this.storage.push(`${method} ${path}`);
-      return json(200, method === 'DELETE' ? [] : { Key: path.replace('/storage/v1/object/', '') });
+      const key = path.replace('/storage/v1/object/', '');
+      if (method === 'DELETE') {
+        const bucket = key.split('/')[0]!;
+        for (const p of (body.prefixes ?? []) as string[]) this.objects.delete(`${bucket}/${p}`);
+        return json(200, []);
+      }
+      // Like storage: a path that exists is refused unless the upload says upsert.
+      if (this.objects.has(key) && req.headers()['x-upsert'] !== 'true')
+        return json(409, {
+          statusCode: '409',
+          error: 'Duplicate',
+          message: 'The resource already exists',
+        });
+      this.objects.add(key);
+      return json(200, { Key: key });
     }
     if (path === '/rest/v1/rpc/email_for_phone_login') {
       const u = this.users.find((x) => x.phone === String(body.p_phone));
@@ -1152,10 +1750,28 @@ export class FakeSupabase {
       if (sp.event_id != null && !mine('spend_events', sp.event_id)) sp.event_id = null;
       if (sp.tab_id != null && !mine('credit_tabs', sp.tab_id)) sp.tab_id = null;
       if (!this.rows('expenses').some((r) => r.id === sp.id)) {
-        const now = new Date().toISOString();
+        const now = this.stamp();
         this.rows('expenses').push({ ...sp, user_id: u.id, created_at: now, updated_at: now });
       }
       return json(200, null);
+    }
+    const syncRpc: Record<string, (u: FakeUser, b: Record<string, unknown>) => [number, unknown]> =
+      {
+        record_debt_payment: (u, b) => this.recordDebtPayment(u, b),
+        update_debt_payment: (u, b) => this.updateDebtPayment(u, b),
+        delete_debt_payment: (u, b) => (this.deleteDebtPayment(u, b), [200, null]),
+        undo_delete: (u, b) => this.undoDelete(u, b),
+        split_save_group: (u, b) => this.splitSaveGroup(u, b),
+        split_save_expense: (u, b) => this.splitSaveExpense(u, b),
+        bpt_save_project: (u, b) => this.bptSaveProject(u, b),
+        bpt_copy_project: (u, b) => this.bptCopyProject(u, b),
+      };
+    const rpcName = path.replace('/rest/v1/rpc/', '');
+    if (path.startsWith('/rest/v1/rpc/') && syncRpc[rpcName]) {
+      const u = this.byToken(route);
+      if (!u) return json(403, { code: '28000', message: 'Not signed in' });
+      const [status, out] = syncRpc[rpcName]!(u, body);
+      return json(status, out);
     }
     if (path === '/rest/v1/rpc/bpt_save_invoice') return this.bptSaveInvoice(route, body, json);
     if (path === '/rest/v1/rpc/bpt_save_order') return this.bptSaveOrder(route, body, json);
@@ -1336,10 +1952,16 @@ export class FakeSupabase {
       );
       const owned = OWNED.has(tm[1]!);
       // Like the real policies: admins may read (not write) everyone's personal rows.
+      const adminRead = (method === 'GET' || method === 'HEAD') && u?.role === 'admin';
+      // Like the group and project policies: only their members see them.
+      const member = (r: Record<string, unknown>) =>
+        tm[1] === 'split_groups'
+          ? this.inGroup(r.id, u?.id)
+          : tm[1] === 'bpt_projects'
+            ? this.inProject(r.id, u?.id)
+            : true;
       const mayRead = (r: Record<string, unknown>) =>
-        !owned ||
-        r.user_id === u?.id ||
-        ((method === 'GET' || method === 'HEAD') && u?.role === 'admin');
+        (!owned || r.user_id === u?.id || adminRead) && (adminRead || member(r));
       const match = (r: Record<string, unknown>) =>
         mayRead(r) &&
         filters.every(([k, v]) =>
@@ -1458,9 +2080,9 @@ export class FakeSupabase {
         if (items.some((it) => it.id != null && rows.some((r) => r.id === it.id)))
           return json(409, {
             code: '23505',
-            message: 'duplicate key value violates unique constraint',
+            message: `duplicate key value violates unique constraint "${tm[1]}_pkey"`,
           });
-        const now = new Date().toISOString();
+        const now = this.stamp();
         const made: Record<string, unknown>[] = items.map((it) => ({
           id: `10000000-0000-4000-8000-${String(++this.rowSeq).padStart(12, '0')}`,
           ...(owned ? { user_id: u?.id } : {}),
@@ -1539,6 +2161,17 @@ export class FakeSupabase {
                 hint: 'event_limit',
               });
           }
+          // Like check_bill_paid: a bill payment can't take a bill above its amount.
+          if (
+            tm[1] === 'bpt_expense_payments' &&
+            'amount' in b &&
+            hit.some((r) => this.billOverpaid(r.expense_id, Number(b.amount), r.id))
+          )
+            return json(400, {
+              code: '22023',
+              message: 'That is more than is left to pay on this bill.',
+              hint: 'overpaid',
+            });
           if (tm[1] === 'expenses' && b.event_id != null) {
             const ev = this.rows('spend_events').find((x) => x.id === b.event_id);
             // Like the expenses_update policy (owns_event): only the user's own event.
@@ -1556,7 +2189,7 @@ export class FakeSupabase {
           }
         }
         const before = hit.map((r) => ({ ...r }));
-        for (const r of hit) Object.assign(r, body, { updated_at: new Date().toISOString() });
+        for (const r of hit) Object.assign(r, body, { updated_at: this.stamp() });
         if (bpt) hit.forEach((r, i) => this.bptUpdated(tm[1]!, before[i]!, r, u));
         return out(hit);
       }

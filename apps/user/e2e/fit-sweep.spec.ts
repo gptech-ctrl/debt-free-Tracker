@@ -27,6 +27,7 @@ const SCREENS = [
   '/data',
   '/reminders',
   '/notifications',
+  '/sync',
   '/spend',
   '/report',
   '/money-date',

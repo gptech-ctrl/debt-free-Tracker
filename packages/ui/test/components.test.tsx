@@ -6,7 +6,9 @@ import {
   AppHeader,
   ChipGroup,
   ConfirmButton,
+  DeleteLink,
   Fab,
+  FormActions,
   FabMenu,
   Meter,
   Sheet,
@@ -18,6 +20,7 @@ import {
   useToast,
   DataTable,
 } from '../src/index';
+import btnStyles from '../src/components/Button.module.css';
 
 afterEach(() => vi.useRealTimers());
 
@@ -174,6 +177,34 @@ describe('ChipGroup', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Snowball' }));
     expect(onChange).toHaveBeenCalledWith('snowball');
+  });
+  it('disabled locks every chip, and describedBy points each chip at the note', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <>
+        <ChipGroup
+          label="Split"
+          value="equal"
+          onChange={onChange}
+          disabled
+          describedBy="why"
+          options={[
+            { value: 'equal', label: 'Equal' },
+            { value: 'exact', label: 'Exact' },
+          ]}
+        />
+        <p id="why">Only the owner can change this.</p>
+      </>,
+    );
+    const chips = screen.getAllByRole('button');
+    expect(chips).toHaveLength(2);
+    for (const c of chips) {
+      expect(c).toBeDisabled();
+      expect(c).toHaveAccessibleDescription('Only the owner can change this.');
+    }
+    await user.click(screen.getByRole('button', { name: 'Exact' }));
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 
@@ -418,5 +449,111 @@ describe('FabMenu', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('DeleteLink', () => {
+  it('arms on the first tap, deletes on the second, disarms after 3.5 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const onConfirm = vi.fn();
+    render(
+      <DeleteLink confirmLabel="Tap again to delete" onConfirm={onConfirm}>
+        Delete
+      </DeleteLink>,
+    );
+    const btn = screen.getByRole('button', { name: 'Delete' });
+    expect(btn).toHaveAttribute('type', 'button');
+    await user.click(btn);
+    expect(onConfirm).not.toHaveBeenCalled();
+    const armed = screen.getByRole('button', { name: 'Tap again to delete' });
+    expect(btnStyles.armed).toBeTruthy();
+    expect(armed).not.toHaveClass(btnStyles.armed!);
+    await user.click(armed);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('button', { name: 'Tap again to delete' })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(3500));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+  it('disarms when disabled, so enabling it again needs two taps', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    const link = (disabled: boolean) => (
+      <DeleteLink confirmLabel="Tap again to delete" onConfirm={onConfirm} disabled={disabled}>
+        Delete
+      </DeleteLink>
+    );
+    const { rerender } = render(link(false));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(screen.getByRole('button', { name: 'Tap again to delete' })).toBeInTheDocument();
+    rerender(link(true));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    rerender(link(false));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('FormActions', () => {
+  it('Add: one submit button, no Delete', () => {
+    render(<FormActions primary="Create event" />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAttribute('type', 'submit');
+    expect(buttons[0]).toHaveAccessibleName('Create event');
+  });
+  it('Edit: Save changes then Delete, and no Cancel', () => {
+    render(
+      <FormActions
+        primary="Save changes"
+        onDelete={() => {}}
+        deleteLabel="Delete"
+        confirmLabel="Tap again to delete"
+        note="Spends stay."
+      />,
+    );
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Save changes',
+      'Delete',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    const note = screen.getByText('Spends stay.');
+    const del = screen.getByRole('button', { name: 'Delete' });
+    expect(note.compareDocumentPosition(del) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('deleteDisabled disables only the Delete link', () => {
+    render(
+      <FormActions
+        primary="Save changes"
+        onDelete={() => {}}
+        deleteLabel="Delete"
+        confirmLabel="Tap again to delete"
+        deleteDisabled
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+  it('the note is about deleting: not shown without Delete', () => {
+    render(<FormActions primary="Create event" note="Spends stay." />);
+    expect(screen.queryByText('Spends stay.')).toBeNull();
+  });
+  it('read-only: no buttons', () => {
+    render(<FormActions />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+  it('busy disables the primary', () => {
+    render(<FormActions primary="Save" busy />);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+  it('onPrimary makes the primary a plain button', async () => {
+    const onPrimary = vi.fn();
+    render(<FormActions primary="Save" onPrimary={onPrimary} />);
+    const btn = screen.getByRole('button', { name: 'Save' });
+    expect(btn).toHaveAttribute('type', 'button');
+    await userEvent.click(btn);
+    expect(onPrimary).toHaveBeenCalledTimes(1);
   });
 });

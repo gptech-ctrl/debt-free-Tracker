@@ -1,7 +1,7 @@
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { expenseShares, formatDate, simplifyDebts, startOfDay } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { trackInDebts, type GroupRecord } from '@dft/api';
+import { trackedDebt, type GroupRecord } from '@dft/api';
 import type { Key } from '@dft/i18n';
 import {
   Button,
@@ -18,12 +18,9 @@ import {
   TypeIcon,
   useToast,
 } from '@dft/ui';
-import { useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { copyOrShow } from '../lib/copy';
-import { supabase } from '../lib/supabase';
-import { useAuth } from '../auth/AuthProvider';
 import { useSheets } from '../debts/sheets';
 import { useSplitGroups } from './data';
 import dstyles from '../debts/debts.module.css';
@@ -31,6 +28,9 @@ import sstyles from '../savings/savings.module.css';
 import bstyles from '../business/business.module.css';
 import styles from './split.module.css';
 import { errorKey } from '../lib/errors';
+import { newId } from '../sync/ids';
+import { useSync } from '../sync/SyncProvider';
+import { SyncTag } from '../sync/SyncTag';
 
 export function useMemberName() {
   const { t } = useI18n();
@@ -125,6 +125,7 @@ function GroupsList() {
                     <div className="small muted">
                       {g.members.length} {t('people_n')} · {g.expenses.length} {t('expenses_n')}
                     </div>
+                    <SyncTag id={g.id} inLink />
                   </div>
                 </div>
                 <div className="small muted">
@@ -164,8 +165,7 @@ function GroupDetail() {
   const groups = listQ.data ?? [];
   const { open } = useSheets();
   const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
+  const sync = useSync();
   const name = useMemberName();
   if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const g = groups.find((x) => x.id === id);
@@ -214,15 +214,15 @@ function GroupDetail() {
     if (await copyOrShow(text)) toast.show(t('copied'));
   }
   async function track(s: { from: string; to: string; amount: number }) {
+    const id = newId();
+    const row = trackedDebt(g!, s, name(g!, s.from === g!.me ? s.to : s.from), startOfDay());
     try {
-      await trackInDebts(
-        supabase!,
-        g!,
-        s,
-        name(g!, s.from === g!.me ? s.to : s.from),
-        startOfDay(),
+      // Shows in Debts at once and syncs in the background.
+      await sync.enqueue(
+        'debt.add',
+        { id, row },
+        { rows: [id], creates: [id], label: { area: 'debt', title: row.name, amount: s.amount } },
       );
-      await qc.invalidateQueries({ queryKey: ['debts', uid] });
       toast.show(t('added_debts'));
     } catch (e) {
       toast.show(t(errorKey(e)));
@@ -237,7 +237,7 @@ function GroupDetail() {
       <div className={dstyles.bar}>
         <h1 style={{ fontSize: 'clamp(28px,4vw,38px)', margin: 0 }}>{g.name}</h1>
         {!g.locked && (
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <Button variant="primary" onClick={() => open({ kind: 'expAdd', group: g.id })}>
               {t('add_exp')}
             </Button>
@@ -314,7 +314,7 @@ function GroupDetail() {
                   <b className="num">{formatMoney(s.amount)}</b>
                 </div>
                 {!g.locked && (
-                  <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                     <Button size="sm" onClick={() => open({ kind: 'settle', group: g.id, pre: s })}>
                       {t('record_pay')}
                     </Button>
@@ -349,7 +349,12 @@ function GroupDetail() {
                       icon={<TypeIcon kind="lent" />}
                       title={`${name(g, o.s.from_member)} → ${name(g, o.s.to_member)}`}
                       subtitle={`${t('payment_rec')} · ${formatDate(new Date(o.s.paid_on + 'T00:00'), lang)}`}
-                      right={<span className="num">{formatMoney(Number(o.s.amount))}</span>}
+                      right={
+                        <>
+                          <span className="num">{formatMoney(Number(o.s.amount))}</span>
+                          <SyncTag id={o.s.id} />
+                        </>
+                      }
                       onClick={
                         g.locked
                           ? undefined
@@ -397,7 +402,12 @@ function GroupDetail() {
                     }
                     title={e.title}
                     subtitle={`${name(g, e.paid_by)} ${t('paid_l')} ${formatMoney(amount)} · ${t(`sc_${e.category}` as Key)}`}
-                    right={right}
+                    right={
+                      <>
+                        {right}
+                        <SyncTag id={e.id} />
+                      </>
+                    }
                     onClick={
                       g.locked ? undefined : () => open({ kind: 'exp', group: g.id, id: e.id })
                     }

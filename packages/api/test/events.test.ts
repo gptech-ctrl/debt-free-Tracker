@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DftClient } from '../src/client';
-import { eventErrorKey, fetchEvents, parseBackup, saveEvent, toRow } from '../src';
+import { fetchEvents, parseBackup, saveEvent, toRow } from '../src';
 
 /** A chainable stand-in for the query builder: records calls, answers `result`. */
 function chain(result: unknown = { data: null, error: null }) {
@@ -28,11 +28,12 @@ describe('events api', () => {
   it('saveEvent trims, and sends empty notes and no budget as null', async () => {
     const { q, calls } = chain({ data: { id: 'e1' }, error: null });
     const client = { from: vi.fn(() => q) } as unknown as DftClient;
-    expect(await saveEvent(client, draft)).toBe('e1');
+    await saveEvent(client, draft, 'e1', true);
     expect(calls[0]).toEqual([
       'insert',
       [
         {
+          id: 'e1',
           name: 'Asha wedding',
           kind: 'wedding',
           start_date: '2026-12-01',
@@ -43,7 +44,12 @@ describe('events api', () => {
       ],
     ]);
     const u = chain();
-    await saveEvent({ from: () => u.q } as unknown as DftClient, { ...draft, notes: ' hi ' }, 'e9');
+    await saveEvent(
+      { from: () => u.q } as unknown as DftClient,
+      { ...draft, notes: ' hi ' },
+      'e9',
+      false,
+    );
     expect(u.calls[0]![1][0]).toMatchObject({ notes: 'hi' });
     expect(u.calls[1]).toEqual(['eq', ['id', 'e9']]);
   });
@@ -84,9 +90,9 @@ describe('events api', () => {
     });
     const spends = chain({
       data: [
-        { event_id: 'b', amount: 100.1 },
-        { event_id: 'b', amount: 200.2 },
-        { event_id: 'a', amount: 50 },
+        { id: 'x1', event_id: 'b', amount: 100.1 },
+        { id: 'x2', event_id: 'b', amount: 200.2 },
+        { id: 'x3', event_id: 'a', amount: 50 },
       ],
       error: null,
     });
@@ -98,14 +104,12 @@ describe('events api', () => {
     expect(out[0]).toMatchObject({ spent: 300.3, count: 2, budget: null, closed: false });
     expect(out[1]).toMatchObject({ spent: 0, count: 0, budget: 0 });
     expect(out[2]).toMatchObject({ spent: 50, count: 1, closed: true });
+    expect(out[0]!.linked).toEqual([
+      { id: 'x1', amount: 100.1 },
+      { id: 'x2', amount: 200.2 },
+    ]);
+    expect(out[1]!.linked).toEqual([]);
     expect(spends.calls).toContainEqual(['not', ['event_id', 'is', null]]);
-  });
-
-  it('eventErrorKey maps the server hints', () => {
-    expect(eventErrorKey({ hint: 'event_limit' })).toBe('evn_err_limit');
-    expect(eventErrorKey({ hint: 'event_closed' })).toBe('evn_err_closed');
-    expect(eventErrorKey({ hint: 'other' })).toBeNull();
-    expect(eventErrorKey(null)).toBeNull();
   });
 
   it('toRow keeps the event and drops the card when on a tab', () => {

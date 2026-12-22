@@ -90,7 +90,7 @@ test('bell: unread count, list, tap opens and marks read, mark all read', async 
   await page.getByRole('link', { name: 'Notifications, 1 unread' }).click();
   await page.getByRole('button', { name: 'Mark all read' }).click();
   await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible();
-  expect(sb.rows('app_notifications').every((r) => r.read_at)).toBe(true);
+  await expect.poll(() => sb.rows('app_notifications').every((r) => r.read_at)).toBe(true);
   await expect(page.getByRole('button', { name: 'Mark all read' })).toBeHidden();
 });
 

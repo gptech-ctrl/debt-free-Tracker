@@ -1,29 +1,32 @@
+import { useCallback } from 'react';
 import { formatMoney } from '../lib/money';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { toLocalISODate, amountDue, startOfDay } from '@dft/core';
 import {
-  deleteDebt,
   fetchDebts,
   fetchPlanSettings,
-  insertDebt,
   paidPreview,
-  recordPayment,
-  restoreDebt,
-  savePlanSettings,
-  setClosed,
-  undoPayment,
-  updateDebt,
+  type DebtPaymentRow,
   type DebtRecord,
   type DebtRow,
+  type OpKind,
+  type OpPayloads,
   type PlanSettings,
   type TablesInsert,
 } from '@dft/api';
-import { useToast } from '@dft/ui';
+import { TOAST_MS, useToast } from '@dft/ui';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { errorKey } from '../lib/errors';
+import { newId } from '../sync/ids';
+import { useOverlaid } from '../sync/overlay';
+import '../sync/overlays/debts';
+import '../sync/overlays/plan';
+import { useSync } from '../sync/SyncProvider';
+import { undoPatch } from '../sync/undoPatch';
+import { restorable } from './undo';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -35,39 +38,70 @@ export const debtsKey = (uid: string | undefined) => ['debts', uid] as const;
 export function useDebts() {
   const { session } = useAuth();
   const uid = session?.user.id;
-  return useQuery({
+  const q = useQuery({
     queryKey: debtsKey(uid),
     queryFn: () => fetchDebts(db(), uid!),
     enabled: !!uid,
   });
+  // With the changes still waiting on this phone shown over it.
+  return { ...q, data: useOverlaid('debts', q.data) };
 }
 
 export function usePlanSettings() {
   const { session } = useAuth();
   const uid = session?.user.id;
-  const qc = useQueryClient();
+  const { t } = useI18n();
+  const toast = useToast();
+  const sync = useSync();
   const q = useQuery({
     queryKey: ['plan', uid],
     queryFn: () => fetchPlanSettings(db(), uid!),
     enabled: !!uid,
   });
-  const save = useMutation({
-    mutationFn: (s: PlanSettings) => savePlanSettings(db(), uid!, s),
-    onMutate: (s) => qc.setQueryData(['plan', uid], s),
-  });
-  return { settings: q.data ?? { strategy: 'avalanche' as const, extra: 0 }, save: save.mutate };
+  const data = useOverlaid('plan', q.data);
+  const save = useCallback(
+    (s: PlanSettings) =>
+      void sync
+        .enqueue(
+          'plan.save',
+          { userId: uid!, settings: s },
+          { rows: [uid!], label: { area: 'debt', title: t('payoff_plan') } },
+        )
+        .catch((e: unknown) => toast.show(t(errorKey(e)))),
+    [sync, uid, t, toast],
+  );
+  return { settings: data ?? { strategy: 'avalanche' as const, extra: 0 }, save };
 }
 
-/** Every change shows a toast with Undo for 5 seconds (§11.2). */
+/** Every change shows at once, syncs in the background, and shows a toast with Undo (§11.2). */
 export function useDebtActions() {
   const { t } = useI18n();
   const toast = useToast();
-  const qc = useQueryClient();
-  const { session } = useAuth();
-  const key = debtsKey(session?.user.id);
+  const sync = useSync();
   const nav = useNavigate();
-  const refresh = () => qc.invalidateQueries({ queryKey: key });
-  const fail = (e?: unknown) => toast.show(t(errorKey(e)));
+  /** Kept on this phone and sent in the background; null only if the phone couldn't keep it. */
+  const keep = <K extends OpKind>(
+    kind: K,
+    payload: OpPayloads[K],
+    o: Parameters<typeof sync.enqueue>[2],
+  ) =>
+    sync.enqueue(kind, payload, o).catch((e: unknown) => {
+      toast.show(t(errorKey(e)));
+      return null;
+    });
+  const label = (d: { name: string }, amount?: number) => ({
+    area: 'debt' as const,
+    title: d.name,
+    amount,
+  });
+  /** A change to debt `id`; waits on the debt if it was added offline. */
+  const change = <K extends OpKind>(
+    kind: K,
+    payload: OpPayloads[K],
+    d: { id: string; name: string },
+  ) => keep(kind, payload, { rows: [d.id], needs: [d.id], label: label(d) });
+  /** Undo: take the change back if it hasn't been sent, otherwise send the opposite one. */
+  const undo = (opId: string, back: () => unknown) => () => void (sync.cancel(opId) || back());
 
   return {
     /** `next` names the step after adding (default: see the plan). */
@@ -75,95 +109,121 @@ export function useDebtActions() {
       row: Omit<TablesInsert<'debts'>, 'user_id'>,
       next?: (id: string) => { label: string; onClick: () => void },
     ) {
-      try {
-        const created = await insertDebt(db(), row);
-        await refresh();
-        toast.show(t(row.type === 'card' ? 'ok_card_added' : 'ok_debt_added'), {
-          onUndo: () => void deleteDebt(db(), created.id).then(refresh),
-          action: next?.(created.id) ?? {
-            label: t('ok_view_plan'),
-            onClick: () => nav('/debts/plan'),
-          },
-        });
-        return true;
-      } catch (e) {
-        fail(e);
-        return false;
-      }
+      const id = newId();
+      const op = await keep(
+        'debt.add',
+        { id, row },
+        { rows: [id], creates: [id], label: label(row) },
+      );
+      if (!op) return false;
+      // "Card added. Add its current bill now…" only when that is the next step.
+      toast.show(t(row.type === 'card' && next ? 'ok_card_added' : 'ok_debt_added'), {
+        onUndo: undo(op.id, () => change('debt.delete', { id }, { id, name: row.name })),
+        action: next?.(id) ?? {
+          label: t('ok_view_plan'),
+          onClick: () => nav('/debts/plan'),
+        },
+      });
+      return true;
     },
     async edit(d: DebtRecord, patch: Partial<DebtRow>) {
-      const before = d.row;
-      try {
-        await updateDebt(db(), d.id, patch);
-        await refresh();
-        toast.show(t('ok_debt_saved'), {
-          onUndo: () => {
-            const { id: _id, user_id: _u, created_at: _c, updated_at: _up, ...rest } = before;
-            void updateDebt(db(), d.id, rest).then(refresh);
-          },
-        });
-        return true;
-      } catch (e) {
-        fail(e);
-        return false;
-      }
-    },
-    /**
-     * Instant: the screen shows the payment at once and the toast appears straight away;
-     * the save runs in the background and is rolled back with a message if it fails.
-     */
-    async pay(d: DebtRecord, amount: number, date = toLocalISODate(startOfDay())) {
-      await qc.cancelQueries({ queryKey: key });
-      const prev = qc.getQueryData<DebtRecord[]>(key);
-      const next = paidPreview(d, amount, date);
-      if (prev)
-        qc.setQueryData(
-          key,
-          prev.map((x) => (x.id === d.id ? next : x)),
-        );
-      const saving = recordPayment(db(), d, amount, date);
-      const paidMsg = next.row.closed
-        ? t('toast_closed')
-        : t('ok_paid', { name: d.name, x: formatMoney(next.balance) });
-      toast.show(paidMsg, {
-        onUndo: () =>
-          void saving
-            .then(({ undo }) => undoPayment(db(), undo))
-            .catch(() => undefined)
-            .then(refresh),
+      const before = undoPatch(d.row, patch);
+      const op = await change(
+        'debt.update',
+        { id: d.id, patch },
+        { id: d.id, name: patch.name ?? d.name },
+      );
+      if (!op) return false;
+      toast.show(t('ok_debt_saved'), {
+        onUndo: undo(op.id, () => change('debt.update', { id: d.id, patch: before }, d)),
       });
-      try {
-        await saving;
-        void refresh();
-        return true;
-      } catch (e) {
-        if (prev) qc.setQueryData(key, prev);
-        fail(e);
-        return false;
-      }
+      return true;
+    },
+    /** Shows the payment and the new balance at once; it syncs in the background. */
+    async pay(d: DebtRecord, amount: number, date = toLocalISODate(startOfDay())) {
+      const id = newId();
+      const op = await keep(
+        'debtPayment.record',
+        { id, debtId: d.id, amount, date },
+        // Waits on the debt if it was added offline.
+        { rows: [id, d.id], needs: [d.id], label: label(d, amount) },
+      );
+      if (!op) return false;
+      const next = paidPreview(d, amount, date, id);
+      toast.show(
+        next.row.closed
+          ? t('toast_closed')
+          : t('ok_paid', { name: d.name, x: formatMoney(next.balance) }),
+        {
+          onUndo: undo(op.id, () =>
+            keep(
+              'debtPayment.delete',
+              { id },
+              { rows: [id, d.id], needs: [d.id], label: label(d, amount) },
+            ),
+          ),
+        },
+      );
+      return true;
+    },
+    /** Change a payment's amount and date; the balance follows at once, the server agrees later. */
+    async editPayment(d: DebtRecord, p: DebtPaymentRow, amount: number, date: string) {
+      const o = { rows: [p.id, d.id], needs: [d.id], label: label(d, amount) };
+      // Held while its Undo shows, so Undo only ever takes it back: an edit sent back after it
+      // synced could leave the interest and balance off.
+      const op = await keep(
+        'debtPayment.update',
+        { id: p.id, amount, date },
+        { ...o, holdMs: TOAST_MS },
+      );
+      if (!op) return false;
+      toast.show(t('toast_saved'), {
+        onUndo: () => {
+          // Tapped just as the hold ran out: it was sent, so it stays saved.
+          if (!sync.cancel(op.id)) toast.show(t('toast_saved'));
+        },
+      });
+      return true;
+    },
+    /** Take a payment off: what it paid goes back on the balance. */
+    async deletePayment(d: DebtRecord, p: DebtPaymentRow) {
+      const amount = Number(p.amount);
+      const o = { rows: [p.id, d.id], needs: [d.id], label: label(d, amount) };
+      // Held on this phone while its Undo shows, so Undo only ever takes it back: recording the
+      // payment again after it synced would work its interest out anew on today's balance.
+      const op = await keep('debtPayment.delete', { id: p.id }, { ...o, holdMs: TOAST_MS });
+      if (!op) return false;
+      toast.show(t('toast_deleted'), {
+        onUndo: () => {
+          // Tapped just as the hold ran out: it was sent, so it stays deleted.
+          if (!sync.cancel(op.id)) toast.show(t('toast_deleted'));
+        },
+      });
+      return true;
     },
     markPaid(d: DebtRecord) {
       return this.pay(d, amountDue(d));
     },
     async setClosed(d: DebtRecord, closed: boolean) {
-      try {
-        await setClosed(db(), d.id, closed);
-        await refresh();
-        toast.show(t(closed ? 'toast_closed' : 'toast_saved'), {
-          onUndo: () => void setClosed(db(), d.id, !closed).then(refresh),
-        });
-      } catch (e) {
-        fail(e);
-      }
+      const op = await change('debt.setClosed', { id: d.id, closed }, d);
+      if (!op) return;
+      toast.show(t(closed ? 'toast_closed' : 'toast_saved'), {
+        onUndo: undo(op.id, () => change('debt.setClosed', { id: d.id, closed: !closed }, d)),
+      });
     },
     async remove(d: DebtRecord) {
-      try {
-        await deleteDebt(db(), d.id);
-        await refresh();
-        toast.show(t('toast_deleted'), { onUndo: () => void restoreDebt(db(), d).then(refresh) });
-      } catch (e) {
-        fail(e);
-      }
+      const op = await change('debt.delete', { id: d.id }, d);
+      if (!op) return;
+      toast.show(t('toast_deleted'), {
+        onUndo: undo(op.id, () => {
+          const back = restorable(d, sync.problems);
+          return keep(
+            'debt.undoDelete',
+            { id: d.id, row: back.row, payments: back.paymentRows },
+            { rows: [d.id], needs: [d.id], label: label(d) },
+          );
+        }),
+      });
     },
   };
 }

@@ -18,13 +18,17 @@ export const queryClient = new QueryClient({
 
 /**
  * Bump when cached data must not be reused after an update. v2: reads are now limited to the
- * user's own rows (an admin's cache could hold other people's).
+ * user's own rows (an admin's cache could hold other people's). v3: tabs carry their purchases
+ * (purchaseRows, purchases, firstPurchase), and events their linked spends.
  */
-export const CACHE_VERSION = 'v2';
+export const CACHE_VERSION = 'v3';
+
+/** Where the cache is kept in IndexedDB. */
+export const CACHE_KEY = 'dft.user.cache';
 
 /** The last data is kept in IndexedDB so it can be read offline (§14.3). */
 export const persister = createAsyncStoragePersister({
-  key: 'dft.user.cache',
+  key: CACHE_KEY,
   storage:
     typeof indexedDB === 'undefined' ? undefined : { getItem: get, setItem: set, removeItem: del },
   throttleTime: 1000,

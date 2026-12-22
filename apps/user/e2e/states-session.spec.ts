@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
   sb.rows('user_settings').push({ user_id: uid, strategy: 'avalanche', extra_monthly: 0 });
 });
 
-test('the session ends mid-form: sign in again, back on the same screen with the values', async ({
+test('the session ends as a debt is saved: sign in again, back on the same screen, and it lands once', async ({
   page,
 }) => {
   await page.goto('/signin');
@@ -42,12 +42,37 @@ test('the session ends mid-form: sign in again, back on the same screen with the
   await signIn(page);
 
   await expect(page).toHaveURL(/\/debts$/);
-  const back = page.getByRole('dialog');
-  await expect(back.getByLabel('Name *')).toHaveValue('Car loan');
-  await expect(back.getByLabel('Outstanding balance (₹) *')).toHaveValue('250000');
-  await expect(back.getByLabel('Interest rate (% a year) *')).toHaveValue('9');
-  // Nothing was saved while signed out; saving now works.
-  expect(sb.rows('debts')).toHaveLength(0);
+  // The save waited on the phone for the same person, and lands now.
+  await expect(page.getByRole('button', { name: /Car loan/ })).toBeVisible();
+  await expect.poll(() => sb.rows('debts').length).toBe(1);
+  expect(sb.rows('debts')[0]).toMatchObject({ name: 'Car loan', balance: 250000, user_id: uid });
+  await page.waitForTimeout(1500); // a second send would have landed by now
+  expect(sb.rows('debts')).toHaveLength(1);
+});
+
+test('the session ends mid-form: sign in again, back on the same screen with the values', async ({
+  page,
+}) => {
+  await page.goto('/signin');
+  await signIn(page);
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+  // A new email still saves online only, so the form stays open with what was typed.
+  await page.goto('/profile');
+  await page.getByLabel('Full name *').fill('Asha M');
+  await page.getByLabel('Email *').fill('asha.m@example.com');
+  await page.getByLabel('Mobile number *').fill('98470 22222');
+
+  sb.revoke(uid);
+  await page.getByRole('button', { name: 'Save profile' }).click();
+
+  await expect(page).toHaveURL(/\/signin$/);
+  await expect(page.getByText(/^Your session ended.*what you typed is kept\.$/)).toBeVisible();
+  await signIn(page);
+
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByLabel('Full name *')).toHaveValue('Asha M');
+  await expect(page.getByLabel('Email *')).toHaveValue('asha.m@example.com');
+  await expect(page.getByLabel('Mobile number *')).toHaveValue('98470 22222');
 });
 
 test('signing out on purpose forgets drafts; another person never sees them', async ({ page }) => {

@@ -1,11 +1,14 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
+/** How long a toast (and its Undo) stays, unless told otherwise (§5.3). */
+export const TOAST_MS = 5000;
+
 export interface ToastOptions {
   /** Shows an Undo button that calls this. */
   onUndo?: () => void;
   /** Any other single action, e.g. "Reload" for an app update. */
   action?: { label: string; onClick: () => void };
-  /** Milliseconds; default 5000 (§5.3). Infinity keeps it until dismissed. */
+  /** Milliseconds; default TOAST_MS. Infinity keeps it until dismissed. */
   duration?: number;
 }
 

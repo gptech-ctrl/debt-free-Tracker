@@ -1,15 +1,15 @@
 /** Debts: queries and mutations (§7.2–7.5, §11.2). All maths comes from packages/core. */
 import {
   applyPayment,
+  applyPaymentEdit,
   emi,
   monthlyRate,
   type Debt,
   type DebtType,
-  type PaymentResult,
 } from '@dft/core';
-import type { DftClient } from './client';
-import type { Tables, TablesInsert } from './database.types';
-import { debtFromRow, paymentWrites } from './mappers';
+import { isDuplicateId, withStatus, type DftClient } from './client';
+import type { Json, Tables, TablesInsert } from './database.types';
+import { debtFromRow } from './mappers';
 
 export type DebtRow = Tables<'debts'>;
 export type DebtPaymentRow = Tables<'debt_payments'>;
@@ -45,8 +45,8 @@ export function debtRecord(row: DebtRow, payments: readonly DebtPaymentRow[]): D
   };
 }
 
-const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
-  if (r.error) throw r.error;
+const must = <T>(r: { data: T; error: unknown; status?: number }): NonNullable<T> => {
+  if (r.error) throw withStatus(r);
   return r.data as NonNullable<T>;
 };
 
@@ -117,12 +117,12 @@ export const DEBT_FIELDS: Record<DebtType, readonly (readonly [DebtField, boolea
     ['name', true],
     ['lender', false],
     ['limit', true],
-    ['balance', true],
-    ['minDue', false],
-    ['rate', false],
+    ['statementDay', true],
     ['dueDay', true],
-    ['statementDay', false],
+    ['rate', false],
     ['notes', false],
+    ['balance', false],
+    ['minDue', false],
   ],
   chitty: [
     ['sub', false],
@@ -156,26 +156,12 @@ export const DEBT_FIELDS: Record<DebtType, readonly (readonly [DebtField, boolea
   ],
 };
 
-/**
- * A new credit card asks only for its details; the current bill (balance, minimum due) is
- * entered afterwards, when the statement comes. The statement date is needed for that.
- */
-const NEW_CARD: readonly (readonly [DebtField, boolean])[] = [
-  ['name', true],
-  ['lender', false],
-  ['limit', true],
-  ['rate', false],
-  ['statementDay', true],
-  ['dueDay', true],
-  ['notes', false],
-];
+/** A card's optional "Bill details": blank is no bill yet (balance 0). */
+export const CARD_BILL_FIELDS: ReadonlySet<DebtField> = new Set<DebtField>(['balance', 'minDue']);
 
-/** The form's fields: adding a card differs from editing one. */
-export function debtFields(
-  type: DebtType,
-  mode: 'add' | 'edit' = 'edit',
-): readonly (readonly [DebtField, boolean])[] {
-  return type === 'card' && mode === 'add' ? NEW_CARD : DEBT_FIELDS[type];
+/** The form's fields, in order; Add and Edit are the same. */
+export function debtFields(type: DebtType): readonly (readonly [DebtField, boolean])[] {
+  return DEBT_FIELDS[type];
 }
 
 export const SUB_TYPES: Partial<Record<DebtType, readonly string[]>> = {
@@ -200,16 +186,15 @@ const NUMERIC: ReadonlySet<DebtField> = new Set([
   'statementDay',
 ]);
 
-export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg';
+export type DebtFormError = 'err_req' | 'err_day' | 'err_rate' | 'err_neg' | 'err_min';
 
 /** Validate and turn form values into a debts row (§7.2 validation and auto-fill). */
 export function debtFormToRow(
   f: DebtForm,
-  mode: 'add' | 'edit' = 'edit',
 ):
   | { ok: true; row: Omit<TablesInsert<'debts'>, 'user_id'> }
   | { ok: false; error: DebtFormError; field: DebtField } {
-  const fields = debtFields(f.type, mode);
+  const fields = debtFields(f.type);
   const v = (k: DebtField) => (f[k] ?? '').trim();
   const num = (k: DebtField): number | null => (v(k) === '' ? null : Number(v(k)));
   for (const [k, req] of fields)
@@ -228,6 +213,9 @@ export function debtFormToRow(
   if (badDay(stmt)) return { ok: false, error: 'err_day', field: 'statementDay' };
   const rate = num('rate') ?? 0;
   if (rate > 60) return { ok: false, error: 'err_rate', field: 'rate' };
+  const minDue = num('minDue');
+  if (f.type === 'card' && minDue !== null && minDue > (num('balance') ?? 0))
+    return { ok: false, error: 'err_min', field: 'minDue' };
 
   const has = (k: DebtField) => fields.some(([x]) => x === k);
   let balance = num('balance') ?? 0;
@@ -287,7 +275,8 @@ export function debtToForm(d: DebtRecord): DebtForm {
     monthlyInterest: s(d.monthlyInterest),
     renewalDate: s(d.renewalDate),
     limit: s(d.limit),
-    minDue: s(d.minDue),
+    // A card paid down below its stated minimum owes at most the bill (as cardMinimum shows it).
+    minDue: s(d.minDue == null ? null : Math.min(d.minDue, d.balance)),
     instalment: s(d.instalment),
     totalMonths: s(d.totalMonths),
     monthsPaid: s(d.monthsPaid),
@@ -299,17 +288,21 @@ export function debtToForm(d: DebtRecord): DebtForm {
   };
 }
 
+/** `id` is made on the phone, so a repeat send lands once; `userId` makes RLS refuse other accounts. */
 export async function insertDebt(
   client: DftClient,
+  id: string,
   row: Omit<TablesInsert<'debts'>, 'user_id'>,
   originalAmount?: number,
-) {
-  const r = await client
-    .from('debts')
-    .insert({ ...row, original_amount: originalAmount ?? row.balance })
-    .select('*')
-    .single();
-  return must(r);
+  userId?: string,
+): Promise<void> {
+  const r = await client.from('debts').insert({
+    ...row,
+    id,
+    original_amount: originalAmount ?? row.balance,
+    ...(userId ? { user_id: userId } : {}),
+  });
+  if (!isDuplicateId(r.error)) must(r);
 }
 
 export async function updateDebt(client: DftClient, id: string, patch: Partial<DebtRow>) {
@@ -320,78 +313,180 @@ export async function deleteDebt(client: DftClient, id: string) {
   must(await client.from('debts').delete().eq('id', id));
 }
 
-/** Put a deleted debt back exactly as it was (Undo). */
-export async function restoreDebt(client: DftClient, d: DebtRecord) {
-  const { row, paymentRows } = d;
-  must(await client.from('debts').insert(row));
-  if (paymentRows.length) must(await client.from('debt_payments').insert(paymentRows));
-}
-
-export interface PaymentUndo {
-  paymentId: string;
-  debtId: string;
-  before: Pick<DebtRow, 'balance' | 'months_paid' | 'closed' | 'closed_at'>;
-}
-
-/** Record a payment with core's applyPayment; returns what Undo needs. */
 /**
- * The debt as it will be once `amount` is paid on `date`: shown straight away while the
- * payment saves in the background (it is replaced by the saved data when that arrives).
+ * Put a deleted debt, investment or goal back exactly as it was (Undo), with its payments.
+ * Safe to repeat: rows already there are left alone.
  */
-export function paidPreview(d: DebtRecord, amount: number, date: string): DebtRecord {
-  const result = applyPayment(d, amount, date);
-  const w = paymentWrites(d.id, result);
+export async function undoDelete(
+  client: DftClient,
+  table: 'debts' | 'investments' | 'goals',
+  row: object,
+  children: readonly object[] = [],
+) {
+  must(
+    await client.rpc('undo_delete', {
+      p_table: table,
+      p_row: row as Json,
+      p_children: children as Json,
+    }),
+  );
+}
+
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+/**
+ * The debt as it will be once `amount` is paid on `date`, worked out as record_debt_payment
+ * does: shown while the payment waits to sync (the saved data replaces it once it lands).
+ */
+export function paidPreview(d: DebtRecord, amount: number, date: string, id: string): DebtRecord {
+  const r = applyPayment(d, amount, date);
+  let balance = r2(r.debt.balance);
+  if (balance <= 0.5) balance = 0;
+  const chitty = d.type === 'chitty';
   const now = new Date().toISOString();
+  const closing = !d.row.closed && balance === 0;
   const row: DebtRow = {
     ...d.row,
-    ...w.debt,
-    closed_at: result.closed ? now : d.row.closed_at,
-  } as DebtRow;
-  const pay = {
-    interest_part: null,
-    principal_part: null,
-    ...w.payment,
-    id: `pending-${now}`,
+    balance,
+    months_paid: r.debt.monthsPaid ?? null,
+    closed: d.row.closed || balance === 0,
+    closed_at: closing ? now : d.row.closed_at,
+  };
+  const pay: DebtPaymentRow = {
+    id,
+    debt_id: d.id,
     user_id: d.row.user_id,
+    paid_on: date,
+    amount: r2(amount),
+    interest_part: r.payment.interest ?? null,
+    interest_due: r.payment.interestDue ?? null,
+    // What came off the balance, so taking the payment back puts exactly that back.
+    principal_part: chitty ? null : r2(Number(d.row.balance) - balance),
+    months_applied: chitty ? (r.debt.monthsPaid ?? 0) - (d.row.months_paid ?? 0) : null,
     created_at: now,
     updated_at: now,
-  } as DebtPaymentRow;
+  };
   return debtRecord(row, [...d.paymentRows, pay]);
 }
 
-export async function recordPayment(
-  client: DftClient,
-  d: DebtRecord,
-  amount: number,
-  date: string,
-): Promise<{ result: PaymentResult; undo: PaymentUndo }> {
-  const result = applyPayment(d, amount, date);
-  const w = paymentWrites(d.id, result);
-  const ins = must(await client.from('debt_payments').insert(w.payment).select('id').single());
-  must(
-    await client
-      .from('debts')
-      .update({ ...w.debt, closed_at: result.closed ? new Date().toISOString() : d.row.closed_at })
-      .eq('id', d.id),
-  );
-  return {
-    result,
-    undo: {
-      paymentId: ins.id,
-      debtId: d.id,
-      before: {
-        balance: d.row.balance,
-        months_paid: d.row.months_paid,
-        closed: d.row.closed,
-        closed_at: d.row.closed_at,
-      },
-    },
+/** The debt with payment `id` taken back, as delete_debt_payment does. Not there: unchanged. */
+export function unpaidPreview(d: DebtRecord, id: string): DebtRecord {
+  const p = d.paymentRows.find((x) => x.id === id);
+  if (!p) return d;
+  const inst = Number(d.row.instalment ?? 0);
+  let months = d.row.months_paid;
+  let balance: number;
+  if (d.type === 'chitty') {
+    const took =
+      p.months_applied ?? Math.max(1, Math.round(Number(p.amount) / (inst || Number(p.amount))));
+    months = Math.max(0, (d.row.months_paid ?? 0) - took);
+    balance = ((d.row.total_months ?? 0) - months) * inst;
+  } else balance = Number(d.row.balance) + Number(p.principal_part ?? p.amount);
+  balance = r2(balance);
+  const reopen = Number(d.row.balance) <= 0.5 && balance > 0.5;
+  const closed = d.row.closed && !reopen;
+  const row: DebtRow = {
+    ...d.row,
+    balance,
+    months_paid: months,
+    closed,
+    closed_at: closed ? d.row.closed_at : null,
   };
+  return debtRecord(
+    row,
+    d.paymentRows.filter((x) => x !== p),
+  );
 }
 
-export async function undoPayment(client: DftClient, u: PaymentUndo) {
-  must(await client.from('debt_payments').delete().eq('id', u.paymentId));
-  must(await client.from('debts').update(u.before).eq('id', u.debtId));
+/**
+ * The debt with payment `id` changed to `amount` on `date`, as update_debt_payment does
+ * (applyPaymentEdit): shown while the edit waits to sync. Not there: unchanged.
+ */
+export function editedPreview(d: DebtRecord, id: string, amount: number, date: string): DebtRecord {
+  const p = d.paymentRows.find((x) => x.id === id);
+  if (!p) return d;
+  const amt = r2(amount);
+  if (Number(p.amount) === amt) {
+    const moved = { ...p, paid_on: date };
+    return debtRecord(
+      d.row,
+      d.paymentRows.map((x) => (x === p ? moved : x)),
+    );
+  }
+  const e = applyPaymentEdit(
+    d,
+    {
+      amount: Number(p.amount),
+      interest: p.interest_part == null ? null : Number(p.interest_part),
+      principal: p.principal_part == null ? null : Number(p.principal_part),
+      months: p.months_applied,
+      interestDue: p.interest_due == null ? null : Number(p.interest_due),
+    },
+    amt,
+  );
+  const closing = !d.row.closed && e.closed;
+  const row: DebtRow = {
+    ...d.row,
+    balance: e.balance,
+    months_paid: e.monthsPaid,
+    closed: e.closed,
+    closed_at: !e.closed ? null : closing ? new Date().toISOString() : d.row.closed_at,
+  };
+  const pay: DebtPaymentRow = {
+    ...p,
+    amount: amt,
+    paid_on: date,
+    interest_part: d.type === 'loan' || d.type === 'gold' ? e.interest : p.interest_part,
+    principal_part: e.principal,
+    months_applied: e.monthsApplied,
+  };
+  return debtRecord(
+    row,
+    d.paymentRows.map((x) => (x === p ? pay : x)),
+  );
+}
+
+export interface PaymentLanded {
+  id: string;
+  debt_updated_at: string;
+  balance: number;
+  closed: boolean;
+}
+
+/** Record a payment in one database step, worked out on the debt's current balance. */
+export async function recordPayment(
+  client: DftClient,
+  id: string,
+  debtId: string,
+  amount: number,
+  date: string,
+): Promise<PaymentLanded> {
+  const r = await client.rpc('record_debt_payment', {
+    p_id: id,
+    p_debt: debtId,
+    p_amount: amount,
+    p_paid_on: date,
+  });
+  return must(r) as unknown as PaymentLanded;
+}
+
+/**
+ * Change a payment's amount and date; the server takes the old payment back and applies the new
+ * one. Gone meanwhile: 22023 hint payment_gone.
+ */
+export async function updateDebtPayment(
+  client: DftClient,
+  id: string,
+  d: { amount: number; date: string },
+): Promise<void> {
+  must(
+    await client.rpc('update_debt_payment', { p_id: id, p_amount: d.amount, p_paid_on: d.date }),
+  );
+}
+
+/** Take a payment off again (Undo): its amount goes back on the balance. Gone already: no-op. */
+export async function deletePayment(client: DftClient, id: string) {
+  must(await client.rpc('delete_debt_payment', { p_id: id }));
 }
 
 export async function setClosed(client: DftClient, id: string, closed: boolean) {

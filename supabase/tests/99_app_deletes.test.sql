@@ -11,6 +11,11 @@ insert into debt_payments (debt_id, paid_on, amount) values (:'d1', current_date
 insert into debt_payments (debt_id, paid_on, amount) values (:'d1', current_date - 30, 10000);
 delete from debt_payments where id = :'dp1';
 select tests.ok(not exists (select 1 from debt_payments where id = :'dp1'), 'delete a debt payment');
+select record_debt_payment(gen_random_uuid(), :'d1', 10000, current_date) as dpr \gset
+select (:'dpr'::jsonb ->> 'id')::uuid as dp2 \gset
+select delete_debt_payment(:'dp2');
+select tests.ok(not exists (select 1 from debt_payments where id = :'dp2')
+                and (select count(*) = 1 from debt_payments where debt_id = :'d1'), 'delete_debt_payment on a debt with 2 payments');
 
 insert into debts (type, name, balance, interest_rate, emi, due_day, statement_day)
   values ('card', 'HDFC card', 20000, 42, 0, 5, 20) returning id as card \gset
@@ -87,6 +92,11 @@ delete from split_expenses where id = :'se2';
 select tests.ok(not exists (select 1 from split_expenses where id = :'se2'), 'delete an expense');
 delete from split_settlements where id = :'ss';
 select tests.ok(not exists (select 1 from split_settlements where id = :'ss'), 'delete a settlement');
+-- Shared rows are deleted with the version the phone saw (offline sync, compare and delete).
+insert into split_settlements (group_id, from_member, to_member, amount) values (:'g', :'gm_a', :'gm_r', 300)
+  returning id as ss2, updated_at as ss2_at \gset
+delete from split_settlements where id = :'ss2' and updated_at = :'ss2_at';
+select tests.ok(not exists (select 1 from split_settlements where id = :'ss2'), 'delete a settlement with its base version');
 insert into split_settlements (group_id, from_member, to_member, amount) values (:'g', :'gm_a', :'gm_r', 200);
 delete from split_groups where id = :'g';
 select tests.ok(not exists (select 1 from split_groups where id = :'g'), 'delete a group with expenses, shares and settlements');
@@ -112,7 +122,10 @@ select tests.ok(not exists (select 1 from bpt_partners where id = :'bp_t'), 'rem
 delete from bpt_products where id = :'pr';
 select tests.ok(not exists (select 1 from bpt_products where id = :'pr'), 'delete a product that is on an order');
 select tests.ok((select name from bpt_order_lines where order_id = :'o1') = 'Cake 1 kg', 'the order keeps its line');
-select bpt_save_expense(:'p', null, '{"title":"Gas","amount":1600}', jsonb_build_object('amount', 600, 'paid_by', :'bp_r')) as bill \gset
+insert into bpt_products (project_id, name, price) values (:'p', 'Cupcake', 60) returning id as pr2, updated_at as pr2_at \gset
+delete from bpt_products where id = :'pr2' and updated_at = :'pr2_at';
+select tests.ok(not exists (select 1 from bpt_products where id = :'pr2'), 'delete a product with its base version');
+select bpt_save_expense(:'p', null, '{"title":"Gas","amount":1600}', jsonb_build_object('amount', 600, 'paid_by', :'bp_r')) ->> 'id' as bill \gset
 insert into bpt_expense_payments (project_id, expense_id, amount, paid_by) values (:'p', :'bill', 400, :'bp_me') returning id as billp \gset
 delete from bpt_expense_payments where id = :'billp';
 select tests.ok(not exists (select 1 from bpt_expense_payments where id = :'billp'), 'delete a bill payment');

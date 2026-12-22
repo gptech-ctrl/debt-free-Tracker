@@ -3,10 +3,9 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query';
 import { invoiceTotals, startOfDay, toLocalISODate, type InvoiceData, type Stamp } from '@dft/core';
 import {
-  deleteInvoice,
+  businessKey,
   fetchInvoiceData,
-  saveBusiness,
-  saveInvoice,
+  type OpPayloads,
   type OrderRecord,
   type ProjectRecord,
 } from '@dft/api';
@@ -27,8 +26,10 @@ import {
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
+import { newId } from '../sync/ids';
 import { formatMoney } from '../lib/money';
-import { bizErrorKey, useRefreshBiz } from './data';
+import { useSync } from '../sync/SyncProvider';
+import { useBizActions } from './data';
 import { drawPage, invoiceMoney, invoicePages } from './invoiceCanvas';
 import { imageToDataUrl, IMAGE_TYPES } from './images';
 import { buildPdf, canShareFiles, pdfName, saveFile, shareFile, whatsappUrl } from './share';
@@ -317,7 +318,10 @@ function Editor({
   const { t } = useI18n();
   const toast = useToast();
   const nav = useNavigate();
-  const refresh = useRefreshBiz();
+  const act = useBizActions();
+  // The shared business details' version when the builder opened: a partner's change meanwhile
+  // is a clash, not overwritten.
+  const [bizStart] = useState(() => act.startOf(businessKey(p.id), p.businessAt));
   const [d, setD] = useState<InvoiceData>(init);
   const [num, setNum] = useState(replaces?.number ?? '');
   const [pane, setPane] = useState<'edit' | 'preview'>('edit');
@@ -335,28 +339,34 @@ function Editor({
   const tot = invoiceTotals(d);
   const preview = { ...d, number: d.showNumber ? num.trim() || null : null };
 
+  // Saved on the phone at once; the number is given when it syncs (unless one was typed).
   async function save() {
     setBusy(true);
-    try {
-      const biz = { ...p.business, ...d.business };
-      if (JSON.stringify(biz) !== JSON.stringify(p.business)) await saveBusiness(db(), p.id, biz);
-      const r = await saveInvoice(db(), {
-        projectId: p.id,
-        orderId: o.id,
-        paymentId,
-        kind: d.kind,
-        number: d.showNumber && !replaces ? num : '',
-        data: { ...d, number: null },
-        replaces: replaces?.id ?? null,
-      });
-      await refresh();
-      toast.show(r.number ? t('bz_saved_as', { number: r.number }) : t('bz_saved'));
-      nav(`/business/${p.id}/doc/${r.id}`, { replace: true });
-    } catch (e) {
-      toast.show(t(bizErrorKey(e)));
-    } finally {
-      setBusy(false);
-    }
+    const biz = { ...p.business, ...d.business };
+    const id = newId();
+    const typed = d.showNumber && !replaces ? num.trim() : '';
+    const ok =
+      (JSON.stringify(biz) === JSON.stringify(p.business) ||
+        (await act.saveBusiness(p, biz, bizStart))) &&
+      (await act.saveInvoice(
+        p,
+        {
+          projectId: p.id,
+          orderId: o.id,
+          paymentId,
+          kind: d.kind,
+          number: typed,
+          data: { ...d, number: null },
+          replaces: replaces?.id ?? null,
+          id,
+        },
+        `${t(d.kind === 'receipt' ? 'bz_rcpt_h' : 'bz_inv_h')} · ${o.customer_name}`,
+      ));
+    setBusy(false);
+    if (!ok) return;
+    const number = typed || replaces?.number;
+    toast.show(number ? t('bz_saved_as', { number }) : t('bz_saved'));
+    nav(`/business/${p.id}/doc/${id}`, { replace: true });
   }
 
   const isRcpt = d.kind === 'receipt';
@@ -791,14 +801,22 @@ export function InvoiceView({ p }: { p: ProjectRecord }) {
   const { docId } = useParams();
   const { t } = useI18n();
   const nav = useNavigate();
-  const toast = useToast();
-  const refresh = useRefreshBiz();
+  const act = useBizActions();
+  const sync = useSync();
   const [share, setShare] = useState(false);
   const row = p.invoices.find((x) => x.id === docId);
+  // Still on this phone: shown from what was saved here; the number comes when it syncs.
+  const saved = sync
+    .list()
+    .find(
+      (o) =>
+        o.kind === 'biz.invoice.save' && (o.payload as OpPayloads['biz.invoice.save']).id === docId,
+    )?.payload as OpPayloads['biz.invoice.save'] | undefined;
+  const waiting = !!saved || !!(row && sync.stateOf(row.id));
   const q = useQuery({
     queryKey: ['bpt-invoice', docId],
     queryFn: () => fetchInvoiceData(db(), docId!),
-    enabled: !!row && !!supabase,
+    enabled: !!row && !saved && !!supabase,
     staleTime: Infinity,
   });
   const back = (
@@ -807,8 +825,9 @@ export function InvoiceView({ p }: { p: ProjectRecord }) {
     </Link>
   );
   if (!row) return <EmptyState title={t('bz_inv_missing')} actions={back} />;
-  if (!q.data) return <Skeleton label={t('loading')} />;
-  const d = q.data;
+  const d = saved ? { ...saved.data, number: row.number } : q.data;
+  if (!d) return <Skeleton label={t('loading')} />;
+  const title = row.number ?? t(saved ? 'inv_no_pending' : 'bz_no_number');
   const again = () => {
     const sp = new URLSearchParams({ from: row.id });
     if (row.kind === 'receipt') sp.set('kind', 'receipt');
@@ -818,32 +837,27 @@ export function InvoiceView({ p }: { p: ProjectRecord }) {
     <>
       {back}
       <div className={styles.otop} style={{ alignItems: 'center', marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>{row.number ?? t('bz_no_number')}</h2>
+        <h2 style={{ margin: 0 }}>{title}</h2>
         <div className={styles.actions}>
-          <Button variant="primary" onClick={() => setShare(true)}>
+          {/* Shared once it has synced, with the number it was given. */}
+          <Button variant="primary" disabled={waiting} onClick={() => setShare(true)}>
             {t('bz_share_btn')}
           </Button>
-          {!p.closed && !row.replaced_by && row.order_id && (
+          {!p.closed && !waiting && !row.replaced_by && row.order_id && (
             <Button onClick={again}>{t('bz_new_version')}</Button>
           )}
         </div>
       </div>
       <p className="small muted">{t(row.replaced_by ? 'bz_replaced' : 'bz_read_only')}</p>
       <div className={styles.viewPreview}>
-        <Preview data={d} label={row.number ?? t('bz_no_number')} />
+        <Preview data={d} label={title} />
       </div>
       {p.isOwner && !p.closed && (
         <ButtonRow>
           <ConfirmButton
             confirmLabel={t('bz_delete_inv')}
             onConfirm={() =>
-              void deleteInvoice(db(), row.id)
-                .then(refresh)
-                .then(() => {
-                  toast.show(t('toast_deleted'));
-                  nav(`/business/${p.id}/orders`);
-                })
-                .catch((e: unknown) => toast.show(t(bizErrorKey(e))))
+              void act.deleteInvoice(p, row).then((ok) => ok && nav(`/business/${p.id}/orders`))
             }
           >
             {t('del')}

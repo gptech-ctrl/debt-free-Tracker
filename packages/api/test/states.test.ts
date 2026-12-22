@@ -29,12 +29,17 @@ describe('errorKind', () => {
 describe('validators name the field that is wrong', () => {
   it('debts', () => {
     const card = { type: 'card' as const, name: 'HDFC', limit: '100000', dueDay: '5' };
-    expect(debtFormToRow(card)).toMatchObject({ ok: false, error: 'err_req', field: 'balance' });
-    expect(debtFormToRow({ ...card, balance: '1', dueDay: '40' })).toMatchObject({
+    expect(debtFormToRow(card)).toMatchObject({
+      ok: false,
+      error: 'err_req',
+      field: 'statementDay',
+    });
+    const full = { ...card, statementDay: '20' };
+    expect(debtFormToRow({ ...full, balance: '1', dueDay: '40' })).toMatchObject({
       field: 'dueDay',
     });
-    expect(debtFormToRow({ ...card, balance: '1', rate: '70' })).toMatchObject({ field: 'rate' });
-    expect(debtFormToRow({ ...card, balance: '-1' })).toMatchObject({ field: 'balance' });
+    expect(debtFormToRow({ ...full, balance: '1', rate: '70' })).toMatchObject({ field: 'rate' });
+    expect(debtFormToRow({ ...full, balance: '-1' })).toMatchObject({ field: 'balance' });
   });
   it('investments and goals', () => {
     const f = { ...newInvestmentForm('rd', '2026-12-07'), name: 'RD', amount: '1000' };
@@ -94,15 +99,18 @@ describe('insertSpend with a client-made id', () => {
     await insertSpend(client(null, rows), input, 'user-a');
     expect(rows[0]).toMatchObject({ id: input.id, user_id: 'user-a' });
   });
+  const dup = (what: string) => ({
+    code: '23505',
+    message: `duplicate key value violates unique constraint "${what}"`,
+  });
   it('treats "already there" as saved, so a resend never makes a duplicate', async () => {
-    const s = await insertSpend(client({ code: '23505', message: 'duplicate key' }, []), input);
+    const s = await insertSpend(client(dup('expenses_pkey'), []), input);
     expect(s).toMatchObject({ id: input.id, amount: 50, spentOn: '2026-12-17' });
   });
-  it('still fails on a duplicate without its own id', async () => {
-    const { id: _drop, ...noId } = input;
-    await expect(
-      insertSpend(client({ code: '23505', message: 'duplicate key' }, []), noId),
-    ).rejects.toMatchObject({ code: '23505' });
+  it('still fails on a duplicate of something other than its id', async () => {
+    await expect(insertSpend(client(dup('expenses_other_key'), []), input)).rejects.toMatchObject({
+      code: '23505',
+    });
   });
 });
 

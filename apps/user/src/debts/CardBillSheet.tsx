@@ -1,17 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useDraft } from '../lib/drafts';
-import { useQueryClient } from '@tanstack/react-query';
 import { cardSpendTotal, formatDate, parseLocalISODate } from '@dft/core';
-import { saveCardBill, type DebtRecord } from '@dft/api';
+import type { DebtRecord } from '@dft/api';
 import { Button, Field, FieldGrid, Sheet, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { formatMoney } from '../lib/money';
 import { errorKey } from '../lib/errors';
-import { supabase } from '../lib/supabase';
-import { useAuth } from '../auth/AuthProvider';
+import { useSync } from '../sync/SyncProvider';
 import { useSpendBudget, useSpends } from '../spend/data';
 import { cardLabel } from '../spend/paidFrom';
-import { debtsKey } from './data';
 import { useSheets } from './sheets';
 import { useCardBillsDue } from './cardBills';
 
@@ -22,8 +19,7 @@ import { useCardBillsDue } from './cardBills';
 export function CardBillSheet({ card, onClose }: { card: DebtRecord; onClose: () => void }) {
   const { t, lang } = useI18n();
   const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
+  const sync = useSync();
   const { open } = useSheets();
   const b = useSpendBudget();
   const { data: spends = [] } = useSpends(b?.salaryDay ?? null);
@@ -51,15 +47,26 @@ export function CardBillSheet({ card, onClose }: { card: DebtRecord; onClose: ()
     if (total.trim() === '' || !Number.isFinite(tot) || tot < 0) next.total = t('cb_err_total');
     if (m !== null && (!Number.isFinite(m) || m < 0 || m > tot)) next.min = t('cb_err_min');
     setErrs(next);
-    if (next.total || next.min || busy || !supabase) return;
+    if (next.total || next.min || busy) return;
     setBusy(true);
     try {
-      await saveCardBill(supabase, card.id, {
-        balance: tot,
-        minDue: m,
-        statementOn: due?.statementOn ?? new Date().toISOString().slice(0, 10),
-      });
-      await qc.invalidateQueries({ queryKey: debtsKey(uid) });
+      // Shows at once and syncs in the background.
+      await sync.enqueue(
+        'cardBill.save',
+        {
+          id: card.id,
+          bill: {
+            balance: tot,
+            minDue: m,
+            statementOn: due?.statementOn ?? new Date().toISOString().slice(0, 10),
+          },
+        },
+        {
+          rows: [card.id],
+          needs: [card.id],
+          label: { area: 'debt', title: card.name, amount: tot },
+        },
+      );
       toast.show(t('cb_saved', { name: card.name, x: formatMoney(tot) }), {
         action: { label: t('ok_pay_now'), onClick: () => open({ kind: 'pay', id: card.id }) },
       });

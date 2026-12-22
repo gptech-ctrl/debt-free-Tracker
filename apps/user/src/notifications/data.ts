@@ -1,62 +1,114 @@
-import { useEffect, useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useContext, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchNotifications,
   fetchReminderSettings,
-  markRead,
   saveReminderSettings,
   unreadCount,
   type NotificationRow,
+  type ReminderSettings,
 } from '@dft/api';
 import { formatMoney, reminderText, type Reminder } from '@dft/core';
 import type { Key } from '@dft/i18n';
+import { useToast } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
+import { errorKey } from '../lib/errors';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
+import { OpsContext, useOverlaid } from '../sync/overlay';
+import { applyRemindersOp, unreadShown } from '../sync/overlays/settings';
+import type { Op } from '../sync/store';
+import { useSync } from '../sync/SyncProvider';
 
 const db = () => supabase!;
 
 /** Unread count for the header bell; checked again every minute and on focus. */
 export function useUnread() {
   const uid = useAuth().session?.user.id;
-  return useQuery({
+  const qc = useQueryClient();
+  const ops = useContext(OpsContext);
+  const q = useQuery({
     queryKey: ['notifications', uid, 'unread'],
     queryFn: () => unreadCount(db()),
     enabled: !!uid && !!supabase,
     refetchInterval: 60_000,
     staleTime: 15_000,
   });
+  // Less what waiting "read" changes took off the inbox as last fetched.
+  const rows = qc.getQueryData<NotificationRow[]>(['notifications', uid, 'list']);
+  const mine = ops.filter((o) => o.kind.startsWith('notifications.'));
+  return { ...q, data: q.data === undefined ? undefined : unreadShown(q.data, rows, mine) };
 }
 
 export function useNotifications() {
   const uid = useAuth().session?.user.id;
-  return useQuery({
+  const q = useQuery({
     queryKey: ['notifications', uid, 'list'],
     queryFn: () => fetchNotifications(db()),
     enabled: !!uid && !!supabase,
     staleTime: 0,
   });
+  return { ...q, data: useOverlaid('notifications', q.data) };
 }
 
+/** Mark rows read (or all): shows at once and syncs in the background. */
 export function useMarkRead() {
-  const uid = useAuth().session?.user.id;
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (ids: readonly number[] | 'all') => markRead(db(), ids),
-    onMutate: (ids) => {
-      const now = new Date().toISOString();
-      qc.setQueryData<NotificationRow[]>(['notifications', uid, 'list'], (rows) =>
-        rows?.map((r) =>
-          ids === 'all' || ids.includes(r.id) ? { ...r, read_at: r.read_at ?? now } : r,
-        ),
-      );
-      qc.setQueryData<number>(['notifications', uid, 'unread'], (n) =>
-        ids === 'all' ? 0 : Math.max(0, (n ?? 0) - ids.length),
-      );
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ['notifications', uid] }),
-  });
+  const { t } = useI18n();
+  const toast = useToast();
+  const sync = useSync();
+  return {
+    mutate: (ids: readonly number[] | 'all') =>
+      void sync
+        .enqueue(
+          'notifications.markRead',
+          { ids: ids === 'all' ? 'all' : [...ids] },
+          {
+            rows: ids === 'all' ? [] : ids.map((id) => `notification:${id}`),
+            label: { area: 'settings', title: t('nt_title') },
+          },
+        )
+        .catch((e: unknown) => toast.show(t(errorKey(e)))),
+  };
 }
+
+/** Reminder settings, with a change still waiting on this phone shown over them. */
+export function useReminders() {
+  const uid = useAuth().session?.user.id;
+  const { t } = useI18n();
+  const toast = useToast();
+  const sync = useSync();
+  const q = useQuery({
+    queryKey: ['reminders', uid],
+    queryFn: () => fetchReminderSettings(db(), uid!),
+    enabled: !!uid && !!supabase,
+  });
+  const data = useOverlaid('reminders', q.data);
+  /**
+   * Change some settings: the rest as they are now, waiting changes included, so two quick
+   * changes never undo each other. Shows at once and syncs in the background; false only if the
+   * phone couldn't keep it.
+   */
+  const save = async (patch: Partial<ReminderSettings>): Promise<boolean> => {
+    const now = latest(q.data, sync.list());
+    if (!now || !uid) return false;
+    try {
+      await sync.enqueue(
+        'reminders.save',
+        { userId: uid, settings: { ...now, ...patch } },
+        { rows: [uid], label: { area: 'settings', title: t('dr_rem') } },
+      );
+      return true;
+    } catch (e) {
+      toast.show(t(errorKey(e)));
+      return false;
+    }
+  };
+  return { data, save, query: { ...q, data } };
+}
+
+/** `s` with the waiting reminder changes in `ops` over it. */
+const latest = (s: ReminderSettings | undefined, ops: readonly Op[]) =>
+  s && ops.reduce(applyRemindersOp, s);
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
@@ -100,6 +152,9 @@ const deviceTz = () => {
 export function useSaveTimeZone() {
   const uid = useAuth().session?.user.id;
   const qc = useQueryClient();
+  const sync = useSync();
+  const list = useRef(sync.list);
+  list.current = sync.list;
   const done = useRef(false);
   useEffect(() => {
     if (!uid || !supabase || done.current) return;
@@ -113,7 +168,8 @@ export function useSaveTimeZone() {
           queryKey: ['reminders', uid],
           queryFn: () => fetchReminderSettings(client, uid),
         });
-        if (s.tz === tz) return;
+        // A change waiting on this phone would write its own copy over this: next time, then.
+        if (s.tz === tz || list.current().some((o) => o.kind === 'reminders.save')) return;
         const next = { ...s, tz };
         await saveReminderSettings(client, uid, next);
         qc.setQueryData(['reminders', uid], next);

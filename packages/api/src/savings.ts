@@ -5,10 +5,11 @@ import {
   dueOn,
   toISOMonth,
   toLocalISODate,
+  type Fund,
   type Goal,
   type Investment,
 } from '@dft/core';
-import type { DftClient } from './client';
+import { isDuplicateId, withStatus, type DftClient } from './client';
 import type { Tables, TablesInsert } from './database.types';
 import { goalFromRow, goalMonthsToRow, investmentFromRow } from './mappers';
 import {
@@ -38,10 +39,22 @@ export interface GoalRecord extends Goal {
   row: GoalRow;
 }
 
-const must = <T>(r: { data: T; error: unknown }): NonNullable<T> => {
-  if (r.error) throw r.error;
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
+const must = <T>(r: { data: T; error: unknown; status?: number }): NonNullable<T> => {
+  if (r.error) throw withStatus(r);
   return r.data as NonNullable<T>;
 };
+
+/** Insert a row with its own id; one already there means an earlier send landed. */
+async function insertOwn(
+  client: DftClient,
+  table: 'investments' | 'investment_payments' | 'goals',
+  row: object,
+): Promise<void> {
+  const r = await client.from(table).insert(row as never);
+  if (!isDuplicateId(r.error)) must(r);
+}
 
 export async function fetchInvestments(
   client: DftClient,
@@ -52,39 +65,69 @@ export async function fetchInvestments(
     client.from('investment_payments').select('*').eq('user_id', userId),
   ]);
   const pays = must(p) ?? [];
-  return (must(i) ?? []).map((row) => ({
-    ...investmentFromRow(row, pays),
+  return (must(i) ?? []).map((row) => investmentRecord(row, pays));
+}
+
+/** An investment as the screens show it, with its tracked-due payments. */
+export function investmentRecord(
+  row: InvestmentRow,
+  payments: readonly InvestmentPaymentRow[],
+): InvestmentRecord {
+  return {
+    ...investmentFromRow(row, payments),
     provider: row.provider,
     notes: row.notes,
     maturityBenefit: row.maturity_benefit == null ? null : Number(row.maturity_benefit),
     isSample: row.is_sample,
     row,
-    paymentRows: pays.filter((p) => p.investment_id === row.id),
-  }));
+    paymentRows: payments.filter((p) => p.investment_id === row.id),
+  };
 }
+
+export const goalRecord = (row: GoalRow): GoalRecord => ({
+  ...goalFromRow(row),
+  isSample: row.is_sample,
+  row,
+});
 
 export async function fetchGoals(client: DftClient, userId: string): Promise<GoalRecord[]> {
   const rows =
     must(await client.from('goals').select('*').eq('user_id', userId).order('created_at')) ?? [];
-  return rows.map((row) => ({ ...goalFromRow(row), isSample: row.is_sample, row }));
+  return rows.map(goalRecord);
 }
 
-/** Mark one tracked due paid; returns the payment id for Undo. */
+/** Mark one tracked due paid, as payment `id` (made on the phone, so a repeat lands once). */
 export async function markInvestmentPaid(
   client: DftClient,
+  id: string,
   investmentId: string,
   dueDate: string,
   amount: number,
   paidOn: string,
-): Promise<string> {
-  const r = must(
+  userId?: string,
+): Promise<void> {
+  await insertOwn(client, 'investment_payments', {
+    id,
+    investment_id: investmentId,
+    due_date: dueDate,
+    amount,
+    paid_on: paidOn,
+    ...(userId ? { user_id: userId } : {}),
+  });
+}
+
+/** Change a payment's amount and date (no stored totals: a plain update, last write wins). */
+export async function updateInvestmentPayment(
+  client: DftClient,
+  id: string,
+  d: { amount: number; paidOn: string },
+): Promise<void> {
+  must(
     await client
       .from('investment_payments')
-      .insert({ investment_id: investmentId, due_date: dueDate, amount, paid_on: paidOn })
-      .select('id')
-      .single(),
+      .update({ amount: d.amount, paid_on: d.paidOn })
+      .eq('id', id),
   );
-  return r.id;
 }
 
 export async function unmarkInvestmentPaid(client: DftClient, paymentId: string): Promise<void> {
@@ -188,29 +231,48 @@ export function investmentFormToRow(
   if (ret > 40) return { ok: false, error: 'err_rate', field: 'ret' };
   const insure = INVESTMENT_KINDS[f.kind][0] === 'insure';
   const tm = n(f.tenureM);
+  // Paise, as numeric(…, 2) stores them, so a change waiting on the phone shows what will be saved.
+  const m = (v: string) => {
+    const x = n(v);
+    return x === null ? null : r2(x);
+  };
   return {
     ok: true,
     row: {
       kind: f.kind,
       name: f.name.trim(),
       provider: f.provider.trim() || null,
-      amount,
+      amount: r2(amount),
       freq: f.freq,
       start_date: f.startDate,
       tenure_years: n(f.tenureY),
       tenure_months: tm === null ? null : Math.min(11, Math.round(tm)),
-      expected_return: investmentGrows(f.kind) ? ret : null,
-      cover_amount: insure ? n(f.cover) : null,
-      maturity_benefit: insure ? n(f.maturity) : null,
-      current_value: insure ? null : n(f.currentValue),
+      expected_return: investmentGrows(f.kind) ? r2(ret) : null,
+      cover_amount: insure ? m(f.cover) : null,
+      maturity_benefit: insure ? m(f.maturity) : null,
+      current_value: insure ? null : m(f.currentValue),
       for_retirement: investmentGrows(f.kind) ? f.forRet : false,
       notes: f.notes.trim() || null,
     },
   };
 }
 
-export async function insertInvestment(client: DftClient, row: InvIns): Promise<InvestmentRow> {
-  return must(await client.from('investments').insert(row).select('*').single());
+/**
+ * A new investment with its dues tracked from the month it was added, set on the phone: the
+ * server default (date_trunc('month', now()), UTC) would use the month it was sent.
+ */
+export const withTrackFrom = (row: InvIns, now: Date): InvIns => ({
+  ...row,
+  track_from: `${now.toISOString().slice(0, 7)}-01`,
+});
+
+export async function insertInvestment(
+  client: DftClient,
+  id: string,
+  row: InvIns,
+  userId?: string,
+): Promise<void> {
+  await insertOwn(client, 'investments', { ...row, id, ...(userId ? { user_id: userId } : {}) });
 }
 export async function updateInvestment(
   client: DftClient,
@@ -221,11 +283,6 @@ export async function updateInvestment(
 }
 export async function deleteInvestment(client: DftClient, id: string): Promise<void> {
   must(await client.from('investments').delete().eq('id', id));
-}
-/** Undo a delete: re-insert the row and its payments. */
-export async function restoreInvestment(client: DftClient, x: InvestmentRecord): Promise<void> {
-  must(await client.from('investments').insert(x.row));
-  if (x.paymentRows.length) must(await client.from('investment_payments').insert(x.paymentRows));
 }
 export async function setInvestmentStopped(
   client: DftClient,
@@ -273,9 +330,9 @@ type GoalIns = Omit<TablesInsert<'goals'>, 'user_id'>;
 export function goalFormToRow(
   f: GoalForm,
 ): { ok: true; row: GoalIns } | { ok: false; error: 'err_req' | 'err_neg'; field: keyof GoalForm } {
-  const monthly = Number(f.monthly) || 0;
-  const target = Number(f.target) || 0;
-  const saved = Number(f.saved) || 0;
+  const monthly = r2(Number(f.monthly) || 0);
+  const target = r2(Number(f.target) || 0);
+  const saved = r2(Number(f.saved) || 0);
   if (!f.name.trim()) return { ok: false, error: 'err_req', field: 'name' };
   if (monthly < 0) return { ok: false, error: 'err_neg', field: 'monthly' };
   if (!monthly) return { ok: false, error: 'err_req', field: 'monthly' };
@@ -296,8 +353,13 @@ export function goalFormToRow(
     },
   };
 }
-export async function insertGoal(client: DftClient, row: GoalIns): Promise<GoalRow> {
-  return must(await client.from('goals').insert(row).select('*').single());
+export async function insertGoal(
+  client: DftClient,
+  id: string,
+  row: GoalIns,
+  userId?: string,
+): Promise<void> {
+  await insertOwn(client, 'goals', { ...row, id, ...(userId ? { user_id: userId } : {}) });
 }
 export async function updateGoal(
   client: DftClient,
@@ -308,9 +370,6 @@ export async function updateGoal(
 }
 export async function deleteGoal(client: DftClient, id: string): Promise<void> {
   must(await client.from('goals').delete().eq('id', id));
-}
-export async function restoreGoal(client: DftClient, g: GoalRecord): Promise<void> {
-  must(await client.from('goals').insert(g.row));
 }
 
 // ---------------------------------------------------------------- jsonb settings
@@ -351,6 +410,58 @@ export async function saveSavingsSettings(
     await client
       .from('user_settings')
       .update(patch as never)
+      .eq('user_id', userId),
+  );
+}
+
+/** One change to the spend budget: plain fields to set, and/or one fund added, changed or removed. */
+export interface BudgetChange {
+  set?: Partial<Omit<BudgetSettings, 'funds'>>;
+  /** The fund with this id becomes `value`; null removes it. */
+  fund?: { id: string; value: Fund | null };
+}
+
+/** `budget` with `c` applied: the rest, other funds above all, stays as it is. Safe to apply again. */
+export function applyBudgetChange<B extends Partial<BudgetSettings>>(
+  budget: B,
+  c: BudgetChange,
+): B {
+  const next = { ...budget, ...c.set };
+  if (!c.fund) return next;
+  const { id, value } = c.fund;
+  const funds = Array.isArray(budget.funds) ? budget.funds : [];
+  const at = funds.findIndex((f) => f?.id === id);
+  next.funds = !value
+    ? funds.filter((f) => f?.id !== id)
+    : at < 0
+      ? [...funds, value]
+      : funds.map((f, i) => (i === at ? value : f));
+  return next;
+}
+
+/**
+ * A whole budget as a change of its plain fields only: its funds change one at a time
+ * (`fund`), never as a list that may be older than the server's.
+ */
+export function budgetFields(b: Partial<BudgetSettings>): Partial<Omit<BudgetSettings, 'funds'>> {
+  const set = { ...b };
+  delete set.funds;
+  return set;
+}
+
+/**
+ * Change the spend budget as it is on the server now, not as this phone last saw it: one fund at
+ * a time, so an edit never brings back or drops a fund changed elsewhere.
+ */
+export async function patchBudget(client: DftClient, userId: string, c: BudgetChange) {
+  const r = must(
+    await client.from('user_settings').select('budget').eq('user_id', userId).maybeSingle(),
+  );
+  const now = (r?.budget ?? {}) as Partial<BudgetSettings>;
+  must(
+    await client
+      .from('user_settings')
+      .update({ budget: applyBudgetChange(now, { set: c.set, fund: c.fund }) as never })
       .eq('user_id', userId),
   );
 }

@@ -112,7 +112,9 @@ test('tap a spend: Edit spend opens filled in; a category tap only moves the pre
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText('Spend updated')).toBeVisible();
-  expect(sb.rows('expenses')[0]).toMatchObject({ category: 'eat_out', amount: 450 });
+  await expect
+    .poll(() => sb.rows('expenses')[0])
+    .toMatchObject({ category: 'eat_out', amount: 450 });
   expect(sb.rows('expenses')).toHaveLength(1);
   await expect(page.getByText(/Total ₹450/)).toBeVisible();
 });
@@ -125,7 +127,7 @@ test('Edit spend can move a spend into an event and out again', async ({ page })
   await sheet.getByLabel('Event (optional)').selectOption({ label: 'Goa trip' });
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
-  expect(sb.rows('expenses')[0]).toMatchObject({ event_id: 'goa' });
+  await expect.poll(() => sb.rows('expenses')[0]).toMatchObject({ event_id: 'goa' });
   await page.getByRole('link', { name: /Goa trip/ }).click();
   await expect(page.getByTestId('event-spent')).toContainText('₹400');
   // Edit from the event page, then clear the event: it leaves the report.
@@ -135,7 +137,7 @@ test('Edit spend can move a spend into an event and out again', async ({ page })
   await sheet.getByLabel('Event (optional)').selectOption({ label: 'None' });
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
-  expect(sb.rows('expenses')[0]!.event_id ?? null).toBeNull();
+  await expect.poll(() => sb.rows('expenses')[0]!.event_id ?? null).toBeNull();
   await expect(page.getByText('No spends on this event yet.')).toBeVisible();
 });
 
@@ -164,7 +166,7 @@ test('a spend in a closed event keeps it after Save, and the event shows as the 
   await sheet.getByLabel('Amount (₹)').fill('950');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
-  expect(sb.rows('expenses')[0]).toMatchObject({ amount: 950, event_id: 'old' });
+  await expect.poll(() => sb.rows('expenses')[0]).toMatchObject({ amount: 950, event_id: 'old' });
 });
 
 test('editing a shop-tab purchase keeps it on the tab and the tab’s Bought rises', async ({
@@ -178,7 +180,7 @@ test('editing a shop-tab purchase keeps it on the tab and the tab’s Bought ris
   await sheet.getByLabel('Amount (₹)').fill('2000');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
-  expect(sb.rows('expenses')[0]).toMatchObject({ amount: 2000, tab_id: 'tab-1' });
+  await expect.poll(() => sb.rows('expenses')[0]).toMatchObject({ amount: 2000, tab_id: 'tab-1' });
   expect(sb.rows('expenses')[0]!.paid_with ?? null).toBeNull();
   await page.goto('/spend/tabs/tab-1');
   await expect(page.getByTestId('tab-bought')).toContainText('₹2,000');
@@ -210,48 +212,77 @@ test('editing a card purchase keeps the card', async ({ page }) => {
   await sheet.getByLabel('Note').fill('Shoes (blue)');
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
-  expect(sb.rows('expenses')[0]).toMatchObject({ note: 'Shoes (blue)', paid_with: 'card-1' });
+  await expect
+    .poll(() => sb.rows('expenses')[0])
+    .toMatchObject({ note: 'Shoes (blue)', paid_with: 'card-1' });
 });
 
-test('Delete spend takes two taps, removes the spend and offers Undo', async ({ page }) => {
+test('Edit spend ends with Save changes and a Delete link under it, no Cancel', async ({
+  page,
+}) => {
   sb.rows('expenses').push(spend('Taxi'));
   await signIn(page);
   const sheet = await openEdit(page, 'Taxi');
-  await sheet.getByRole('button', { name: 'Delete spend' }).click();
+  // The buttons after the last category chip, in DOM order.
+  const after = await sheet.evaluate((el) => {
+    const btns = [...el.querySelectorAll('button')];
+    const last = btns.map((b) => b.hasAttribute('aria-pressed')).lastIndexOf(true);
+    return btns.slice(last + 1).map((b) => b.textContent?.trim());
+  });
+  expect(after).toEqual(['Save changes', 'Delete']);
+  await expect(sheet.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'Tap again to delete' })).toBeVisible();
   expect(sb.rows('expenses')).toHaveLength(1);
   await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => sb.rows('expenses').length).toBe(0);
+  await expect(page.getByText('Expense deleted')).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => sb.rows('expenses').length).toBe(1);
 });
 
-test('a queued spend has no edit and its × still removes it', async ({ page, context }) => {
+test('Add an expense and Edit spend show the same fields in the same order', async ({ page }) => {
+  sb.rows('expenses').push(spend('Taxi'));
+  await signIn(page);
+  const labels = (el: Element) =>
+    [...el.querySelectorAll('form label > span:first-child')].map((x) => x.textContent?.trim());
+  const sheet = await openEdit(page, 'Taxi');
+  const edit = await sheet.evaluate(labels);
+  expect(edit).toEqual(['Amount (₹)', 'Paid from', 'Date', 'Note (optional)', 'Event (optional)']);
+  await sheet.getByRole('button', { name: 'Close' }).click();
+  // The evening reminder's link opens Add an expense.
+  await page.goto('/spend?add=today');
+  const add = page.getByRole('dialog', { name: 'Add an expense' });
+  await expect(add).toBeVisible();
+  expect(await add.evaluate(labels)).toEqual(edit);
+  await expect(add.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+  await add.getByLabel('Amount (₹)').fill('120');
+  await add.getByRole('button', { name: 'Groceries' }).click();
+  await expect.poll(() => sb.rows('expenses').length).toBe(2);
+});
+
+test('a waiting spend can be edited, and its × still removes it', async ({ page, context }) => {
   await signIn(page);
   await page.goto('/spend');
   await expect(page.getByLabel('Amount (₹)')).toBeVisible();
   await context.setOffline(true);
   await page.getByLabel('Amount (₹)').fill('250');
   await page.getByRole('button', { name: 'Groceries' }).click();
-  await expect(page.getByText(/Saved on this phone/)).toBeVisible();
   await page.getByText('All 1 entries').click();
   const row = page.locator('details li');
+  await expect(row.getByText('Waiting to sync')).toBeVisible();
   await row.getByText('Groceries').click();
-  await expect(page.getByRole('dialog', { name: 'Edit spend' })).toHaveCount(0);
+  const sheet = page.getByRole('dialog', { name: 'Edit spend' });
+  await sheet.getByLabel('Amount (₹)').fill('300');
+  await sheet.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(row).toContainText('₹300');
   await row.getByRole('button', { name: /^Delete/ }).click();
   await expect(page.locator('details li')).toHaveCount(0);
 });
 
-test('offline, Save changes is disabled and says why', async ({ page, context }) => {
-  sb.rows('expenses').push(spend('Taxi'));
-  await signIn(page);
-  const sheet = await openEdit(page, 'Taxi');
-  await context.setOffline(true);
-  await expect(sheet.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-  await expect(sheet.getByText('Changing a spend needs the internet.')).toBeVisible();
-});
-
-test('linking a spend to a closed event it is not in says the event is closed', async ({
+test('linking a spend to a closed event it is not in: the change couldn’t sync', async ({
   page,
 }) => {
   sb.rows('spend_events').push(event('goa', 'Goa trip'));
@@ -262,13 +293,21 @@ test('linking a spend to a closed event it is not in says the event is closed', 
   // The event is closed (elsewhere) while Edit is open.
   sb.rows('spend_events')[0]!.closed_at = '2026-12-20T00:00:00Z';
   await sheet.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('This event is closed. Reopen it to add spends.')).toBeVisible();
+  await expect(page.getByText("Couldn't sync: Taxi")).toBeVisible();
+  await expect(page.locator('details li', { hasText: 'Taxi' })).toContainText("Couldn't sync");
   expect(sb.rows('expenses')[0]!.event_id ?? null).toBeNull();
+  // The row shows a tag (not a link inside its button); the banner opens the list, which says why.
+  await expect(page.locator('details li', { hasText: 'Taxi' }).getByRole('link')).toHaveCount(0);
+  await page.getByRole('link', { name: "1 change couldn't sync. Review" }).click();
+  await expect(page).toHaveURL(/\/sync$/);
+  await expect(
+    page.getByText('Not saved: This event is closed. Reopen it to add spends.'),
+  ).toBeVisible();
 });
 
 async function deleteFromEdit(page: Page, note: string) {
   const sheet = await openEdit(page, note);
-  await sheet.getByRole('button', { name: 'Delete spend' }).click();
+  await sheet.getByRole('button', { name: 'Delete', exact: true }).click();
   await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
   await expect(sheet).toBeHidden();
 }

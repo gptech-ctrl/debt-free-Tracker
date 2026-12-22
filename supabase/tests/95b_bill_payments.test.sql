@@ -11,12 +11,12 @@ insert into bpt_projects (name, created_by, start_date) values ('Other', :'anu',
 select id as a2 from bpt_partners where project_id = :'p2' and user_id = :'anu' \gset
 
 -- A bill saved as not paid, with a supplier and a due date.
-select bpt_save_expense(:'p', null, '{"title":"Dry fruits","amount":8400,"category":"materials","supplier":"Kerala Dry Fruits","due_date":"2026-12-26"}', null) as df \gset
+select bpt_save_expense(:'p', null, '{"title":"Dry fruits","amount":8400,"category":"materials","supplier":"Kerala Dry Fruits","due_date":"2026-12-26"}', null) ->> 'id' as df \gset
 select tests.ok((select paid_by is null and supplier = 'Kerala Dry Fruits' and due_date = '2026-12-26' from bpt_expenses where id = :'df'), 'unpaid bill saved with supplier and due date');
 select tests.ok(not exists (select 1 from bpt_expense_payments where expense_id = :'df'), 'no payment yet');
 
 -- A bill saved part paid in one go.
-select bpt_save_expense(:'p', null, '{"title":"Oven gas","amount":1600}', jsonb_build_object('amount', 600, 'paid_by', :'r', 'mode', 'upi')) as gas \gset
+select bpt_save_expense(:'p', null, '{"title":"Oven gas","amount":1600}', jsonb_build_object('amount', 600, 'paid_by', :'r', 'mode', 'upi')) ->> 'id' as gas \gset
 select tests.ok((select sum(amount) from bpt_expense_payments where expense_id = :'gas') = 600, 'first payment saved with the bill');
 
 select tests.throws(format($$insert into bpt_expense_payments (project_id, expense_id, amount, paid_by) values (%L, %L, 1001, %L)$$, :'p', :'gas', :'a'),

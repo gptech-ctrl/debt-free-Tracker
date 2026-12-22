@@ -49,6 +49,8 @@ export default tseslint.config(
             'queryClient',
             'persister',
             'useMemberName',
+            'useSync',
+            'useLocalBlobUrl',
           ],
         },
       ],

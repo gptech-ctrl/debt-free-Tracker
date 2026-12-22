@@ -9,6 +9,7 @@ import { useAuth } from './AuthProvider';
 import { AuthLayout, FormError } from './AuthLayout';
 import { PasswordField } from './PasswordField';
 import { useFormError } from './useAuthError';
+import { useSignOutWarning } from '../sync/useSignOutWarning';
 import styles from './auth.module.css';
 
 /** Must change password (§10.2): after an admin set a temporary password. */
@@ -21,6 +22,7 @@ export function SetPassword() {
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const err = useFormError();
+  const out = useSignOutWarning(() => void signOut());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,8 +68,13 @@ export function SetPassword() {
           {t('save')}
         </Button>
       </form>
+      {out.warning && (
+        <p className="small" role="alert">
+          {out.warning}
+        </p>
+      )}
       <p className={styles.foot}>
-        <button type="button" className={styles.link} onClick={() => void signOut()}>
+        <button type="button" className={styles.link} onClick={out.tap}>
           {t('signout')}
         </button>
       </p>

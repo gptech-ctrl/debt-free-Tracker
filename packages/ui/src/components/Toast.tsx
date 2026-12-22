@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ToastContext, type ToastOptions, type ToastState } from '../toast-context';
+import { TOAST_MS, ToastContext, type ToastOptions, type ToastState } from '../toast-context';
 import styles from './Toast.module.css';
 
 /** Bottom-centre toast, above the tab bar on phones. One at a time; a new toast replaces the old. */
@@ -21,7 +21,7 @@ export function ToastProvider({ children, undoLabel }: { children: ReactNode; un
       ...(opts.onUndo ? { onUndo: opts.onUndo } : {}),
       ...(opts.action ? { action: opts.action } : {}),
     });
-    const ms = opts.duration ?? 5000;
+    const ms = opts.duration ?? TOAST_MS;
     if (Number.isFinite(ms)) timer.current = setTimeout(() => setToast(null), ms);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);

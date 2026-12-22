@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   PRESETS,
   cleanFunds,
@@ -13,16 +13,9 @@ import {
   type Spend,
 } from '@dft/core';
 import {
-  deleteSpend,
-  eventErrorKey,
   fetchHabits,
   fetchSpends,
-  insertSpend,
-  isNetworkError,
-  saveHabits,
-  undoDeleteSpend,
-  updateSpend,
-  type BudgetSettings,
+  type BudgetChange,
   type Habits,
   type SpendInput,
 } from '@dft/api';
@@ -33,8 +26,12 @@ import { useAuth } from '../auth/AuthProvider';
 import { useDebts } from '../debts/data';
 import { useSavingsSettings } from '../savings/data';
 import { errorKey } from '../lib/errors';
-import { tabErrorKey } from './tabsData';
-import { newSpendId, outbox, useOutbox, type Queued } from '../lib/outbox';
+import { newId } from '../sync/ids';
+import { useOverlaid } from '../sync/overlay';
+import '../sync/overlays/settings'; // how waiting Money Date changes show
+import { useOverlaidSpends } from '../sync/overlays/spends';
+import { useSync } from '../sync/SyncProvider';
+import { useCategoryName } from './categories';
 
 const db = () => {
   if (!supabase) throw new Error('Supabase not configured');
@@ -46,14 +43,29 @@ export const HISTORY_CYCLES = 6;
 
 /** Budget numbers the spending screens need, with funds and salary day cleaned. */
 export function useSpendBudget() {
-  const { data, save } = useSavingsSettings();
-  const { profile } = useAuth();
+  const { data } = useSavingsSettings();
+  const { profile, session } = useAuth();
+  const sync = useSync();
+  const { t } = useI18n();
+  const toast = useToast();
   if (!data) return null;
   const b = data.budget;
   const income = b.income || Math.round((profile?.annualIncome ?? 0) / 12);
   const split = presetSplit(b.preset, b.custom);
-  const saveBudget = (patch: Partial<BudgetSettings>) =>
-    save({ budget: { ...b, income: b.income, ...patch } });
+  /** Kept on this phone and sent in the background: the server's budget with only this change. */
+  const change = (c: BudgetChange, title: string) =>
+    void sync
+      .enqueue(
+        'budget.save',
+        { userId: session!.user.id, ...c },
+        { rows: [session!.user.id], label: { area: 'spend', title } },
+      )
+      .catch((e: unknown) => toast.show(t(errorKey(e))));
+  /** Set the salary day. */
+  const saveBudget = (set: NonNullable<BudgetChange['set']>) => change({ set }, t('sp_salary_h'));
+  /** Add or change one fund (by its id); null removes it. Other funds are left as they are. */
+  const saveFund = (id: string, value: Fund | null, name: string) =>
+    change({ fund: { id, value } }, name);
   return {
     income,
     split: split ?? PRESETS.jars,
@@ -61,42 +73,34 @@ export function useSpendBudget() {
     salaryDay: b.salary_day == null ? null : cleanSalaryDay(b.salary_day),
     funds: cleanFunds(b.funds),
     saveBudget,
+    saveFund,
   };
 }
 
 export function useSpends(salaryDay: number | null) {
   const uid = useAuth().session?.user.id;
   const from = toLocalISODate(cycleBack(startOfDay(), salaryDay, HISTORY_CYCLES - 1).start);
-  return useQuery({
+  const q = useQuery({
     queryKey: ['spends', uid, from],
     queryFn: () => fetchSpends(db(), uid!, from),
     enabled: !!uid,
   });
+  // With the changes still waiting on this phone shown over it.
+  return { ...q, data: useOverlaidSpends(q.data, { from }) };
 }
 
-/** A spend on screen: from the server, or still waiting on this phone to be sent. */
-export type ShownSpend = Spend & { queued?: Queued };
-
-/** Safe to spend today, or null while loading or when no income is set. Counts queued spends too. */
-export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: ShownSpend[] }) | null {
+/** Safe to spend today, or null while loading or when no income is set. Counts waiting spends too. */
+export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: Spend[] }) | null {
   const b = useSpendBudget();
   const { data: debts = [] } = useDebts();
-  const { data: sent } = useSpends(b?.salaryDay ?? null);
-  const queued = useOutbox(useAuth().session?.user.id);
-  if (!b || !sent || !(b.income > 0)) return null;
-  // A queued spend that already reached the server (answer lost) is shown once.
-  const have = new Set(sent.map((x) => x.id));
-  const spends: ShownSpend[] = [
-    ...queued.filter((q) => !have.has(q.id)).map((q) => ({ ...q, queued: q })),
-    ...sent,
-  ];
+  const { data: spends } = useSpends(b?.salaryDay ?? null);
+  if (!b || !spends || !(b.income > 0)) return null;
   return {
     ...safeToSpend({
       income: b.income,
       split: b.split,
       salaryDay: b.salaryDay,
-      // One the server turned down isn't spent: shown in the list, left out of the totals.
-      expenses: spends.filter((x) => !x.queued?.failed),
+      expenses: spends,
       debts,
       funds: b.funds,
       today: startOfDay(),
@@ -109,88 +113,87 @@ export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: ShownS
 export function useSpendActions() {
   const { t } = useI18n();
   const toast = useToast();
-  const qc = useQueryClient();
-  const uid = useAuth().session?.user.id;
-  const refresh = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ['spends', uid] }),
-      qc.invalidateQueries({ queryKey: ['tabs', uid] }),
-      qc.invalidateQueries({ queryKey: ['events', uid] }),
-    ]);
+  const sync = useSync();
+  const catName = useCategoryName(useSpendBudget()?.funds ?? []);
+  const label = (s: SpendInput) => ({
+    area: 'spend' as const,
+    title: s.note?.trim() || catName(s.category),
+    amount: s.amount,
+  });
+  // A tab or event made offline goes first; if it can't sync, the spend waits on it.
+  const needs = (s: SpendInput) => [s.tabId, s.eventId].filter((x): x is string => !!x);
+  /** Kept on this phone and sent in the background; false only if the phone couldn't keep it. */
+  const keep = async (f: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await f();
+      return true;
+    } catch (e) {
+      toast.show(t(errorKey(e)));
+      return false;
+    }
+  };
   return {
-    /**
-     * Save a spend. Offline (or when the connection drops mid-send) it is kept on this phone and
-     * sent later: 'queued'. A refusal from the server shows why: false.
-     */
-    async add(input: SpendInput): Promise<boolean | 'queued'> {
-      const s = { ...input, id: input.id ?? newSpendId() };
-      const keep = () => {
-        if (!uid) return false;
-        outbox.add(uid, s);
-        return 'queued' as const;
-      };
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return keep();
-      try {
-        await insertSpend(db(), s);
-        await refresh();
-        return true;
-      } catch (e) {
-        if (isNetworkError(e)) return keep();
-        toast.show(t(eventErrorKey(e) ?? tabErrorKey(e)));
-        return false;
-      }
-    },
-    /** Change a saved spend. Needs the internet: offline it says so and answers false. */
-    async update(id: string, input: SpendInput): Promise<boolean> {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        toast.show(t('off_blocked'));
-        return false;
-      }
-      try {
-        await updateSpend(db(), id, input);
-        await refresh();
-        return true;
-      } catch (e) {
-        toast.show(t(eventErrorKey(e) ?? tabErrorKey(e)));
-        return false;
-      }
-    },
+    /** Save a spend. It shows at once and syncs in the background. */
+    add: (input: SpendInput) =>
+      keep(() => {
+        const spend = { ...input, id: input.id ?? newId() };
+        return sync.enqueue(
+          'spend.add',
+          { spend },
+          { rows: [spend.id], needs: needs(spend), label: label(spend) },
+        );
+      }),
+    /** Change a spend. It shows at once and syncs in the background. */
+    update: (id: string, input: SpendInput) =>
+      keep(() =>
+        sync.enqueue(
+          'spend.update',
+          { id, spend: input },
+          { rows: [id], needs: needs(input), label: label(input) },
+        ),
+      ),
     async remove(s: Spend) {
-      try {
-        await deleteSpend(db(), s.id);
-        await refresh();
-        toast.show(t('sp_deleted'), {
-          action: {
-            label: t('undo'),
-            onClick: () =>
-              void undoDeleteSpend(db(), s).then(refresh, (e: unknown) =>
-                toast.show(t(errorKey(e))),
-              ),
-          },
-        });
-      } catch (e) {
-        toast.show(t(errorKey(e)));
-      }
+      const op = await sync
+        .enqueue('spend.delete', { id: s.id }, { rows: [s.id], label: label(s) })
+        .catch((e: unknown) => void toast.show(t(errorKey(e))));
+      if (!op) return;
+      toast.show(t('sp_deleted'), {
+        action: {
+          label: t('undo'),
+          // Not sent yet: take it back. Otherwise put the spend back.
+          onClick: () =>
+            void (
+              sync.cancel(op.id) ||
+              keep(() =>
+                sync.enqueue('spend.undoDelete', { spend: s }, { rows: [s.id], label: label(s) }),
+              )
+            ),
+        },
+      });
     },
   };
 }
 
 export function useHabits() {
   const uid = useAuth().session?.user.id;
-  const qc = useQueryClient();
   const { t } = useI18n();
   const toast = useToast();
-  const key = ['habits', uid];
-  const q = useQuery({ queryKey: key, queryFn: () => fetchHabits(db(), uid!), enabled: !!uid });
+  const sync = useSync();
+  const q = useQuery({
+    queryKey: ['habits', uid],
+    queryFn: () => fetchHabits(db(), uid!),
+    enabled: !!uid,
+  });
+  const data = useOverlaid('habits', q.data);
+  /** Shows at once and syncs in the background. */
   const save = async (h: Habits) => {
-    const prev = qc.getQueryData<Habits>(key);
-    qc.setQueryData(key, h);
-    try {
-      await saveHabits(db(), uid!, h);
-    } catch (e) {
-      qc.setQueryData(key, prev);
-      toast.show(t(errorKey(e)));
-    }
+    await sync
+      .enqueue(
+        'habits.save',
+        { userId: uid!, habits: h },
+        { rows: [uid!], label: { area: 'settings', title: t('md_h') } },
+      )
+      .catch((e: unknown) => toast.show(t(errorKey(e))));
   };
-  return { data: q.data, save, query: q };
+  return { data, save, query: { ...q, data } };
 }
