@@ -48,12 +48,26 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 0 12px;
   margin-bottom: 12px;
 }
 .spentHead h2 {
   font-size: 22px;
+}
+.spentHead select {
+  min-height: 40px;
+  width: auto;
+  margin-left: auto;
+}
+/* A phone: the heading and the dropdown still share one line. */
+@media (max-width: 420px) {
+  .spentHead h2 {
+    font-size: 19px;
+  }
+  .spentHead select {
+    padding-left: 10px;
+  }
 }
 .facts {
   display: flex;

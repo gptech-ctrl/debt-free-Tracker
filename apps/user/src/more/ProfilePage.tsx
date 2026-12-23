@@ -13,7 +13,7 @@ import { Avatar, Button, ButtonRow, Field, PageTitle, Panel, PrefixInput, useToa
 import { useAuth } from '../auth/AuthProvider';
 import { FormError } from '../auth/AuthLayout';
 import { useFormError } from '../auth/useAuthError';
-import { dataUrlToBlob, photoToDataUrl } from '../auth/photo';
+import { PHOTO_ACCEPT, dataUrlToBlob, photoToDataUrl } from '../auth/photo';
 import { supabase } from '../lib/supabase';
 import { ProfileMissing } from '../lib/Loader';
 import { errorKey } from '../lib/errors';
@@ -160,7 +160,7 @@ function ProfileForm({ profile, client }: { profile: MyProfile; client: DftClien
                 <input
                   ref={file}
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept={PHOTO_ACCEPT}
                   hidden
                   aria-label={t('au_photo')}
                   onChange={(e) => void choose(e.target.files?.[0])}

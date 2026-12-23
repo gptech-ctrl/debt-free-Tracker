@@ -45,6 +45,14 @@ export function applyEventOp(list: EventRecord[], op: Op): EventRecord[] {
       const { id } = op.payload as OpPayloads['event.delete'];
       return list.filter((e) => e.id !== id);
     }
+    case 'bill.pay': {
+      const p = op.payload as OpPayloads['bill.pay'];
+      if (p.projectId) return list;
+      const spend = { ...p, jar: 'needs' as const, category: 'bills', note: p.name };
+      return place(list, p.entry, { ...spend, spentOn: p.paidOn });
+    }
+    case 'bill.unpay':
+      return place(list, (op.payload as OpPayloads['bill.unpay']).entry, null);
     case 'spend.add': {
       const { spend } = op.payload as OpPayloads['spend.add'];
       return place(list, spend.id, spend);

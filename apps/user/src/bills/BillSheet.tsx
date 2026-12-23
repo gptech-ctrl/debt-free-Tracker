@@ -6,6 +6,8 @@ import { useYou } from '../business/hooks';
 import { useI18n } from '../lib/i18n';
 import { fixMessage, focusField } from '../lib/fieldErrors';
 import { OtherNote } from '../lib/OtherNote';
+import { useEvents } from '../spend/eventsData';
+import { useTabs } from '../spend/tabsData';
 import { EVERY, useBillActions, type Bill } from './data';
 
 const KINDS: readonly BillKind[] = [
@@ -39,6 +41,14 @@ export function BillSheet({
   const [amount, setAmount] = useState(bill ? String(bill.amount) : '');
   const [every, setEvery] = useState<BillEvery>(bill?.every_months ?? 1);
   const [date, setDate] = useState(bill?.start_date ?? '');
+  // "event:<id>", "tab:<id>" or none. A closed one stays listed while this bill names it.
+  const [link, setLink] = useState(
+    bill?.event_id ? `event:${bill.event_id}` : bill?.tab_id ? `tab:${bill.tab_id}` : '',
+  );
+  const events = useEvents().events.filter((e) => !e.closed || e.id === bill?.event_id);
+  const tabs = (useTabs().data ?? []).filter((x) => !x.closed || x.id === bill?.tab_id);
+  const linkedId = (kind: string) =>
+    link.startsWith(`${kind}:`) ? link.slice(kind.length + 1) : null;
   const [bad, setBad] = useState<{ field: string; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -67,6 +77,10 @@ export function BillSheet({
         amount: Number(amount),
         every_months: every,
         start_date: date,
+        // Sent only when there is a link to set or clear.
+        ...(link || bill?.event_id || bill?.tab_id
+          ? { event_id: linkedId('event'), tab_id: linkedId('tab') }
+          : {}),
       },
       start,
     );
@@ -125,6 +139,31 @@ export function BillSheet({
           ) : (
             <Field label={t('rb_details')}>
               <input maxLength={120} value={details} onChange={(e) => setDetails(e.target.value)} />
+            </Field>
+          )}
+          {!project && (
+            <Field label={t('rb_link')}>
+              <select value={link} onChange={(e) => setLink(e.target.value)}>
+                <option value="">{t('sp_event_none')}</option>
+                {events.length > 0 && (
+                  <optgroup label={t('rb_link_events')}>
+                    {events.map((e) => (
+                      <option key={e.id} value={`event:${e.id}`}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {tabs.length > 0 && (
+                  <optgroup label={t('rb_link_tabs')}>
+                    {tabs.map((x) => (
+                      <option key={x.id} value={`tab:${x.id}`}>
+                        {x.shop}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
             </Field>
           )}
         </FieldGrid>

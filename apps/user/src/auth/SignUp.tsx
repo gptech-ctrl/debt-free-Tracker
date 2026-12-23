@@ -20,7 +20,7 @@ import { AuthLayout, FormError } from './AuthLayout';
 import { PasswordField } from './PasswordField';
 import { FieldNote } from '../lib/FieldNote';
 import { Turnstile, captchaRequired, type TurnstileHandle } from './Turnstile';
-import { photoToDataUrl } from './photo';
+import { PHOTO_ACCEPT, photoToDataUrl } from './photo';
 import { useFormError } from './useAuthError';
 import { InstallStrip } from '../app/Install';
 import styles from './auth.module.css';
@@ -136,7 +136,7 @@ export function SignUp() {
             <input
               ref={fileInput}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={PHOTO_ACCEPT}
               hidden
               aria-label={t('au_photo')}
               onChange={(e) => void choosePhoto(e.target.files?.[0])}

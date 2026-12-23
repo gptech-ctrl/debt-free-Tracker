@@ -265,6 +265,7 @@ function Project() {
     [`${base}/products`, 'bz_products'],
     [`${base}/orders`, 'bz_t_orders'],
     [`${base}/settle`, 'bz_t_settle'],
+    [`${base}/reports`, 'br_btn'],
     [`${base}/settings`, 'bz_t_settings'],
   ];
   const tab = pathname.slice(base.length);
@@ -330,6 +331,7 @@ function Project() {
         <Route path="products" element={<Products p={p} />} />
         <Route path="orders" element={<Orders p={p} />} />
         <Route path="settle" element={<Settle p={p} />} />
+        <Route path="reports" element={<Reports projectId={p.id} />} />
         <Route path="settings" element={<Settings p={p} />} />
         <Route path="invoice/:orderId" element={<InvoiceBuilder p={p} />} />
         <Route path="doc/:docId" element={<InvoiceView p={p} />} />

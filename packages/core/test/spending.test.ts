@@ -100,6 +100,18 @@ describe('safe to spend', () => {
     expect(s.left).toBe(24000);
     expect(s.today).toBe(Math.floor(24000 / 31));
   });
+  it('sets unpaid bills aside, never below 0', () => {
+    const base = {
+      income: 30000,
+      split: PRESETS.jars,
+      salaryDay: 1,
+      expenses: [],
+      debts: [],
+      today,
+    };
+    expect(safeToSpend({ ...base, billsDue: 8000 })).toMatchObject({ left: 16000, billsDue: 8000 });
+    expect(safeToSpend({ ...base, billsDue: 90000 }).left).toBe(0);
+  });
   it('takes off spending this cycle, EMIs, and fund money kept aside', () => {
     const debts: Debt[] = [
       { id: 'b', type: 'loan', name: 'Bike', balance: 48600, emi: 1809, rate: 11, dueDay: 20 },

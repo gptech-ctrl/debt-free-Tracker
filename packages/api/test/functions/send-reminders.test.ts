@@ -151,6 +151,30 @@ describe('send-reminders', () => {
     ]);
     expect((await r.json()).sent).toBe(4);
   });
+  it('the morning number sets unpaid personal bills aside', async () => {
+    const { d, pushes } = deps([user({ morning: true, payday: false, money_date: false })]);
+    d.loadData = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      budget: { income: 30000, preset: 'jars', salary_day: 7 },
+      unpaidBills: [
+        {
+          id: 'r',
+          kind: 'rent',
+          name: 'Flat',
+          amount: 8000,
+          every_months: 1,
+          start_date: '2026-12-20',
+          paid_count: 0,
+        },
+      ],
+    });
+    await handle(cron(), d, now);
+    expect(pushes.map((p) => p.body)).toContain(
+      `You can spend ₹${Math.floor(16000 / 31).toLocaleString('en-IN')} today.`,
+    );
+  });
   it('habit reminders stay off without a salary day, or when switched off', async () => {
     const { d, pushes } = deps([user({ payday: false, money_date: false })]);
     d.loadData = async () => ({

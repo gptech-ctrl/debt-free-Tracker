@@ -1,7 +1,15 @@
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png';
+
+/** iPhones can hand over a photo with no type, or a generic one: the file name decides then. */
+export function isPhoto({ type, name }: { type: string; name: string }): boolean {
+  if (/^image\/(jpeg|png|webp)$/i.test(type)) return true;
+  return (!type || type === 'application/octet-stream') && /\.(jpe?g|png)$/i.test(name);
+}
+
 /** Resize a chosen photo to a 192px square JPEG data URL, cropping to the centre (§10.1). */
 export function photoToDataUrl(file: File, size = 192): Promise<string> {
   return new Promise((resolve, reject) => {
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error('type'));
+    if (!isPhoto(file)) return reject(new Error('type'));
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {

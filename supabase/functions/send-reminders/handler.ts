@@ -16,6 +16,9 @@ import {
   type Investment,
   type Reminder,
   type ReminderInput,
+  billSpends,
+  cycleBack,
+  type UnpaidBill,
 } from '../_shared/core/index.ts';
 
 export interface Sub {
@@ -95,6 +98,8 @@ export interface Deps {
     tabs?: { total: number; count: number };
     bills?: BillsData;
     recurring?: ReminderInput['recurring'];
+    /** My own rent and bills, to set the unpaid ones aside from the morning number. */
+    unpaidBills?: UnpaidBill[];
   }>;
   /** Keys already in notifications_log, as `${kind}|${refType}|${refId}|${dueDate}`. */
   sentKeys(userId: string, reminders: Reminder[]): Promise<Set<string>>;
@@ -265,6 +270,12 @@ async function remindUser(
             expenses: data.spends ?? [],
             debts: data.debts,
             funds: b.funds,
+            billsDue: billSpends(
+              data.unpaidBills ?? [],
+              cycleBack(today, b.salaryDay, 1).start,
+              cycleBack(today, b.salaryDay, 0).end,
+              data.spends,
+            ).reduce((a, x) => a + x.amount, 0),
             today,
           }).today
         : null;

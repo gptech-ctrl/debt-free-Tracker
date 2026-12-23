@@ -3,6 +3,7 @@ import {
   PRESETS,
   cleanFunds,
   cleanSalaryDay,
+  billSpends,
   cycleBack,
   presetSplit,
   safeToSpend,
@@ -20,6 +21,7 @@ import {
   type SpendInput,
 } from '@dft/api';
 import { useToast } from '@dft/ui';
+import { useBills } from '../bills/data';
 import { supabase } from '../lib/supabase';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
@@ -94,7 +96,12 @@ export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: Spend[
   const b = useSpendBudget();
   const { data: debts = [] } = useDebts();
   const { data: spends } = useSpends(b?.salaryDay ?? null);
+  const { data: bills = [] } = useBills(null);
   if (!b || !spends || !(b.income > 0)) return null;
+  // Unpaid since last salary month; older ones are left out, so a wrong first date can't zero it.
+  const last = cycleBack(startOfDay(), b.salaryDay, 1);
+  const now = cycleBack(startOfDay(), b.salaryDay, 0);
+  const billsDue = billSpends(bills, last.start, now.end, spends).reduce((a, x) => a + x.amount, 0);
   return {
     ...safeToSpend({
       income: b.income,
@@ -103,6 +110,7 @@ export function useSafeToSpend(): (SafeToSpend & { funds: Fund[]; spends: Spend[
       expenses: spends,
       debts,
       funds: b.funds,
+      billsDue,
       today: startOfDay(),
     }),
     funds: b.funds,

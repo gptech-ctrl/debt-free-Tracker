@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { toLocalISODate } from '@dft/core';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits, overlaps } from './fits';
 
@@ -90,6 +91,8 @@ function addSpend(amount: number, back = 0, jar = 'needs') {
 const setIncome = () =>
   (sb.rows('user_settings')[0]!.budget = { income: 60000, preset: 'jars', salary_day: null });
 const graph = (page: Page) => page.getByRole('img', { name: /^Monthly expenditure: / });
+const pickPeriod = (page: Page, value: string, label = 'Period') =>
+  page.getByLabel(label, { exact: true }).selectOption(value);
 const months = (locale = 'en-IN') =>
   [5, 4, 3, 2, 1, 0].map((back) => {
     const now = new Date();
@@ -136,6 +139,7 @@ test('monthly graph: six months, this month right, savings left out, no new requ
     addSpend(9000, 0, 'savings');
   });
   const [a, b, c, d, e, f] = months();
+  await pickPeriod(page, 'half');
   await expect(graph(page)).toHaveAttribute(
     'aria-label',
     `Monthly expenditure: ${a} ₹0, ${b} ₹0, ${c} ₹36,000, ${d} ₹0, ${e} ₹18,000, ${f} ₹18,400`,
@@ -161,7 +165,7 @@ test('monthly graph: a spend still waiting to sync counts at once', async ({ pag
   await signIn(page, setIncome);
   // No spends yet: no graph.
   await expect(page.getByTestId('safe-card')).toBeVisible();
-  await expect(graph(page)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toHaveCount(0);
   await page.route(/\/rest\/v1\/expenses/, (r) =>
     r.request().method() === 'POST' ? r.abort('internetdisconnected') : r.fallback(),
   );
@@ -169,6 +173,7 @@ test('monthly graph: a spend still waiting to sync counts at once', async ({ pag
   await page.getByLabel('Amount (₹)').fill('120');
   await page.getByRole('button', { name: 'Tea & snacks' }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
+  await pickPeriod(page, 'half');
   await expect(graph(page)).toHaveAttribute('aria-label', new RegExp(`${months()[5]} ₹120$`));
   expect(sb.rows('expenses')).toHaveLength(0);
 });
@@ -182,6 +187,7 @@ test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('dft.lang', 'ml'));
   await page.setViewportSize({ width: 320, height: 720 });
   await page.reload();
+  await pickPeriod(page, 'half', 'കാലയളവ്');
   const img = page.getByRole('img', { name: /^മാസച്ചെലവ്: / });
   await expect(img).toContainText(months('ml-IN')[5]!);
   await expectFits(page.getByRole('main'));
@@ -189,7 +195,7 @@ test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
   expect(await overlaps(img)).toEqual([]);
 });
 
-test('monthly graph: month, quarter, six months or a year', async ({ page }) => {
+test('monthly graph: a dropdown, starting on Month', async ({ page }) => {
   await signIn(page, () => {
     setIncome();
     addSpend(5000, 9);
@@ -198,23 +204,75 @@ test('monthly graph: month, quarter, six months or a year', async ({ page }) => 
     addSpend(600);
     addSpend(9000, 0, 'savings');
   });
-  const period = page.getByRole('group', { name: 'Period' });
-  const pick = (name: string) => period.getByRole('button', { name, exact: true }).click();
+  const period = page.getByLabel('Period', { exact: true });
   const col = graph(page).locator('> div');
-  await expect(period.getByRole('button', { name: '6 months' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await pick('Quarter');
+  const daily = page.getByRole('img', { name: /^Monthly expenditure, Month: / });
+  // Month comes first, in one dropdown at the right of the heading.
+  await expect(period).toHaveValue('month');
+  await expect(daily).toBeVisible();
+  const right = async (l: typeof period) => {
+    const box = (await l.boundingBox())!;
+    return box.x + box.width;
+  };
+  expect(Math.abs((await right(period)) - (await right(daily)))).toBeLessThan(3);
+  // Beside the heading, not under it, on a 390px phone too.
+  const middle = async (l: ReturnType<Page['locator']>) => {
+    const box = (await l.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const heading = page.getByRole('heading', { name: 'Monthly expenditure' });
+  expect(Math.abs((await middle(heading)) - (await middle(period)))).toBeLessThan(6);
+  await period.selectOption('half');
+  await expect(col).toHaveCount(6);
+  await period.selectOption('quarter');
   await expect(col).toHaveCount(3);
-  await pick('Year');
+  await period.selectOption('year');
   await expect(col).toHaveCount(12);
   await expect(graph(page)).toHaveAttribute('aria-label', /₹5,000/);
-  await pick('Month');
-  const daily = page.getByRole('img', { name: /^Monthly expenditure, Month: / });
+  await period.selectOption('month');
   await expect(daily).toHaveAttribute('aria-label', /₹2,000/);
   const panel = page.getByRole('heading', { name: 'Monthly expenditure' }).locator('xpath=../..');
   await expect(panel).toContainText('Total₹2,000');
   await expect(panel).toContainText('Groceries');
   await expectFits(page.getByRole('main'));
+});
+
+test('an unpaid bill counts at once, and paying it does not count twice', async ({ page }) => {
+  await signIn(page, () => {
+    setIncome();
+    sb.rows('recurring_bills').push({
+      id: 'b0000000-0000-4000-8000-000000000001',
+      user_id: sb.users[0]!.id,
+      project_id: null,
+      kind: 'rent',
+      name: 'Flat rent',
+      details: null,
+      amount: 8000,
+      every_months: 1,
+      start_date: toLocalISODate(new Date()),
+      paid_count: 0,
+      last_entry: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    });
+  });
+  const panel = page.getByRole('heading', { name: 'Monthly expenditure' }).locator('xpath=../..');
+  const safe = page.getByTestId('safe-card');
+  await expect(panel).toContainText('Total₹8,000');
+  await expect(safe).toContainText('₹8,000 set aside for unpaid bills');
+  const figure = await safe.locator('b').first().textContent();
+
+  await page
+    .getByRole('region', { name: 'Due now' })
+    .getByRole('button', { name: 'Mark paid' })
+    .click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark paid' }).click();
+  await expect.poll(() => sb.rows('expenses')).toHaveLength(1);
+  await expect(safe).not.toContainText('set aside');
+  await expect(panel).toContainText('Total₹8,000');
+  await expect(safe.locator('b').first()).toHaveText(figure!);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(safe).toContainText('₹8,000 set aside for unpaid bills');
+  await expect(panel).toContainText('Total₹8,000');
 });

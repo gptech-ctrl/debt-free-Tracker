@@ -59,6 +59,12 @@ test('profile and password', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Remove' })).toBeVisible();
   await expect.poll(() => me.avatarPath).toBe(`${me.id}/avatar.jpg`);
   expect(sb.storage[0]).toContain('avatars/');
+  // An iPhone file with no real type.
+  await page
+    .getByLabel('Profile photo')
+    .setInputFiles({ name: 'ME.PNG', mimeType: 'application/octet-stream', buffer: png });
+  await expect.poll(() => sb.storage.length).toBe(2);
+  await expect(page.getByText('Choose a JPG or PNG image.')).toHaveCount(0);
 
   await openItem(page, 'Change password');
   await page.getByLabel('Current password').fill('wrong-one');

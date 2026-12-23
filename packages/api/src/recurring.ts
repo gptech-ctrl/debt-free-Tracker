@@ -11,7 +11,9 @@ export type RecurringBill = Omit<Tables<'recurring_bills'>, 'kind' | 'every_mont
 export type BillFields = Pick<
   RecurringBill,
   'kind' | 'name' | 'details' | 'amount' | 'every_months' | 'start_date'
->;
+> &
+  /** My own bill's event or shop tab (at most one): paying it puts the spend there. */
+  Partial<Pick<RecurringBill, 'event_id' | 'tab_id'>>;
 
 /** Every bill I can see, oldest first. */
 export async function fetchBills(client: DftClient): Promise<RecurringBill[]> {

@@ -129,7 +129,8 @@ const deps: Deps = {
       .maybeSingle();
     const b = budgetFromSettings(st?.budget);
     // A day of slack on each side covers any time zone.
-    const start = cycleBack(new Date(), b.salaryDay, 0).start;
+    // Last salary month too: unpaid bills are set aside from then on.
+    const start = cycleBack(new Date(), b.salaryDay, 1).start;
     const from = toLocalISODate(
       new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1),
     );
@@ -222,6 +223,7 @@ const deps: Deps = {
       spends: (e.data ?? []).map(spendFromRow),
       tabs: { total: tabsTotal / 100, count: tabsCount },
       bills: { ...bills, total: bills.total / 100 },
+      unpaidBills: rb.filter((b) => !b.project_id),
       recurring: rb.map((b) => ({
         id: b.id,
         name: b.name,

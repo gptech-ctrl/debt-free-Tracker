@@ -906,8 +906,8 @@ export class FakeSupabase {
           note: bill.name,
           spent_on: b.p_paid_on,
           paid_with: null,
-          tab_id: null,
-          event_id: null,
+          tab_id: bill.tab_id ?? null,
+          event_id: bill.event_id ?? null,
           created_at: now,
           updated_at: now,
         });

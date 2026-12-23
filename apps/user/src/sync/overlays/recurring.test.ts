@@ -20,6 +20,8 @@ const rent: RecurringBill = {
   ...fields,
   paid_count: 2,
   last_entry: null,
+  event_id: null,
+  tab_id: null,
   created_at: at,
   updated_at: at,
 };

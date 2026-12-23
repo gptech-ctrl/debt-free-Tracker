@@ -1,6 +1,6 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **26 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **27 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
 F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
 Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in blocks (four from 26 Dec). The redesign
@@ -21,6 +21,24 @@ own card shade, without bank artwork; Monthly expenditure has Month / Quarter / 
 no step arrows on amount boxes; stronger bottom-bar labels in light mode.
 
 ### Release order for this update
+
+**27 Dec reports (stage 2): site only, no database change.** Business → Reports, and a new Reports tab
+inside each project: Project P&L, order-wise P&L, cash flow, money owed to you, money you owe and
+expense categories, with PDF, Excel and CSV. Copy the files (§15), commit and push. If the 27 Dec
+fixes below are not live yet, do their database and reminder steps first: one push carries both.
+
+27 Dec fixes: iPhone photo upload, the Home graph starts on Month in one dropdown, unpaid rent and
+bills count in the graph and in Safe to spend, and a bill can be linked to an event or shop tab.
+**One database change** (`20261227000100_bill_links`), so keep this order:
+
+1. **Database first.** Copy the files from the package (§15). Do **not** push the site yet. Then
+   `npx supabase@2 db push --linked`.
+2. **Reminders.** `node scripts/copy-core-to-functions.mjs`, then
+   `npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy`.
+3. **Site.** Commit and push in GitHub Desktop.
+
+### Earlier release notes
+
 
 **The wrong order breaks saving and reminders. Do the three steps in this order:**
 

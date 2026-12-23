@@ -56,6 +56,15 @@ const purchase = (r: Rows, id: string, s: SpendInput | null, op: Op): Rows => {
 
 function apply(r: Rows, op: Op): Rows {
   switch (op.kind) {
+    case 'bill.pay': {
+      const p = op.payload as OpPayloads['bill.pay'];
+      if (p.projectId || !p.tabId) return r;
+      const category = p.kind === 'rent' ? 'rent' : 'bills';
+      const spend = { ...p, jar: 'needs' as const, category, note: p.name, spentOn: p.paidOn };
+      return purchase(r, p.entry, spend, op);
+    }
+    case 'bill.unpay':
+      return purchase(r, (op.payload as OpPayloads['bill.unpay']).entry, null, op);
     case 'tab.save': {
       const { id, draft: d } = op.payload as OpPayloads['tab.save'];
       const fields = {
@@ -154,6 +163,8 @@ const KINDS = new Set([
   'spend.update',
   'spend.undoDelete',
   'spend.delete',
+  'bill.pay',
+  'bill.unpay',
 ]);
 
 /** A waiting tab, payment or purchase change shown on the tabs list. Safe to apply again. */

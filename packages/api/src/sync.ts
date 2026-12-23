@@ -141,6 +141,9 @@ type BillPay = {
   /** The bill's, to show the entry while it waits. */
   kind: BillKind;
   name: string;
+  /** The bill's links, for what the phone shows until the server answers. */
+  eventId?: string | null;
+  tabId?: string | null;
 } & (
   | { projectId: null }
   /** The partner who paid, and the id of the expense's payment. */

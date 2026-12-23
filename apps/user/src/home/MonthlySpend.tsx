@@ -1,4 +1,5 @@
 import {
+  billSpends,
   breakdown,
   cycleBack,
   monthlySpend,
@@ -6,8 +7,9 @@ import {
   toLocalISODate,
   type Spend,
 } from '@dft/core';
-import { ChipGroup, HBars, Panel, VBars } from '@dft/ui';
+import { HBars, Panel, VBars } from '@dft/ui';
 import { useState } from 'react';
+import { useBills } from '../bills/data';
 import { useI18n } from '../lib/i18n';
 import { formatCompact, formatMoney } from '../lib/money';
 import { JAR_COLORS, useCategoryName } from '../spend/categories';
@@ -21,30 +23,41 @@ type Range = 'month' | keyof typeof BARS;
 export function MonthlySpend() {
   const { t, locale } = useI18n();
   const b = useSpendBudget();
-  const [range, setRange] = useState<Range>('half');
+  const [range, setRange] = useState<Range>('month');
   const { data: spends } = useSpends(b?.salaryDay ?? null);
   // Older months are fetched only when Year is picked.
   const long = useSpends(b?.salaryDay ?? null, BARS.year, range === 'year').data;
+  const { data: bills = [] } = useBills(null);
   if (!b || !spends) return null;
   const today = startOfDay();
-  if (!monthlySpend(spends, today, b.salaryDay, BARS.half).some((m) => m.total)) return null;
-  const list = range === 'year' ? long : spends;
+  // Unpaid rent and bills count on their due date, up to the end of this salary month.
+  const due = billSpends(
+    bills,
+    cycleBack(today, b.salaryDay, BARS.year - 1).start,
+    cycleBack(today, b.salaryDay, 0).end,
+    long ?? spends,
+  );
+  const all = [...spends, ...due];
+  if (!monthlySpend(all, today, b.salaryDay, BARS.half).some((m) => m.total)) return null;
+  const list = range === 'year' ? long && [...long, ...due] : all;
   return (
     <Panel>
       <div className={styles.spentHead}>
         <h2>{t('hm_spent_h')}</h2>
-        <ChipGroup
-          label={t('hm_range')}
+        <select
+          aria-label={t('hm_range')}
           value={range}
-          onChange={setRange}
-          options={(['month', 'quarter', 'half', 'year'] as const).map((value) => ({
-            value,
-            label: t(`hm_r_${value}`),
-          }))}
-        />
+          onChange={(e) => setRange(e.target.value as Range)}
+        >
+          {(['month', 'quarter', 'half', 'year'] as const).map((value) => (
+            <option key={value} value={value}>
+              {t(`hm_r_${value}`)}
+            </option>
+          ))}
+        </select>
       </div>
       {range === 'month' ? (
-        <ThisMonth spends={spends} salaryDay={b.salaryDay} />
+        <ThisMonth spends={all} salaryDay={b.salaryDay} />
       ) : list ? (
         <Months months={monthlySpend(list, today, b.salaryDay, BARS[range])} locale={locale} />
       ) : (
@@ -94,6 +107,11 @@ function ThisMonth({ spends, salaryDay }: { spends: Spend[]; salaryDay: number |
     return { date, sum };
   });
   const passed = days.filter((d) => d.date <= today).length;
+  // The average is of money already spent: bills still to pay are left out.
+  const paid = breakdown(
+    spent.filter((e) => !e.id.startsWith('bill:') && e.spentOn <= toLocalISODate(today)),
+    cycle,
+  ).total;
   const top = days.reduce((a, d) => (d.sum > a.sum ? d : a));
   return (
     <>
@@ -104,7 +122,7 @@ function ThisMonth({ spends, salaryDay }: { spends: Spend[]; salaryDay: number |
         </div>
         <div>
           <dt>{t('hm_avg_day')}</dt>
-          <dd className="num">{formatMoney(Math.round(total / Math.max(1, passed)))}</dd>
+          <dd className="num">{formatMoney(Math.round(paid / Math.max(1, passed)))}</dd>
         </div>
         {top.sum > 0 && (
           <div>

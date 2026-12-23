@@ -1290,6 +1290,8 @@ export type Database = {
           last_entry: string | null;
           created_at: string;
           updated_at: string;
+          event_id: string | null;
+          tab_id: string | null;
         };
         Insert: {
           id?: string;
@@ -1305,6 +1307,8 @@ export type Database = {
           last_entry?: string | null;
           created_at?: string;
           updated_at?: string;
+          event_id?: string | null;
+          tab_id?: string | null;
         };
         Update: {
           id?: string;
@@ -1320,6 +1324,8 @@ export type Database = {
           last_entry?: string | null;
           created_at?: string;
           updated_at?: string;
+          event_id?: string | null;
+          tab_id?: string | null;
         };
         Relationships: [];
       };

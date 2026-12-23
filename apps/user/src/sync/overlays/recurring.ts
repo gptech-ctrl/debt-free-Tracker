@@ -12,6 +12,8 @@ export function applyBillOp(list: RecurringBill[], op: Op): RecurringBill[] {
       if (list.some((b) => b.id === bill.id)) return list;
       const row = {
         ...bill,
+        event_id: bill.event_id ?? null,
+        tab_id: bill.tab_id ?? null,
         user_id: bill.project_id ? null : op.uid,
         paid_count: 0,
         last_entry: null,
@@ -32,6 +34,13 @@ export function applyBillOp(list: RecurringBill[], op: Op): RecurringBill[] {
     case 'bill.delete': {
       const { id } = op.payload as OpPayloads['bill.delete'];
       return list.filter((b) => b.id !== id);
+    }
+    // The server unlinks a deleted tab's or event's bills.
+    case 'tab.delete':
+    case 'event.delete': {
+      const { id } = op.payload as OpPayloads['tab.delete'];
+      const key = op.kind === 'tab.delete' ? 'tab_id' : 'event_id';
+      return list.map((b) => (b[key] === id ? { ...b, [key]: null } : b));
     }
     case 'bill.pay': {
       const { id, paidCount, entry, amount } = op.payload as OpPayloads['bill.pay'];

@@ -60,6 +60,9 @@ export function SafeCard({ link }: { link?: boolean }) {
           d: formatDayMonth(s.cycle.end, lang),
         })}
       </div>
+      {s.billsDue > 0 && (
+        <div className="small">{t('sp_safe_bills', { x: formatMoney(s.billsDue) })}</div>
+      )}
       {link && (
         <Link className={styles.safeLink} to="/spend">
           {t('sp_add')}

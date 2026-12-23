@@ -126,6 +126,8 @@ export interface SafeToSpend {
   commitments: number;
   /** Fund money not spent yet, kept aside from the free money. */
   fundsKept: number;
+  /** Unpaid rent and bills, set aside too. */
+  billsDue: number;
 }
 
 /**
@@ -139,6 +141,7 @@ export function safeToSpend(input: {
   expenses: readonly Spend[];
   debts: readonly Debt[];
   funds?: readonly Fund[];
+  billsDue?: number;
   today: Date;
 }): SafeToSpend {
   const cycle = salaryCycle(input.today, input.salaryDay);
@@ -157,10 +160,9 @@ export function safeToSpend(input: {
     (s, f) => s + Math.max(0, (+f.monthly || 0) - (byCat.get(fundCategory(f.id)) ?? 0)),
     0,
   );
-  const left = Math.max(
-    0,
-    budget.needs + budget.wants - commitments - spent.needs - spent.wants - fundsKept,
-  );
+  const billsDue = input.billsDue ?? 0;
+  const free = budget.needs + budget.wants - commitments - billsDue;
+  const left = Math.max(0, free - spent.needs - spent.wants - fundsKept);
   return {
     today: Math.floor(left / cycle.daysLeft),
     left,
@@ -169,6 +171,7 @@ export function safeToSpend(input: {
     spent,
     commitments,
     fundsKept,
+    billsDue,
   };
 }
 

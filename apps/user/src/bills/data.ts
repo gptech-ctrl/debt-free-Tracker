@@ -58,17 +58,19 @@ export function useBillActions(project?: ProjectRecord) {
     async save(b: Bill | undefined, patch: BillFields, start: Base) {
       const id = b?.id ?? newId();
       const o = { rows: [id], label: label(patch.name, patch.amount) };
+      // An event or tab made offline is sent before the bill that names it.
+      const linked = [patch.event_id, patch.tab_id].filter((x): x is string => !!x);
       const op = await (b
         ? keep(
             'bill.edit',
             { id, projectId, patch },
             // Partners share a project's bills; of my own the latest change wins.
-            { ...o, needs: [id], base: project && baseAt(id, start, b.updated_at) },
+            { ...o, needs: [id, ...linked], base: project && baseAt(id, start, b.updated_at) },
           )
         : keep(
             'bill.add',
             { bill: { ...patch, id, project_id: projectId } },
-            { ...o, creates: [id], needs: project && [project.id] },
+            { ...o, creates: [id], needs: project ? [project.id] : linked },
           ));
       if (op) toast.show(t('toast_saved'));
       return !!op;
@@ -101,6 +103,8 @@ export function useBillActions(project?: ProjectRecord) {
         kind,
         name,
         paidOn: toLocalISODate(startOfDay()),
+        eventId: b.event_id,
+        tabId: b.tab_id,
       };
       const op = await keep(
         'bill.pay',

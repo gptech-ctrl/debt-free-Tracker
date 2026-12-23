@@ -416,3 +416,84 @@ test('fits at 320px in Malayalam: the page, both sheets, Home and the More row',
   await expect(pay).toBeVisible();
   await expectFits(page.getByRole('main'));
 });
+
+const stamps = { created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+function seedEventAndTab() {
+  const user_id = sb.users[0]!.id;
+  sb.rows('spend_events').push({
+    id: 'e0000000-0000-4000-8000-000000000001',
+    user_id,
+    name: 'Wedding',
+    kind: 'other',
+    start_date: '2026-01-01',
+    end_date: null,
+    budget: null,
+    notes: null,
+    closed_at: null,
+    ...stamps,
+  });
+  sb.rows('credit_tabs').push({
+    id: 'c0000000-0000-4000-8000-000000000001',
+    user_id,
+    shop: 'Corner store',
+    purpose: null,
+    clear_by: null,
+    opened_on: '2026-01-01',
+    closed_at: null,
+    ...stamps,
+  });
+}
+
+test('a bill linked to an event: saved, and the payment counts there', async ({ page }) => {
+  await signIn(page);
+  seedEventAndTab();
+  await page.goto('/bills');
+  await page.getByRole('button', { name: 'Add rent or bill' }).click();
+  const s = sheet(page);
+  const link = s.getByLabel('Link to Event / Tab (Optional)');
+  await expect(link).toHaveValue('');
+  await expect(link.locator('option')).toHaveText(['None', 'Wedding', 'Corner store']);
+  await s.getByLabel('Name *').fill('Hall');
+  await s.getByLabel('Amount *').fill('900');
+  await s.getByLabel('First due date *').fill(day(0));
+  await link.selectOption({ label: 'Wedding' });
+  await expectFits(s);
+  await s.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => bills()[0]?.event_id).toBe('e0000000-0000-4000-8000-000000000001');
+  await row(page, 'Hall').getByRole('button', { name: 'Mark paid' }).click();
+  await sheet(page).getByRole('button', { name: 'Mark paid' }).click();
+  await expect.poll(() => sb.rows('expenses')[0]?.event_id).toBe(bills()[0]!.event_id);
+  await page.goto('/spend#events');
+  await expect(page.locator('[data-event="Wedding"]')).toContainText('₹900');
+});
+
+test('a bill linked to a tab: paid offline, the tab owes it at once', async ({ page }) => {
+  seedBill('Cans', day(0), { amount: 700, tab_id: 'c0000000-0000-4000-8000-000000000001' });
+  seedEventAndTab();
+  await signIn(page);
+  await page.route(/rpc\/bill_pay/, (r) => r.abort('internetdisconnected'));
+  await page.goto('/bills');
+  await row(page, 'Cans').getByRole('button', { name: 'Mark paid' }).click();
+  await sheet(page).getByRole('button', { name: 'Mark paid' }).click();
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Spend' }).click();
+  await expect(page.locator('[data-tab="Corner store"]')).toContainText('₹700 due');
+  await page.unroute(/rpc\/bill_pay/);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => sb.rows('expenses')[0]?.tab_id).toBe(bills()[0]!.tab_id);
+});
+
+test('a bill saved with no link sends none, so it saves before the database update', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/bills');
+  await page.getByRole('button', { name: 'Add rent or bill' }).click();
+  const s = sheet(page);
+  await s.getByLabel('Name *').fill('Water');
+  await s.getByLabel('Amount *').fill('200');
+  await s.getByLabel('First due date *').fill(day(0));
+  await s.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => bills()).toHaveLength(1);
+  expect(Object.keys(bills()[0]!)).not.toContain('event_id');
+  expect(Object.keys(bills()[0]!)).not.toContain('tab_id');
+});

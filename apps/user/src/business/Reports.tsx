@@ -22,13 +22,16 @@ import { useProjects } from './data';
 import { reportCsv, reportFileName, reportInputs, reportPeople } from './reportData';
 import { buildReportPdf } from './reportCanvas';
 import { canShareFiles, saveFile, shareFile } from './share';
+import { Statements } from './Statements';
+import { STATEMENTS, type ReportType } from './statementDoc';
 import styles from './business.module.css';
 
 const KINDS: PeriodKind[] = ['this_month', 'last_month', 'quarter', 'year', 'fy', 'custom'];
 
 /** Business → Reports: income, expenses and profit across projects (spec §6, mockups 15–17). */
-export function Reports() {
+export function Reports({ projectId }: { projectId?: string }) {
   const { t } = useI18n();
+  const [type, setType] = useState<ReportType>(projectId ? 'pnl' : 'summary');
   const toast = useToast();
   const q = useProjects({ live: false });
   const today = new Date();
@@ -82,6 +85,37 @@ export function Reports() {
       </>
     );
 
+  const picker = (
+    <Field label={t('st_type')}>
+      <select value={type} onChange={(e) => setType(e.target.value as ReportType)}>
+        {[...(projectId ? [] : ['summary' as const]), ...STATEMENTS].map((k) => (
+          <option key={k} value={k}>
+            {t(`st_${k}`)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  // Inside a project the page already has its heading and way back.
+  const head = !projectId && (
+    <>
+      <p className="small" style={{ margin: '0 0 6px' }}>
+        <Link to="/business">‹ {t('bz_title')}</Link>
+      </p>
+      <PageTitle lead={t('br_lead')}>{t('br_h')}</PageTitle>
+    </>
+  );
+  if (type !== 'summary')
+    return (
+      <>
+        {head}
+        {projects.length ? (
+          <Statements type={type} projects={projects} fixed={projectId} picker={picker} />
+        ) : (
+          <EmptyState title={t('br_none')}>{null}</EmptyState>
+        )}
+      </>
+    );
   const who = names ? (names.length === 1 ? names[0]! : names.join(` ${t('br_or')} `)) : '';
   const range = `${longDate(period.from)} – ${longDate(period.to)}`;
   const scope = !names
@@ -124,16 +158,14 @@ export function Reports() {
   const tot = report.totals;
   return (
     <>
-      <p className="small" style={{ margin: '0 0 6px' }}>
-        <Link to="/business">‹ {t('bz_title')}</Link>
-      </p>
-      <PageTitle lead={t('br_lead')}>{t('br_h')}</PageTitle>
+      {head}
       {!projects.length ? (
         <EmptyState title={t('br_none')}>{null}</EmptyState>
       ) : (
         <>
           <Panel>
             <FieldGrid>
+              {picker}
               <Field label={t('br_period')}>
                 <select value={kind} onChange={(e) => setKind(e.target.value as PeriodKind)}>
                   {KINDS.map((k) => (
