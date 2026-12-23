@@ -180,3 +180,39 @@ test('on phones the bar floats as a glass pill with a capsule on the current tab
   expect(css.capsule).not.toBe('rgba(0, 0, 0, 0)');
   expect(css.ind).toBe('none');
 });
+
+test('on phones in light mode the labels stay readable over a dark card', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'phone');
+  await page.emulateMedia({ colorScheme: 'light' });
+  const nav = page.getByRole('navigation', { name: 'Menu' });
+  // Worst case: the whole bar sits over the navy of a card face.
+  const lowest = await nav.evaluate((el) => {
+    const rgba = (c: string) => c.match(/[\d.]+/g)!.map(Number);
+    const [r, g, b, a = 1] = rgba(getComputedStyle(el).backgroundColor);
+    const lum = (rgb: number[]) => {
+      const [R, G, B] = rgb.map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * R! + 0.7152 * G! + 0.0722 * B!;
+    };
+    const bg = lum([r!, g!, b!].map((v, i) => v * a + [10, 18, 51][i]! * (1 - a)));
+    return Math.min(
+      ...[...el.querySelectorAll('a:not([aria-current])')].map(
+        (x) => (bg + 0.05) / (lum(rgba(getComputedStyle(x).color).slice(0, 3)) + 0.05),
+      ),
+    );
+  });
+  expect(lowest).toBeGreaterThanOrEqual(4.5);
+});
+
+test('dropdown arrows sit inside the box, and amount boxes have no step arrows', async ({
+  page,
+}) => {
+  await page.goto('/spend');
+  const style = (el: Element) => {
+    const cs = getComputedStyle(el);
+    return [cs.appearance, cs.paddingRight, cs.backgroundImage !== 'none'];
+  };
+  expect(await page.locator('select').first().evaluate(style)).toEqual(['none', '40px', true]);
+  await expect(page.getByLabel('Amount (₹)')).toHaveCSS('appearance', 'textfield');
+});

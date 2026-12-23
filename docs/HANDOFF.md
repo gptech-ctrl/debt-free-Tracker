@@ -14,6 +14,12 @@ branch `claude/cards-home-sprint`, on top of offline sync and Add/Edit parity (b
 brings all of it**. Spec `docs/superpowers/specs/2026-12-26-cards-home-sprint-design.md`, plan
 `docs/superpowers/plans/2026-12-26-cards-home-sprint.md`, history §10 "26 Dec".
 
+**Added after the first package (26 Dec), app only, no database change:** a card turns over on tap
+for its buttons (Details opens the old sheet); known banks (HDFC, ICICI, Axis, SBI, Yes) get their
+own card shade, without bank artwork; Monthly expenditure has Month / Quarter / 6 months / Year
+(Year loads 12 months when picked); `fetchSpends` reads in pages of 1000; our own dropdown arrow;
+no step arrows on amount boxes; stronger bottom-bar labels in light mode.
+
 ### Release order for this update
 
 **The wrong order breaks saving and reminders. Do the three steps in this order:**

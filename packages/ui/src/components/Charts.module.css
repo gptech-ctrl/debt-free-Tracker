@@ -57,6 +57,9 @@
   height: 150px;
   border-bottom: 1px solid var(--line);
 }
+.vbars.dense {
+  gap: 2px;
+}
 .vbars div {
   flex: 1;
   display: flex;

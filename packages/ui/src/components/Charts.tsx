@@ -207,7 +207,10 @@ export function ChartLegend({
 export function VBars({
   bars,
   label,
+  dense,
 }: {
+  /** Many bars (a month of days): less room between them. */
+  dense?: boolean;
   bars: readonly {
     label: string;
     value: number;
@@ -220,7 +223,7 @@ export function VBars({
 }) {
   const max = niceMax(Math.max(0, ...bars.map((b) => b.value)));
   return (
-    <div className={styles.vbars} role="img" aria-label={label}>
+    <div className={cx(styles.vbars, dense && styles.dense)} role="img" aria-label={label}>
       {bars.map((b, i) => (
         <div key={i} title={b.title}>
           {b.display && <span>{b.display}</span>}

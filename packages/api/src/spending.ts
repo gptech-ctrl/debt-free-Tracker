@@ -15,16 +15,24 @@ export async function fetchSpends(
   userId: string,
   from: string,
 ): Promise<Spend[]> {
-  const rows =
-    must(
-      await client
-        .from('expenses')
-        .select('*')
-        .eq('user_id', userId)
-        .gte('spent_on', from)
-        .order('spent_on', { ascending: false })
-        .order('created_at', { ascending: false }),
-    ) ?? [];
+  // The server sends at most 1000 rows at a time.
+  const rows = [];
+  for (let at = 0; ; at += 1000) {
+    const page =
+      must(
+        await client
+          .from('expenses')
+          .select('*')
+          .eq('user_id', userId)
+          .gte('spent_on', from)
+          .order('spent_on', { ascending: false })
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(at, at + 999),
+      ) ?? [];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
   return rows.map(spendFromRow);
 }
 

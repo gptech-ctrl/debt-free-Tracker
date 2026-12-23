@@ -115,6 +115,30 @@ textarea {
   font-size: 16px;
   width: 100%;
 }
+/* Our own dropdown arrow: the browser's sits against the edge and ignores the padding. */
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 40px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 21px center,
+    right 15px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+/* No step arrows on amounts: the number is typed. */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 /* Date and month boxes in a half-width column: less room around the calendar icon, so
    "December 2026" isn't cut off. */
 input[type='date'],

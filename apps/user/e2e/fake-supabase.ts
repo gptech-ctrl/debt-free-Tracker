@@ -2031,7 +2031,7 @@ export class FakeSupabase {
       const bpt = tm[1]!.startsWith('bpt_');
       const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
       const filters = [...url.searchParams].filter(
-        ([k]) => !['select', 'order', 'limit', 'columns', 'on_conflict'].includes(k),
+        ([k]) => !['select', 'order', 'limit', 'offset', 'columns', 'on_conflict'].includes(k),
       );
       const owned = OWNED.has(tm[1]!);
       // Like the real policies: admins may read (not write) everyone's personal rows.
@@ -2079,7 +2079,8 @@ export class FakeSupabase {
                 message: 'JSON object requested, multiple (or no) rows returned',
                 details: `The result contains ${list.length} rows`,
               });
-        return json(200, list);
+        // The next page of a long list.
+        return json(200, list.slice(Number(url.searchParams.get('offset') ?? 0)));
       };
       if (method === 'HEAD') {
         // select(..., { count: 'exact', head: true })

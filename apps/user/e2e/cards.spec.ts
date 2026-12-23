@@ -232,6 +232,7 @@ test('Edit card shows the same form with Bill details prefilled from the current
   addCard({ statement_day: 20 });
   await signIn(page);
   await page.goto('/debts/cards');
+  await turn(page);
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   const sheet = page.getByRole('dialog');
   expect(await formLabels(page)).toEqual(CARD_FORM);
@@ -248,6 +249,7 @@ test('an old card without a statement day must get one on Save', async ({ page }
   addCard();
   await signIn(page);
   await page.goto('/debts/cards');
+  await turn(page);
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel('Notes (optional)').fill('Lounge access');
@@ -325,9 +327,12 @@ function addSpend(id: string, amount: number, spent_on: string, paid_with: strin
 const patches = () => sb.calls.filter((c) => c.path.startsWith('PATCH /rest/v1/debts')).length;
 const face = (page: Page, name: RegExp) =>
   page.getByRole('main').getByRole('button', { name }).first();
+/** Turns the first card over: its buttons are on the back. */
+const turn = (page: Page) => page.locator('main button[aria-expanded]').first().click();
 /** Cards page → the card's Edit sheet. */
 async function editCard(page: Page) {
   await page.goto('/debts/cards');
+  await turn(page);
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Edit card' })).toBeVisible();
@@ -384,17 +389,23 @@ test('Cards: one list, each card with its pill; tapping opens the bill details o
   await expect(debit).toContainText('Debit');
   await expect(debit).toContainText('Spent this month₹3,200');
   await expect(debit).toContainText('Pays from savings · No bill');
-  // One Pay bill, the credit card's; the usage tiles count that card alone.
-  await expect(page.getByRole('button', { name: 'Pay bill' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Add current bill' })).toHaveCount(0);
+  // The buttons are on the back; the usage tiles count the credit card alone.
+  await expect(page.getByRole('button', { name: 'Pay bill' })).toHaveCount(0);
   await expect(page.getByText('₹1,88,000')).toBeVisible();
 
   const sheet = page.getByRole('dialog');
   await credit.click();
+  await expect(page.getByRole('button', { name: 'Pay bill' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Add current bill' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Details' }).click();
   for (const text of ['Credit limit (₹)', 'Minimum due (₹)', '₹399/mo'])
     await expect(sheet.getByText(text)).toBeVisible();
   await page.keyboard.press('Escape');
+  // Turning the debit card turns the credit card back: Edit is its only button.
   await debit.click();
+  await expect(page.getByRole('button', { name: 'Details' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pay bill' })).toHaveCount(0);
+  await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(sheet.getByRole('heading', { name: 'Edit card' })).toBeVisible();
 });
 
@@ -419,6 +430,8 @@ test('a card with a bill cannot switch to Debit until the bill is paid', async (
   await page.keyboard.press('Escape');
 
   // Paying in full closes the card; switched to Debit it is back on the Cards page.
+  await page.goto('/debts/cards');
+  await turn(page);
   await page.getByRole('button', { name: 'Pay bill' }).click();
   await sheet.getByRole('button', { name: 'Full bill · ₹12,400' }).click();
   await sheet.getByRole('button', { name: 'Save' }).click();
@@ -562,4 +575,37 @@ test('a 120-character name fits at 320px in Malayalam, and the pill stays whole'
     expect(await pill.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   }
   await expectFits(page.getByRole('main'));
+});
+
+test('a tap turns a card over for its buttons, and turns it back', async ({ page }) => {
+  addCard();
+  await signIn(page);
+  await page.goto('/debts/cards');
+  const front = face(page, /Credit/);
+  const pay = page.getByRole('button', { name: 'Pay bill' });
+  const back = page.getByRole('main').getByRole('button', { name: 'Regalia', exact: true });
+  const height = (await front.boundingBox())!.height;
+  await expect(pay).toBeHidden();
+  await front.press('Enter');
+  await expect(pay).toBeVisible();
+  await expect(back).toBeFocused();
+  await expect(front).toBeHidden();
+  await back.press('Enter');
+  await expect(front).toBeFocused();
+  await expect(pay).toBeHidden();
+  // Once it has finished turning.
+  await expect.poll(async () => (await front.boundingBox())!.height).toBeCloseTo(height, 0);
+});
+
+test('a card takes its bank\u2019s colour; an unknown bank keeps the usual one', async ({
+  page,
+}) => {
+  addCard();
+  addCard({ id: 'card-2', name: 'Local', lender: 'Town Co-op' });
+  await signIn(page);
+  await page.goto('/debts/cards');
+  const image = (name: RegExp) =>
+    face(page, name).evaluate((e) => getComputedStyle(e).backgroundImage);
+  expect(await image(/Regalia/)).toContain('rgb(11, 61, 122)');
+  expect(await image(/Local/)).toBe('none');
 });

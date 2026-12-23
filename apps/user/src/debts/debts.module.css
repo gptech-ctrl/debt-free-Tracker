@@ -229,9 +229,64 @@
 .faceBtns {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  justify-content: center;
   gap: 8px;
-  margin-top: 10px;
+}
+/* A card turns over to show its buttons. The hidden side can't be tapped or focused. */
+.flip {
+  position: relative;
+  perspective: 1000px;
+}
+.flip > * {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition:
+    transform 0.6s var(--ease-out),
+    visibility 0s 0.3s;
+}
+.face.back {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  height: 100%;
+  --line: rgba(255, 255, 255, 0.45);
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  transform: rotateY(-180deg);
+  visibility: hidden;
+}
+.backName {
+  max-width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turned > .face {
+  transform: rotateY(180deg);
+  visibility: hidden;
+}
+.turned > .back {
+  transform: none;
+  visibility: visible;
+}
+/* Shown at once, so it can take the focus. */
+.turned > .back,
+.flip:not(.turned) > .face:not(.back) {
+  transition: transform 0.6s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip > *,
+  .turned > .back,
+  .flip:not(.turned) > .face:not(.back) {
+    transition: none;
+  }
 }
 
 /* A type filter with nothing left in it */

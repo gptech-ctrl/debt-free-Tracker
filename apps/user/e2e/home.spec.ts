@@ -188,3 +188,33 @@ test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
   await img.scrollIntoViewIfNeeded();
   expect(await overlaps(img)).toEqual([]);
 });
+
+test('monthly graph: month, quarter, six months or a year', async ({ page }) => {
+  await signIn(page, () => {
+    setIncome();
+    addSpend(5000, 9);
+    addSpend(36000, 3);
+    addSpend(1400);
+    addSpend(600);
+    addSpend(9000, 0, 'savings');
+  });
+  const period = page.getByRole('group', { name: 'Period' });
+  const pick = (name: string) => period.getByRole('button', { name, exact: true }).click();
+  const col = graph(page).locator('> div');
+  await expect(period.getByRole('button', { name: '6 months' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await pick('Quarter');
+  await expect(col).toHaveCount(3);
+  await pick('Year');
+  await expect(col).toHaveCount(12);
+  await expect(graph(page)).toHaveAttribute('aria-label', /₹5,000/);
+  await pick('Month');
+  const daily = page.getByRole('img', { name: /^Monthly expenditure, Month: / });
+  await expect(daily).toHaveAttribute('aria-label', /₹2,000/);
+  const panel = page.getByRole('heading', { name: 'Monthly expenditure' }).locator('xpath=../..');
+  await expect(panel).toContainText('Total₹2,000');
+  await expect(panel).toContainText('Groceries');
+  await expectFits(page.getByRole('main'));
+});

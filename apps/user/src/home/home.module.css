@@ -55,6 +55,23 @@
 .spentHead h2 {
   font-size: 22px;
 }
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0 0 14px;
+}
+.facts dt {
+  font-size: 13px;
+  color: var(--mute);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+.cats {
+  margin-top: 12px;
+}
 .due {
   margin-bottom: 16px;
 }

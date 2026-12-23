@@ -59,7 +59,7 @@
     gap: 0;
     border-radius: 32px;
     border: 1px solid light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
-    background: light-dark(rgba(255, 255, 255, 0.24), rgba(18, 27, 69, 0.34));
+    background: light-dark(rgba(255, 255, 255, 0.55), rgba(18, 27, 69, 0.34));
     -webkit-backdrop-filter: blur(8px) saturate(190%) brightness(1.04);
     backdrop-filter: blur(8px) saturate(190%) brightness(1.04);
     box-shadow:
@@ -94,6 +94,8 @@
     border-radius: 27px;
     flex: 1;
     min-width: 0;
+    /* Light mode: muted grey is lost when a dark card scrolls under the glass. */
+    color: light-dark(var(--ink), var(--mute));
   }
   /* Inside the pill, so the edge of the glass does not clip it. */
   .tab:focus-visible {

@@ -77,13 +77,13 @@ export function useSpendBudget() {
   };
 }
 
-export function useSpends(salaryDay: number | null) {
+export function useSpends(salaryDay: number | null, cycles = HISTORY_CYCLES, on = true) {
   const uid = useAuth().session?.user.id;
-  const from = toLocalISODate(cycleBack(startOfDay(), salaryDay, HISTORY_CYCLES - 1).start);
+  const from = toLocalISODate(cycleBack(startOfDay(), salaryDay, cycles - 1).start);
   const q = useQuery({
     queryKey: ['spends', uid, from],
     queryFn: () => fetchSpends(db(), uid!, from),
-    enabled: !!uid,
+    enabled: on && !!uid,
   });
   // With the changes still waiting on this phone shown over it.
   return { ...q, data: useOverlaidSpends(q.data, { from }) };
