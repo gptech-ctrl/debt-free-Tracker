@@ -15,23 +15,10 @@ import { Loader } from '../lib/Loader';
 import { formatMoney } from '../lib/money';
 import { SyncTag } from '../sync/SyncTag';
 import { EVERY, useBills, type Bill } from './data';
-import { BillSheet, PayBillSheet } from './BillSheet';
+import { BillSheet } from './BillSheet';
+import { useBillSheet } from './useBillSheet';
 import styles from '../home/home.module.css';
 import { RouterLink } from '../lib/RouterLink';
-
-/**
- * The Edit and Mark paid sheets for a list of bills. Held by the list, not the row: a refetch
- * can move a bill to another group, and its open sheet must stay.
- */
-export function useBillSheet(bills: readonly Bill[], project?: ProjectRecord) {
-  const [sheet, open] = useState<{ id: string; kind: 'edit' | 'pay' } | null>(null);
-  const bill = bills.find((b) => b.id === sheet?.id);
-  const Sheet = sheet?.kind === 'pay' ? PayBillSheet : BillSheet;
-  return {
-    open: (id: string, kind: 'edit' | 'pay') => open({ id, kind }),
-    element: bill && <Sheet bill={bill} project={project} onClose={() => open(null)} />,
-  };
-}
 
 /** A bill with its next due date and Mark paid; tap to edit. Read-only in a closed project. */
 export function BillRow({

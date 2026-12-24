@@ -109,6 +109,7 @@ test('paying a card from an account, from the + menu, lowers both', async ({ pag
   await page.getByLabel('Email or mobile number').fill('anu@example.com');
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   await page.goto('/accounts');
   await page.getByRole('button', { name: 'Transfer', exact: true }).click();
   await sheet(page).getByRole('combobox', { name: /^To/ }).selectOption({ index: 1 });
@@ -164,6 +165,7 @@ async function signIn(page: Page) {
   await page.getByLabel('Email or mobile number').fill('anu@example.com');
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
 }
 
 test('a spend starts on the default account, moves with an edit, or takes none', async ({
