@@ -217,6 +217,7 @@ test('tap a payment in history: Edit payment, change the amount, balance follows
   await other.getByLabel('Email or mobile number').fill('asha@example.com');
   await other.getByLabel('Password', { exact: true }).fill(PW);
   await other.getByRole('button', { name: 'Sign in' }).click();
+  await expect(other).not.toHaveURL(/\/signin/);
   await other.goto('/debts');
   await allDebts(other);
   await other.getByRole('button', { name: /Bike loan/ }).click();

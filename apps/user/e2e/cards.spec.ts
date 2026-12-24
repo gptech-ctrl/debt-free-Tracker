@@ -572,6 +572,7 @@ test('a 120-character name fits at 320px in Malayalam, and the pill stays whole'
   await page.locator('input[type=password]').fill(PW);
   await page.locator('input[name=identifier], input[type=text]').first().fill('asha@example.com');
   await page.locator('form button[type=submit]').click();
+  await expect(page).not.toHaveURL(/\/signin/);
   await expect(page.locator('main h1').first()).toBeVisible();
   await page.goto('/debts/cards');
   for (const kind of ['ക്രെഡിറ്റ്', 'ഡെബിറ്റ്']) {

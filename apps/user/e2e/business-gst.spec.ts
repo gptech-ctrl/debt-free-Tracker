@@ -67,10 +67,10 @@ test('capital and drawings: add, change, delete; offline; Settle up unchanged', 
   await openSample(page);
   await tab(page, 'Settle up');
   const panel = page.locator('[data-capital]');
-  const owed = await page
-    .getByRole('main')
-    .getByText(/pays|You pay|All settled/)
-    .allInnerTexts();
+  const lines = page.getByRole('main').getByText(/pays|You pay|All settled/);
+  // Read once it is on screen: an empty "before" would not compare anything.
+  await expect(lines.first()).toBeVisible();
+  const owed = await lines.allInnerTexts();
 
   await context.setOffline(true);
   await panel.getByRole('button', { name: 'Add capital or drawing' }).click();
@@ -88,12 +88,7 @@ test('capital and drawings: add, change, delete; offline; Settle up unchanged', 
   await dialog(page).getByRole('button', { name: 'Save changes' }).click();
   await expect(panel).toContainText('Drawing');
   await expect.poll(() => sb.rows('bpt_capital')[0]?.kind).toBe('drawing');
-  expect(
-    await page
-      .getByRole('main')
-      .getByText(/pays|You pay|All settled/)
-      .allInnerTexts(),
-  ).toEqual(owed);
+  expect(await lines.allInnerTexts()).toEqual(owed);
   await expectFits(page.getByRole('main'));
 
   await panel.getByRole('button', { name: /₹700/ }).click();

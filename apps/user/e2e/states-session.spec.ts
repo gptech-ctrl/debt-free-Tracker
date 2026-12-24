@@ -11,6 +11,7 @@ async function signIn(page: Page, email = 'asha@example.com') {
   await page.getByLabel('Email or mobile number').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).not.toHaveURL(/\/signin/);
 }
 
 test.beforeEach(async ({ page }) => {
