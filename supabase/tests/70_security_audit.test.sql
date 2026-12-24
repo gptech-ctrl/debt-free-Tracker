@@ -77,10 +77,7 @@ select tests.logout();
 -- ---------------------------------------------------------------- M4: reset lookup limits
 select tests.login_anon();
 select set_config('request.headers', '{"x-forwarded-for":"198.51.100.9"}', false);
-select tests.ok(email_for_reset('9000000077') = 'victim@example.com', 'reset lookup finds the account for a mobile');
-select tests.ok(email_for_reset('9000000000') is null, 'reset lookup: unknown mobile returns null');
-select email_for_reset('9000000077') from generate_series(1, 4);
-select tests.throws($$ select email_for_reset('9000000077') $$, 'reset lookups per mobile are limited to 5 an hour', 'Too many attempts');
+select tests.ok(to_regprocedure('public.email_for_reset(text)') is null, 'no lookup gives an email for a mobile');
 select tests.logout();
 
 -- ---------------------------------------------------------------- input limits (direct API calls)

@@ -1,39 +1,3 @@
-.back {
-  position: fixed;
-  inset: 0;
-  background: rgba(10, 10, 20, 0.45);
-  z-index: 58;
-  animation: ui-fade-in 0.2s both;
-}
-.drawer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: min(330px, 86vw);
-  background: var(--surf);
-  overflow-y: auto;
-  padding: 16px 10px calc(16px + env(safe-area-inset-bottom, 0));
-  display: flex;
-  flex-direction: column;
-  animation: ui-slide-in-left 0.2s ease-out;
-  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
-}
-.head {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 4px 6px 16px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
-}
-.headMain {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
 .item {
   display: flex;
   align-items: center;
@@ -109,10 +73,4 @@
   height: 1px;
   background: var(--line);
   margin: 6px 4px;
-}
-.footer {
-  margin: auto 10px 0;
-  padding-top: 16px;
-  font-size: 14px;
-  color: var(--mute);
 }

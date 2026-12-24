@@ -59,7 +59,7 @@
   text-align: left;
   cursor: pointer;
   position: relative;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
 }
 .item:hover {
   background: var(--panel);

@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { loadLang } from '@dft/i18n';
 import '@dft/ui/styles.css';
 import './lib/install';
+import { applyTheme, readTheme } from './lib/theme';
+
+// No inline script: the site's CSP forbids one.
+applyTheme(readTheme());
 
 // The demo build serves Supabase from an in-browser fake; it must be in place before the app
 // (and its Supabase client) loads, hence the dynamic import of App.

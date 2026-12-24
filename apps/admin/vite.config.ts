@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { preloadAppChunk } from '../user/vite-preload-app';
 import { staticHostHtml } from '../user/vite-static-host';
+import { appConfig } from '../../app.config';
 
 // "demo" and "pages" (GitHub Pages) put the admin app under the user app's ./admin/ folder.
 const OUT: Record<string, string> = {
@@ -24,10 +25,10 @@ export default defineConfig(({ mode }) => ({
         injectRegister: 'script-defer',
         manifest: {
           id: mode === 'pages' ? './' : '/',
-          name: 'Debt-Free Tracker Admin',
-          short_name: 'DFT Admin',
-          theme_color: '#14110f',
-          background_color: '#0a1233',
+          name: appConfig.admin.name,
+          short_name: appConfig.admin.shortName,
+          theme_color: appConfig.admin.themeColor,
+          background_color: appConfig.backgroundColor,
           display: 'standalone',
           start_url: mode === 'pages' ? './' : '/',
           scope: mode === 'pages' ? './' : '/',

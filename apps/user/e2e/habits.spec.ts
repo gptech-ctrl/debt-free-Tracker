@@ -1,3 +1,4 @@
+import { allDebts, openAdd } from './redesign-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -66,8 +67,10 @@ test('spending: two-tap logging, jars, funds, breakdown, delete with undo', asyn
   expect(before).toBe(Math.floor(24000 / daysLeft));
 
   // Without an amount, tapping a category asks for one.
+  await openAdd(page);
   await page.getByRole('button', { name: 'Tea & snacks' }).click();
   await expect(page.getByText('Enter an amount first.')).toBeVisible();
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('15');
   await page.getByRole('button', { name: 'Tea & snacks' }).click();
   await expect(page.getByText('Saved ₹15 · Tea & snacks')).toBeVisible();
@@ -78,11 +81,16 @@ test('spending: two-tap logging, jars, funds, breakdown, delete with undo', asyn
     category: 'tea',
     spent_on: iso(today),
   });
-  await expect(page.getByLabel('Amount (₹)')).toHaveValue('');
+  // The sheet closes once saved.
+  await expect(page.getByRole('dialog', { name: 'Add an expense' })).toBeHidden();
   await expect(page.locator('[data-jar-meter="wants"]')).toContainText('₹15 of ₹9,000');
   await expect(page.locator('[data-cat="tea"]')).toContainText('₹15');
 
   // A Petrol fund keeps ₹500 aside; spending from it counts against it.
+  await page
+    .getByTestId('spend-pills')
+    .getByRole('button', { name: /^Funds/ })
+    .click();
   await page.getByLabel('Fund name *').fill('Petrol');
   await page.getByLabel('Each month (₹) *').fill('500');
   await page.getByRole('button', { name: 'Add fund' }).click();
@@ -90,6 +98,7 @@ test('spending: two-tap logging, jars, funds, breakdown, delete with undo', asyn
   await expect
     .poll(() => (sb.rows('user_settings')[0]!.budget as { funds?: unknown[] }).funds?.length)
     .toBe(1);
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('227');
   await page
     .getByRole('group', { name: 'Needs' })
@@ -97,11 +106,11 @@ test('spending: two-tap logging, jars, funds, breakdown, delete with undo', asyn
     .click();
   await expect(page.locator('[data-fund="Petrol"]')).toContainText('₹227 of ₹500');
   await expect(page.locator('[data-fund="Petrol"]')).toContainText('₹273 left');
+  await page.getByTestId('hero').getByRole('link', { name: 'Spending' }).click();
   // Free money: 24,000 − 15 − 227 − 273 kept in the fund = 23,485.
   await expect.poll(() => safeToday(page)).toBe(Math.floor(23485 / daysLeft));
 
   // Delete with undo
-  await page.getByText('All 2 entries').click();
   await page.getByRole('button', { name: 'Delete Tea & snacks ₹15' }).click();
   await expect.poll(() => sb.rows('expenses').length).toBe(1);
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -125,7 +134,7 @@ test('tap a fund: Edit fund opens filled in, saves, and Delete takes two taps', 
   });
   const funds = () =>
     (sb.rows('user_settings')[0]!.budget as { funds?: { monthly: number }[] }).funds ?? [];
-  await page.goto('/spend');
+  await page.goto('/spend#funds');
   const row = page.locator('[data-fund="Petrol"]');
   await expect(row).toContainText('₹0 of ₹500');
   await expect(row.getByRole('button', { name: 'Remove Petrol' })).toHaveCount(0);
@@ -170,6 +179,7 @@ test('salary day and Money Date banners; Money Date checklist', async ({ page })
     { reminders: { money_date_day: 1 } },
   );
   await expect(page.getByText('Salary day!')).toBeVisible();
+  await page.getByRole('button', { name: '+1 more' }).click();
   await expect(page.getByText('15 minutes to check this month')).toBeVisible();
   await page.getByRole('link', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Money Date' })).toBeVisible();
@@ -236,6 +246,7 @@ test('progress card shares an image without amounts; habit reminder switches', a
   });
   // The progress card moved from Home to Debts in the F redesign.
   await page.goto('/debts');
+  await allDebts(page);
   await expect(page.getByRole('heading', { name: 'Your progress' })).toBeVisible();
   await expect(page.getByText('Payments made').locator('..')).toContainText('1');
   await expect(page.getByText('Paid on salary day').locator('..')).toContainText('1 mo in a row');

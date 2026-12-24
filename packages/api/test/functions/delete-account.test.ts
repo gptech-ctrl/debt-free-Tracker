@@ -14,6 +14,7 @@ function deps(state = { isAdmin: false, admins: 1, users: 3 }): Deps {
     detachSplitMembers: vi.fn(async () => {}),
     removeAvatar: vi.fn(async () => {}),
     deleteUser: vi.fn(async () => true),
+    emptyTrash: vi.fn(async () => {}),
   };
 }
 
@@ -39,5 +40,24 @@ describe('delete-account', () => {
   });
   it('lets an admin go when another admin remains', async () => {
     expect((await handle(req(), deps({ isAdmin: true, admins: 2, users: 5 }))).status).toBe(200);
+  });
+  it('removes the queued receipt files after the account, and still succeeds if that fails', async () => {
+    const order: string[] = [];
+    const d: Deps = {
+      userFromJwt: async () => 'u1',
+      adminState: async () => ({ isAdmin: false, admins: 1, users: 2 }),
+      detachSplitMembers: async () => {},
+      removeAvatar: async () => {},
+      deleteUser: vi.fn(async () => {
+        order.push('user');
+        return true;
+      }),
+      emptyTrash: async () => {
+        order.push('files');
+        throw new Error('storage down');
+      },
+    };
+    expect((await handle(req(), d)).status).toBe(200);
+    expect(order).toEqual(['user', 'files']);
   });
 });

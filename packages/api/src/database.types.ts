@@ -6,6 +6,117 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      account_links: {
+        Row: {
+          user_id: string;
+          source: string;
+          source_id: string;
+          account_id: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          source: string;
+          source_id: string;
+          account_id: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          source?: string;
+          source_id?: string;
+          account_id?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      account_moves: {
+        Row: {
+          id: string;
+          user_id: string;
+          from_id: string | null;
+          to_id: string | null;
+          amount: number;
+          moved_on: string;
+          kind: string;
+          note: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          from_id?: string | null;
+          to_id?: string | null;
+          amount: number;
+          moved_on?: string;
+          kind: string;
+          note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          from_id?: string | null;
+          to_id?: string | null;
+          amount?: number;
+          moved_on?: string;
+          kind?: string;
+          note?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      accounts: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          kind: string;
+          business: boolean;
+          project_id: string | null;
+          opening: number;
+          opened_on: string;
+          is_default: boolean;
+          closed: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          name: string;
+          kind: string;
+          business?: never;
+          project_id?: string | null;
+          opening?: number;
+          opened_on?: string;
+          is_default?: boolean;
+          closed?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          kind?: string;
+          business?: never;
+          project_id?: string | null;
+          opening?: number;
+          opened_on?: string;
+          is_default?: boolean;
+          closed?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       admin_allowlist: {
         Row: {
           email: string;
@@ -111,6 +222,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      assets: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          category: string;
+          invested: number;
+          current_value: number;
+          updated_on: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          name: string;
+          category: string;
+          invested?: number;
+          current_value?: number;
+          updated_on?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          name?: string;
+          category?: string;
+          invested?: number;
+          current_value?: number;
+          updated_on?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bpt_activity: {
         Row: {
           id: string;
@@ -157,6 +304,48 @@ export type Database = {
           project_id?: string;
           data?: Json;
           updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bpt_capital: {
+        Row: {
+          id: string;
+          project_id: string;
+          partner_id: string;
+          kind: string;
+          amount: number;
+          entry_date: string;
+          mode: string | null;
+          note: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          project_id: string;
+          partner_id: string;
+          kind: string;
+          amount: number;
+          entry_date?: string;
+          mode?: string | null;
+          note?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          project_id?: string;
+          partner_id?: string;
+          kind?: string;
+          amount?: number;
+          entry_date?: string;
+          mode?: string | null;
+          note?: string | null;
+          created_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -219,6 +408,8 @@ export type Database = {
           supplier: string | null;
           due_date: string | null;
           note: string | null;
+          order_id: string | null;
+          gst: number | null;
         };
         Insert: {
           id?: string;
@@ -237,6 +428,8 @@ export type Database = {
           supplier?: string | null;
           due_date?: string | null;
           note?: string | null;
+          order_id?: string | null;
+          gst?: number | null;
         };
         Update: {
           id?: string;
@@ -255,6 +448,8 @@ export type Database = {
           supplier?: string | null;
           due_date?: string | null;
           note?: string | null;
+          order_id?: string | null;
+          gst?: number | null;
         };
         Relationships: [];
       };
@@ -573,6 +768,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           locked_at: string | null;
+          gst_on: boolean;
         };
         Insert: {
           id?: string;
@@ -591,6 +787,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           locked_at?: string | null;
+          gst_on?: boolean;
         };
         Update: {
           id?: string;
@@ -609,6 +806,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           locked_at?: string | null;
+          gst_on?: boolean;
         };
         Relationships: [];
       };
@@ -724,6 +922,7 @@ export type Database = {
           statement_day: number | null;
           last_bill_on: string | null;
           card_kind: string | null;
+          vehicle_id: string | null;
         };
         Insert: {
           id?: string;
@@ -758,6 +957,7 @@ export type Database = {
           statement_day?: number | null;
           last_bill_on?: string | null;
           card_kind?: string | null;
+          vehicle_id?: string | null;
         };
         Update: {
           id?: string;
@@ -792,6 +992,7 @@ export type Database = {
           statement_day?: number | null;
           last_bill_on?: string | null;
           card_kind?: string | null;
+          vehicle_id?: string | null;
         };
         Relationships: [];
       };
@@ -809,6 +1010,7 @@ export type Database = {
           paid_with: string | null;
           tab_id: string | null;
           event_id: string | null;
+          split_expense_id: string | null;
         };
         Insert: {
           id?: string;
@@ -823,6 +1025,7 @@ export type Database = {
           paid_with?: string | null;
           tab_id?: string | null;
           event_id?: string | null;
+          split_expense_id?: string | null;
         };
         Update: {
           id?: string;
@@ -837,6 +1040,22 @@ export type Database = {
           paid_with?: string | null;
           tab_id?: string | null;
           event_id?: string | null;
+          split_expense_id?: string | null;
+        };
+        Relationships: [];
+      };
+      file_trash: {
+        Row: {
+          path: string;
+          created_at: string;
+        };
+        Insert: {
+          path: string;
+          created_at?: string;
+        };
+        Update: {
+          path?: string;
+          created_at?: string;
         };
         Relationships: [];
       };
@@ -904,6 +1123,7 @@ export type Database = {
           bpt_project_id: string | null;
           created_at: string;
           updated_at: string;
+          salary: boolean;
         };
         Insert: {
           id?: string;
@@ -914,6 +1134,7 @@ export type Database = {
           bpt_project_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          salary?: boolean;
         };
         Update: {
           id?: string;
@@ -924,6 +1145,7 @@ export type Database = {
           bpt_project_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          salary?: boolean;
         };
         Relationships: [];
       };
@@ -1114,6 +1336,36 @@ export type Database = {
           ref_id?: string;
           due_date?: string;
           sent_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      odometer_readings: {
+        Row: {
+          id: string;
+          user_id: string;
+          vehicle_id: string;
+          read_on: string;
+          km: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          vehicle_id: string;
+          read_on?: string;
+          km: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          vehicle_id?: string;
+          read_on?: string;
+          km?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -1326,6 +1578,60 @@ export type Database = {
           updated_at?: string;
           event_id?: string | null;
           tab_id?: string | null;
+        };
+        Relationships: [];
+      };
+      renewals: {
+        Row: {
+          id: string;
+          user_id: string;
+          vehicle_id: string | null;
+          type: string;
+          name: string | null;
+          provider: string | null;
+          ref_no: string | null;
+          cover: string | null;
+          tested_on: string | null;
+          expires_on: string;
+          amount: number | null;
+          account_id: string | null;
+          project_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          vehicle_id?: string | null;
+          type: string;
+          name?: string | null;
+          provider?: string | null;
+          ref_no?: string | null;
+          cover?: string | null;
+          tested_on?: string | null;
+          expires_on: string;
+          amount?: number | null;
+          account_id?: string | null;
+          project_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          vehicle_id?: string | null;
+          type?: string;
+          name?: string | null;
+          provider?: string | null;
+          ref_no?: string | null;
+          cover?: string | null;
+          tested_on?: string | null;
+          expires_on?: string;
+          amount?: number | null;
+          account_id?: string | null;
+          project_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
         };
         Relationships: [];
       };
@@ -1689,6 +1995,93 @@ export type Database = {
         };
         Relationships: [];
       };
+      vehicle_links: {
+        Row: {
+          user_id: string;
+          source: string;
+          source_id: string;
+          vehicle_id: string;
+          sub: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          source: string;
+          source_id: string;
+          vehicle_id: string;
+          sub?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          source?: string;
+          source_id?: string;
+          vehicle_id?: string;
+          sub?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      vehicles: {
+        Row: {
+          id: string;
+          user_id: string;
+          type: string;
+          nickname: string;
+          maker: string | null;
+          model: string | null;
+          variant: string | null;
+          year: number | null;
+          fuel: string | null;
+          reg_no: string | null;
+          stage: string | null;
+          engine_no: string | null;
+          chassis_no: string | null;
+          resale: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          type: string;
+          nickname: string;
+          maker?: string | null;
+          model?: string | null;
+          variant?: string | null;
+          year?: number | null;
+          fuel?: string | null;
+          reg_no?: string | null;
+          stage?: string | null;
+          engine_no?: string | null;
+          chassis_no?: string | null;
+          resale?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          type?: string;
+          nickname?: string;
+          maker?: string | null;
+          model?: string | null;
+          variant?: string | null;
+          year?: number | null;
+          fuel?: string | null;
+          reg_no?: string | null;
+          stage?: string | null;
+          engine_no?: string | null;
+          chassis_no?: string | null;
+          resale?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       admin_user_stats: {
@@ -1712,6 +2105,15 @@ export type Database = {
       };
     };
     Functions: {
+      account_movements: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          account_id: string;
+          moved_on: string;
+          amount: number;
+          ref: string;
+        }[];
+      };
       admin_dashboard: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
@@ -1845,12 +2247,6 @@ export type Database = {
         Args: {
           p_phone: string;
           p_password: string;
-        };
-        Returns: string;
-      };
-      email_for_reset: {
-        Args: {
-          p_phone: string;
         };
         Returns: string;
       };

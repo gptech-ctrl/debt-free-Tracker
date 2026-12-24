@@ -12,6 +12,7 @@ export type DebtSheet =
   | { kind: 'addMenu' }
   | { kind: 'spendAdd' }
   | { kind: 'billAdd' }
+  | { kind: 'transfer' }
   | { kind: 'cardBill'; id: string }
   | { kind: 'invType' }
   | { kind: 'invAdd'; type: InvestmentKind }

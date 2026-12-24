@@ -29,6 +29,7 @@ import {
   StatTile,
   StatTiles,
   TypeIcon,
+  PageTitle,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
@@ -36,6 +37,7 @@ import { useSheets } from '../debts/sheets';
 import { useInvestments, useMarkInvestmentPaid } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import styles from '../debts/debts.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 const GROUPS: readonly InvestmentGroup[] = ['invest', 'savings', 'insure'];
 
@@ -128,29 +130,22 @@ export function InvestmentsView() {
 
   return (
     <>
+      <PageTitle
+        back={{ href: '/more', label: t('nav_more') }}
+        linkComponent={RouterLink}
+        lead={t('inv_lead')}
+        big={formatMoney(T.value)}
+        sub={`${t('s_value')} · ${T.gain >= 0 ? '+' : ''}${formatMoney(T.gain)} ${t('s_gain')}`}
+      >
+        {t('inv_h')}
+      </PageTitle>
       <SavingsSubnav />
       <div className={styles.bar}>
-        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('inv_h')}</h1>
         <Button variant="primary" onClick={add}>
           {t('add_inv')}
         </Button>
       </div>
-      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
-        {t('inv_lead')}
-      </p>
       <StatTiles>
-        <StatTile
-          label={t('s_value')}
-          value={T.value}
-          format={(n) => formatMoney(n)}
-          tone="ok"
-          index={0}
-        >
-          <span>
-            {T.gain >= 0 ? '+' : ''}
-            {formatMoney(T.gain)} {t('s_gain')}
-          </span>
-        </StatTile>
         <StatTile label={t('s_invested')} value={T.paid} format={(n) => formatMoney(n)} index={1}>
           <span>
             + {formatMoney(T.premiums)} {t('premiums_paid').toLowerCase()}

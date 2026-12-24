@@ -2,6 +2,8 @@
 import {
   cashFlow,
   categorySpend,
+  gstSummary,
+  partnerLedger,
   longDate,
   orderPnl,
   payables,
@@ -14,7 +16,16 @@ import {
 } from '@dft/core';
 import type { Key, Vars } from '@dft/i18n';
 
-export const STATEMENTS = ['pnl', 'orders', 'cash', 'ar', 'ap', 'category'] as const;
+export const STATEMENTS = [
+  'pnl',
+  'orders',
+  'cash',
+  'ar',
+  'ap',
+  'partners',
+  'gst',
+  'category',
+] as const;
 export type Statement = (typeof STATEMENTS)[number];
 export type ReportType = 'summary' | Statement;
 
@@ -111,6 +122,7 @@ export function statementDoc(
           'st_client',
           'st_revenue',
           'st_costs',
+          ...(p.gstOn ? ['st_taxes'] : []),
           'st_profit',
           'st_margin',
         ].map((k) => t(k as Key)),
@@ -120,10 +132,20 @@ export function statementDoc(
           r.client,
           r.revenue,
           r.direct,
+          ...(p.gstOn ? [r.tax] : []),
           r.profit,
           `${percent(r.margin)}${r.missingCost ? ' *' : ''}`,
         ]),
-        total: [t('st_total'), '', '', ...totals, ''],
+        total: [
+          t('st_total'),
+          '',
+          '',
+          totals[0],
+          totals[1],
+          ...(p.gstOn ? [add(rows.map((r) => r.tax))] : []),
+          totals[2],
+          '',
+        ],
         details: rows.map((r) => [
           ...r.items.map((l) => `${l.name} × ${l.qty}`),
           ...r.receipts.map((x) => t('st_received', { d: longDate(x.date), n: money(x.amount) })),
@@ -242,6 +264,59 @@ export function statementDoc(
           },
         ],
         range,
+      );
+    }
+    case 'partners': {
+      const rows = partnerLedger(p, span, basis);
+      const total = (of: (r: (typeof rows)[number]) => number) => add(rows.map(of));
+      const sums = [
+        total((r) => r.capital),
+        total((r) => r.paidExpenses),
+        total((r) => r.drawings),
+        total((r) => r.profitShare),
+      ] as const;
+      return doc(
+        [
+          [t('bz_k_capital'), sums[0]],
+          [t('bz_k_drawing'), sums[2]],
+        ],
+        [
+          {
+            title: t('st_partners'),
+            head: ['st_partner', 'bz_k_capital', 'st_paid_self', 'bz_k_drawing', 'st_share'].map(
+              (k) => t(k as Key),
+            ),
+            rows: rows.map((r) => [r.name, r.capital, r.paidExpenses, r.drawings, r.profitShare]),
+            total: [t('st_total'), ...sums],
+          },
+        ],
+      );
+    }
+    case 'gst': {
+      const r = gstSummary(p, span, basis);
+      return doc(
+        [
+          [t('st_output'), r.output],
+          [t('st_input'), r.input],
+          [t('st_payable'), r.payable],
+        ],
+        [
+          {
+            title: t('st_gst'),
+            head: ['st_date', 'st_for', 'st_party', 'st_taxable', 'st_out_tax', 'st_in_tax'].map(
+              (k) => t(k as Key),
+            ),
+            rows: r.rows.map((x) => [
+              longDate(x.date),
+              x.ref,
+              x.party,
+              x.taxable,
+              x.dir === 'output' ? x.tax : '',
+              x.dir === 'input' ? x.tax : '',
+            ]),
+            total: [t('st_total'), '', '', '', r.output, r.input],
+          },
+        ],
       );
     }
     case 'category': {

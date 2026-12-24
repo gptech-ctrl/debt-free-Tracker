@@ -51,7 +51,7 @@ beforeEach(async () => {
     })),
     user_settings: ['anu', 'riya', 'off'].map((user_id) => ({
       user_id,
-      reminders: { push: user_id === 'anu', days_before: 0, time: '08:00', tz: 'Asia/Kolkata' },
+      reminders: { push: user_id === 'anu', days_before: 2, time: '08:00', tz: 'Asia/Kolkata' },
     })),
     push_subscriptions: [{ user_id: 'anu', endpoint: 'https://push/a', p256dh: 'k', auth: 'a' }],
     bpt_projects: [

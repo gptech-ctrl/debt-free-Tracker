@@ -37,6 +37,12 @@ registerRoute(
   }),
 );
 
+// The text reader for scanning: downloaded on the first scan, then works offline.
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname.includes('/ocr/'),
+  new CacheFirst({ cacheName: 'ocr' }),
+);
+
 // The page asks to activate a waiting update ("Update available · Reload").
 self.addEventListener('message', (e) => {
   if ((e.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting();

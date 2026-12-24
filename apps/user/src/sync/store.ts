@@ -7,7 +7,17 @@ export type Reason = 'changed' | 'deleted' | 'closed' | 'locked' | 'removed' | '
 export type Base = string | { after: string } | null;
 
 export interface OpLabel {
-  area: 'spend' | 'tab' | 'event' | 'debt' | 'savings' | 'split' | 'biz' | 'settings';
+  area:
+    | 'spend'
+    | 'tab'
+    | 'event'
+    | 'debt'
+    | 'savings'
+    | 'split'
+    | 'biz'
+    | 'settings'
+    | 'accounts'
+    | 'garage';
   title: string;
   amount?: number;
 }

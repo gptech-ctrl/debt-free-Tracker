@@ -41,6 +41,8 @@ test('the loading screen is in the page before any script runs', async ({ page }
 
 /** The sample's scooter loan in "This month" (due this month, so it can be marked paid). */
 async function firstDueRow(page: Page) {
+  await page.getByRole('link', { name: 'See all' }).first().click();
+  await expect(page.getByRole('region', { name: 'Due now' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   const byName = page
     .locator('div')

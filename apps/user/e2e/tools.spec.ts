@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -107,7 +108,7 @@ test('signed in: jars on the budget, new split, income from the tools', async ({
     .poll(() => sb.rows('user_settings')[0]?.budget as { preset?: string; income?: number })
     .toMatchObject({ preset: 'jars', income: 50000 });
 
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Free money tools' }).click();
   await expect(page).toHaveURL(/\/tools\/rules$/);
   // The URL changes before the budget screen is swapped out; wait for the tools page.

@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -112,7 +113,7 @@ test('sign in with a mobile number, then sign out', async ({ page }) => {
   await page.goto('/signin');
   await signInForm(page, '+91 98470 12345', PW);
   await expectHome(page);
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL(/\/signin$/);
   await page.goto('/debts');
@@ -161,11 +162,15 @@ test('forgot password by email code', async ({ page }) => {
   // Sign-in has a field with the same label; wait for the new page before filling it.
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
   await expect(
-    page.getByText(
-      "Enter the email or mobile number on your account. We'll email you a 6-digit code.",
-    ),
+    page.getByText("Enter the email on your account. We'll email you a 6-digit code."),
   ).toBeVisible();
-  await page.getByLabel('Email or mobile number').fill('9847012345');
+  // A mobile number would give the account's email away: by email only.
+  await page.getByLabel('Email', { exact: true }).fill('9847012345');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'Enter the email on your account. Password reset is by email only.',
+  );
+  await page.getByLabel('Email', { exact: true }).fill('sunil@example.com');
   await page.getByRole('button', { name: 'Continue' }).click();
   // No choice step: the code is emailed right away and the reset form opens.
   await expect(page.getByText('Code sent to your registered email.')).toBeVisible();

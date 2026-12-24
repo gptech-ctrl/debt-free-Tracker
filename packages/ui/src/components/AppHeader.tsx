@@ -28,6 +28,8 @@ export interface AppHeaderProps {
   homeLabel?: string;
   /** The router's link component (defaults to a plain anchor), as in TabNav. */
   linkComponent?: ComponentType<TabLinkProps>;
+  /** Phones show each screen's hero instead of this bar (the signed-in app). */
+  heroOnPhones?: boolean;
 }
 
 /** Sticky header: avatar · brand ………… right controls · "+" (§5.3). */
@@ -46,6 +48,7 @@ export function AppHeader({
   homeHref,
   homeLabel,
   linkComponent: Link = PlainLink,
+  heroOnPhones,
 }: AppHeaderProps) {
   const brand = (
     <>
@@ -54,7 +57,7 @@ export function AppHeader({
     </>
   );
   return (
-    <header className={styles.top}>
+    <header className={heroOnPhones ? `${styles.top} ${styles.heroed}` : styles.top}>
       <div className={styles.bar}>
         {user && (
           <button

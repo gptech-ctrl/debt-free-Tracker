@@ -16,7 +16,6 @@
 }
 .card {
   background: var(--surf);
-  border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: clamp(20px, 4vw, 30px);
 }

@@ -1,0 +1,87 @@
+/* Phones: edge to edge with a rounded foot. Wide screens: a card in the content column. */
+.hero {
+  background: var(--hero);
+  color: var(--hero-ink);
+  border-radius: 30px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+@media (max-width: 760px) {
+  .hero {
+    /* Inside the app frame only: it sets how far to reach. */
+    margin: var(--hero-bleed, 0 0 12px);
+    border-radius: var(--hero-bleed-radius, 30px);
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+  }
+}
+.hero :focus-visible {
+  outline-color: var(--acc);
+}
+.top {
+  display: flex;
+  /* A long back link (Malayalam) keeps its line; the buttons move below it. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 8px;
+}
+.start {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.title {
+  font-size: 22px;
+  font-weight: 800;
+  /* A word longer than the screen (Malayalam) breaks rather than widening the page. */
+  overflow-wrap: anywhere;
+}
+.child {
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  font-weight: 800;
+  margin-top: 8px;
+}
+.start:has(.back) {
+  min-width: max-content;
+}
+.back {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--hero-ink);
+  font-weight: 800;
+  font-size: 13px;
+  text-decoration: none;
+}
+.lead {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hero-muted);
+}
+.big {
+  margin: 4px 0 0;
+  font-family: var(--disp);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+@media print {
+  .hero {
+    background: none;
+    color: #000;
+    margin: 0 0 12px;
+    padding: 0;
+  }
+  .hero :is(p, a) {
+    color: #000;
+  }
+  .hero button {
+    display: none;
+  }
+}

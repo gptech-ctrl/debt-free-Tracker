@@ -1,4 +1,6 @@
 /** Calendar export (.ics) built in the browser (§13.2). */
+import type { BillInput } from './calendar.ts';
+import { billDue } from './recurring.ts';
 import { amort } from './loans.ts';
 import { dueOn, parseDate, type ISODate } from './dates.ts';
 import { debtRate, dueInfo, isActive, isLump, type Debt } from './debts.ts';
@@ -35,12 +37,31 @@ function monthsLeft(d: Debt): number {
   return 24;
 }
 
+/** A day 29 to 31 as a rule that uses the month's last day when it is shorter (a plain
+ * BYMONTHDAY=31 skips those months altogether). */
+const lastOr = (day: number) =>
+  `BYMONTHDAY=${Array.from({ length: day - 27 }, (_, i) => 28 + i).join(',')};BYSETPOS=-1`;
+
 export function icsEvents(
   debts: readonly Debt[],
   investments: readonly Investment[],
   today: Date,
+  bills: readonly BillInput[] = [],
 ): Event[] {
   const ev: Event[] = [];
+  for (const b of bills) {
+    const next = billDue(b.start_date, b.every_months, b.paid_count);
+    const day = parseDate(b.start_date)!.getDate();
+    ev.push({
+      uid: `bill-${b.id}`,
+      start: parseDate(next)!,
+      summary: b.name,
+      rrule:
+        day > 28
+          ? `FREQ=MONTHLY;INTERVAL=${b.every_months};${lastOr(day)};COUNT=24`
+          : `FREQ=MONTHLY;INTERVAL=${b.every_months};COUNT=24`,
+    });
+  }
   for (const d of debts) {
     if (!isActive(d) || d.type === 'lent') continue;
     if (isLump(d.type)) {
@@ -54,7 +75,7 @@ export function icsEvents(
         uid: `debt-${d.id}`,
         start,
         summary: d.name,
-        rrule: `FREQ=MONTHLY;BYMONTHDAY=${d.dueDay};COUNT=${monthsLeft(d)}`,
+        rrule: `FREQ=MONTHLY;${d.dueDay > 28 ? lastOr(d.dueDay) : `BYMONTHDAY=${d.dueDay}`};COUNT=${monthsLeft(d)}`,
       });
     }
     const ren = d.type === 'gold' ? parseDate(d.renewalDate) : null;
@@ -65,12 +86,13 @@ export function icsEvents(
     if (!s?.next) continue;
     const step = FREQ_STEP[x.freq] ?? 0;
     const left = s.ongoing ? 24 : Math.max(1, s.count - s.paidCount);
+    const day = parseDate(x.startDate)?.getDate() ?? s.next.getDate();
     const rrule =
       s.once || !step
         ? undefined
         : step === 12
           ? `FREQ=YEARLY;COUNT=${left}`
-          : `FREQ=MONTHLY;INTERVAL=${step};COUNT=${left}`;
+          : `FREQ=MONTHLY;INTERVAL=${step};${day > 28 ? `${lastOr(day)};` : ''}COUNT=${left}`;
     ev.push({ uid: `investment-${x.id}`, start: s.next, summary: x.name, rrule });
   }
   return ev;
@@ -83,6 +105,7 @@ export function buildIcs(
   daysBefore: number,
   today: Date,
   stamp: ISODate = '20260101',
+  bills: readonly BillInput[] = [],
 ): string {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -91,7 +114,7 @@ export function buildIcs(
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
-  for (const e of icsEvents(debts, investments, today)) {
+  for (const e of icsEvents(debts, investments, today, bills)) {
     lines.push(
       'BEGIN:VEVENT',
       `UID:${e.uid}@debt-free-tracker`,

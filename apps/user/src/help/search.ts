@@ -55,8 +55,10 @@ export const GUIDE_IDS = [
 ] as const;
 export type GuideId = (typeof GUIDE_IDS)[number];
 
-export function guideForPath(path: string): GuideId {
-  return SCREEN_GUIDES.find(([re]) => re.test(path))?.[1] ?? 'home';
+/** The guide for a screen, or null when it has none ("?" then opens Help itself). */
+export function guideForPath(path: string): GuideId | null {
+  if (path === '/' || path === '/due') return 'home';
+  return SCREEN_GUIDES.find(([re]) => re.test(path))?.[1] ?? null;
 }
 
 const words = (s: string) =>

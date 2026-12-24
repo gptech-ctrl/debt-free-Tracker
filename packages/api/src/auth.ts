@@ -15,6 +15,7 @@ export type AuthErrorKey =
   | 'err_pw_weak'
   | 'fp_bad_code'
   | 'err_noacc'
+  | 'err_reset_email'
   | 'err_network'
   | 'err_generic'
   | 'fp_none'
@@ -87,21 +88,10 @@ export function authError(err: unknown, fallback: AuthErrorKey = 'err_generic'):
 const fail = (error: AuthErrorKey, vars?: Record<string, number | string>): AuthFailure =>
   vars ? { ok: false, error, vars } : { ok: false, error };
 
-/**
- * Email or mobile → email, for "Forgot password". Mobile numbers go through
- * email_for_reset, which is tightly rate-limited (security audit, Dec 2026).
- */
-export async function resolveIdentifier(
-  client: DftClient,
-  identifier: string,
-): Promise<AuthResult<{ email: string }>> {
+/** The email for "Forgot password". By email only: a mobile number would give an email away. */
+export function resolveIdentifier(identifier: string): AuthResult<{ email: string }> {
   const id = parseIdentifier(identifier);
-  if (!id) return fail('err_noacc');
-  if (id.kind === 'email') return { ok: true, email: id.value };
-  const { data, error } = await client.rpc('email_for_reset', { p_phone: id.value });
-  if (error) return authError(error);
-  if (!data) return fail('err_noacc');
-  return { ok: true, email: data };
+  return id?.kind === 'email' ? { ok: true, email: id.value } : fail('err_reset_email');
 }
 
 export interface SignInInput {
@@ -333,6 +323,13 @@ export const SCREENS = [
   'data',
   'reminders',
   'business',
+  'spend',
+  'report',
+  'money_date',
+  'bills',
+  'notifications',
+  'learn',
+  'tools',
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
@@ -340,6 +337,7 @@ export type Screen = (typeof SCREENS)[number];
 export function screenForPath(path: string): Screen | null {
   const p = path.replace(/\/+$/, '') || '/';
   if (p === '/') return 'home';
+  if (p === '/money-date') return 'money_date';
   const [a, b] = p.slice(1).split('/');
   if (a === 'debts')
     return b === 'plan'

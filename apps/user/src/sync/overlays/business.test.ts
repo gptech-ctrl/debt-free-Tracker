@@ -44,6 +44,7 @@ const server: ProjectRecord[] = [
         created_by: 'a',
         is_sample: false,
         locked_at: null,
+        gst_on: false,
         ...st,
       },
       partners: [
@@ -97,6 +98,7 @@ const server: ProjectRecord[] = [
       ],
       payments: [],
       payouts: [],
+      capital: [],
       invoices: [],
       activity: [],
       business: null,
@@ -225,6 +227,14 @@ describe('business overlay', () => {
     expect(note(twice(noted, save(false, { note: null })))).toBeNull();
   });
 
+  it('an order deleted offline lets go of its expenses', () => {
+    const linked = server.map((p) => ({
+      ...p,
+      expenses: [{ id: 'e9', order_id: 'o1', amount: 10, pays: [], category: 'other' }],
+    })) as unknown as ProjectRecord[];
+    const out = applyBizOp(linked, op('biz.order.delete', { id: 'o1', projectId: 'p1' }));
+    expect(out[0]!.expenses.map((e) => e.order_id)).toEqual([null]);
+  });
   it('biz.order.save replaces the lines', () => {
     const o = op('biz.order.save', {
       id: 'o1',
@@ -379,6 +389,7 @@ describe('business details version', () => {
 
 describe('profit income overlay', () => {
   const inc: IncomeRow = {
+    salary: false,
     id: 'i1',
     user_id: 'a',
     amount: 100,

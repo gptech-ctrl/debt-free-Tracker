@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -90,6 +91,7 @@ test('investments and goals with sample data, add and mark paid', async ({ page 
   // Savings and net worth sit with the totals on Debts now. Moved to in the app: a reload within
   // the cache's 1 s write delay would bring back the data from before the sample, still fresh.
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Debts' }).click();
+  await allDebts(page);
   await expect(page.getByText('Saved and invested')).toBeVisible();
   expect(sb.rows('investments')).toHaveLength(9);
   expect(sb.rows('goals')).toHaveLength(5);

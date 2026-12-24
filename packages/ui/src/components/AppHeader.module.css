@@ -28,7 +28,7 @@
 .brand:is(a) {
   color: inherit;
   text-decoration: none;
-  border-radius: var(--radius-sm, 8px);
+  border-radius: var(--radius-sm);
 }
 .brand:is(a):focus-visible {
   outline: 2px solid var(--blue);
@@ -159,5 +159,17 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+}
+
+/* Phones: each screen's hero replaces the header; the tab bar it holds stays. */
+@media (max-width: 760px) {
+  .heroed {
+    position: static;
+    background: none;
+    border: 0;
+  }
+  .heroed .bar {
+    display: none;
   }
 }

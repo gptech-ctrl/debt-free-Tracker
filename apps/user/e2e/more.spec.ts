@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -59,7 +60,7 @@ test('with Business switched off the bar has five tabs', async ({ page }) => {
 
 test('the avatar opens More with the profile card', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   await expect(page).toHaveURL(/\/more$/);
   await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
   const card = more(page).getByRole('link', { name: /Asha Menon/ });

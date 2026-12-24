@@ -109,7 +109,7 @@ export type Measure = (s: string, size: number, weight: number, font: 'serif' | 
 export const A4 = { w: 595, h: 842 } as const;
 const M = 44;
 const BOTTOM = A4.h - 40;
-const INK = '#14110f';
+const INK = '#0a1233';
 const MUTE = '#5d5a66';
 const LINE = '#e4e4ea';
 const STAMP: Record<Exclude<Stamp, 'none'>, [string, string]> = {
@@ -351,7 +351,7 @@ export function layoutInvoice(
           size: 18,
           font: 'serif',
           italic: true,
-          color: '#33348a',
+          color: INK,
           align: 'center',
         });
       ops.push({

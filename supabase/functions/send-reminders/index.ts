@@ -14,6 +14,7 @@ import {
   isDebitCard,
   toLocalISODate,
 } from '../_shared/core/index.ts';
+import { emptyTrash } from '../_shared/trash.ts';
 import en from '../_shared/i18n/en.json' with { type: 'json' };
 import ml from '../_shared/i18n/ml.json' with { type: 'json' };
 import { handle, type BillsData, type Deps } from './handler.ts';
@@ -49,6 +50,7 @@ async function allRows<T>(
 }
 
 const deps: Deps = {
+  emptyTrash: () => emptyTrash(admin),
   async userFromJwt(jwt) {
     const { data } = await admin.auth.getUser(jwt);
     return data.user?.id ?? null;
@@ -138,7 +140,7 @@ const deps: Deps = {
       allRows((a, b) =>
         admin.from('recurring_bills').select('*').in(col, ids).order('id').range(a, b),
       );
-    const [d, dp, i, ip, g, e, ct, te, tp, mine, rb] = await Promise.all([
+    const [d, dp, i, ip, g, e, ct, te, tp, mine, rb, rn, vh] = await Promise.all([
       admin.from('debts').select('*').eq('user_id', userId),
       admin.from('debt_payments').select('*').eq('user_id', userId),
       admin.from('investments').select('*').eq('user_id', userId),
@@ -154,6 +156,8 @@ const deps: Deps = {
       admin.from('tab_payments').select('tab_id, amount').eq('user_id', userId),
       admin.from('bpt_partners').select('project_id').eq('user_id', userId),
       billsOf('user_id', [userId]),
+      admin.from('renewals').select('*').eq('user_id', userId),
+      admin.from('vehicles').select('id, nickname').eq('user_id', userId),
     ]);
     // Open shop tabs with money still due.
     const paise = (n: unknown) => Math.round(Number(n) * 100);
@@ -224,6 +228,17 @@ const deps: Deps = {
       tabs: { total: tabsTotal / 100, count: tabsCount },
       bills: { ...bills, total: bills.total / 100 },
       unpaidBills: rb.filter((b) => !b.project_id),
+      renewals: (rn.data ?? []).map((r) => ({
+        id: r.id,
+        name:
+          (vh.data ?? []).find((v) => v.id === r.vehicle_id)?.nickname ??
+          r.name ??
+          r.provider ??
+          '',
+        doc: r.type,
+        expires: r.expires_on,
+        url: r.vehicle_id ? `/garage/${r.vehicle_id}` : '/policies',
+      })),
       recurring: rb.map((b) => ({
         id: b.id,
         name: b.name,

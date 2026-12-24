@@ -93,8 +93,9 @@ export interface ReportProjectInput {
   rule: BizRule;
   partners: (BizPartner & { key: string; name: string })[];
   expenses: (BizExpense & { date: ISODate })[];
-  payments: { amount: number; date: ISODate }[];
-  orders: { total: number; date: ISODate; cancelled: boolean }[];
+  /** `tax`: the GST inside the money received, and on top of an order's total. */
+  payments: { amount: number; date: ISODate; tax?: number }[];
+  orders: { total: number; date: ISODate; cancelled: boolean; tax?: number }[];
 }
 export interface ReportRow {
   id: string;
@@ -108,6 +109,8 @@ export interface ReportRow {
   income: number;
   expense: number;
   profit: number;
+  /** GST collected less GST paid on this period's money: what is owed to the government. */
+  gst: number;
   toPay: number;
   /** The picked people's share of this period's profit; null for all partners. */
   share: number | null;
@@ -118,6 +121,7 @@ export interface ReportTotals {
   income: number;
   expense: number;
   profit: number;
+  gst: number;
   toPay: number;
   share: number | null;
 }
@@ -151,8 +155,11 @@ export function bizReport(
     const income = pays.reduce((a, x) => a + paise(x.amount), 0);
     const expense = bills.reduce((a, e) => a + paise(e.amount), 0);
     const toPay = bills.reduce((a, e) => a + Math.max(0, paise(e.amount) - paise(billPaid(e))), 0);
-    const billed = orders.reduce((a, o) => a + paise(o.total), 0);
-    const profit = (income - expense) / 100;
+    const billed = orders.reduce((a, o) => a + paise(o.total) + paise(o.tax ?? 0), 0);
+    const gst =
+      pays.reduce((a, x) => a + paise(x.tax ?? 0), 0) -
+      bills.reduce((a, e) => a + paise(e.gst ?? 0), 0);
+    const profit = (income - expense - gst) / 100;
     let share: number | null = null;
     if (keys !== 'all') {
       const shares = profitShares(profit, p.partners, p.rule);
@@ -174,11 +181,12 @@ export function bizReport(
       income: income / 100,
       expense: expense / 100,
       profit,
+      gst: gst / 100,
       toPay: toPay / 100,
       share,
     });
   }
-  const tot = (k: 'billed' | 'income' | 'expense' | 'profit' | 'toPay') =>
+  const tot = (k: 'billed' | 'income' | 'expense' | 'profit' | 'gst' | 'toPay') =>
     rows.reduce((a, r) => a + paise(r[k]), 0) / 100;
   return {
     rows,
@@ -189,6 +197,7 @@ export function bizReport(
       income: tot('income'),
       expense: tot('expense'),
       profit: tot('profit'),
+      gst: tot('gst'),
       toPay: tot('toPay'),
       share: keys === 'all' ? null : rows.reduce((a, r) => a + paise(r.share ?? 0), 0) / 100,
     },

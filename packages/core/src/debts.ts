@@ -273,22 +273,29 @@ export interface MonthSummary {
   paidThisMonth: number;
   stillDue: number;
   totalOwed: number;
+  /** Money lent that is overdue, due or collected this month; in none of the totals above. */
+  lent: MonthRow[];
 }
 
 /** Home's monthly summary (§7.1). */
 export function monthSummary(debts: readonly Debt[], today: Date): MonthSummary {
   const owed = owedDebts(debts);
-  const rows: MonthRow[] = [];
-  for (const debt of owed) {
-    const info = dueInfo(debt, today);
-    if (
-      info.status === 'overdue' ||
-      (info.status === 'paid' && sameMonth(info.paidCycle, today)) ||
-      (info.status === 'upcoming' && sameMonth(info.due, today))
-    )
-      rows.push({ debt, info });
-  }
+  const thisMonth = (list: readonly Debt[]) => {
+    const out: MonthRow[] = [];
+    for (const debt of list) {
+      const info = dueInfo(debt, today);
+      if (
+        info.status === 'overdue' ||
+        (info.status === 'paid' && sameMonth(info.paidCycle, today)) ||
+        (info.status === 'upcoming' && sameMonth(info.due, today))
+      )
+        out.push({ debt, info });
+    }
+    return out;
+  };
+  const rows = thisMonth(owed);
   return {
+    lent: thisMonth(lentDebts(debts)),
     rows,
     paidThisMonth: rows.reduce((s, r) => s + (r.info.status === 'paid' ? r.info.paidAmount : 0), 0),
     stillDue: rows.reduce((s, r) => s + (r.info.status !== 'paid' ? r.info.amount : 0), 0),

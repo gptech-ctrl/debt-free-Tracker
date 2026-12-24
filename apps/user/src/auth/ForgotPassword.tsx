@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { checkNewPassword, maskEmail } from '@dft/core';
 import { resetWithEmailCode, resolveIdentifier, sendResetCode } from '@dft/api';
@@ -21,7 +21,7 @@ type Step = 'id' | 'email';
  */
 export function ForgotPassword() {
   const { t } = useI18n();
-  const { features } = useAuth();
+  const { features, status } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const [step, setStep] = useState<Step>('id');
@@ -31,6 +31,7 @@ export function ForgotPassword() {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const captcha = useRef<TurnstileHandle>(null);
   const err = useFormError();
@@ -42,6 +43,14 @@ export function ForgotPassword() {
       </Link>
     </p>
   );
+
+  // Go to sign-in only once signed out again, or the signed-in guard would send us Home and the
+  // "Password changed" message would be lost. The marker goes with the screen.
+  useEffect(() => {
+    if (done && status === 'signedOut')
+      nav('/signin', { replace: true, state: { info: 'fp_done' } });
+  }, [done, status, nav]);
+  useEffect(() => () => flow.clear(), []);
 
   if (!features.otp)
     return (
@@ -58,7 +67,7 @@ export function ForgotPassword() {
     if (!identifier.trim()) return err.set(t('fx_id'), 'id');
     if (captchaRequired() && !token) return err.set(t('err_captcha'));
     setBusy(true);
-    const r = await resolveIdentifier(supabase, identifier);
+    const r = resolveIdentifier(identifier);
     if (!r.ok) {
       setBusy(false);
       return err.fromFailure(r);
@@ -102,10 +111,12 @@ export function ForgotPassword() {
     // Verifying the code briefly signs the user in; keep this screen until we sign out again.
     flow.set('resetting');
     const r = await resetWithEmailCode(supabase, email, code, pw);
-    flow.clear();
     setBusy(false);
-    if (!r.ok) return err.fromFailure(r);
-    nav('/signin', { replace: true, state: { info: 'fp_done' } });
+    if (!r.ok) {
+      flow.clear();
+      return err.fromFailure(r);
+    }
+    setDone(true);
   }
 
   if (step === 'id')
@@ -115,7 +126,7 @@ export function ForgotPassword() {
         <p className={styles.lead}>{t('fp_p')}</p>
         <FormError>{err.error}</FormError>
         <form className={styles.form} onSubmit={findAccount} noValidate>
-          <Field label={t('au_id')} error={err.at('id')}>
+          <Field label={t('au_email')} error={err.at('id')}>
             <input
               name="id"
               type="text"

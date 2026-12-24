@@ -7,6 +7,7 @@ import {
   partnerUsed,
   plumCakeSample,
   projectFromRows,
+  capitalRows,
   saveOrder,
   saveProduct,
   type ProjectRows,
@@ -229,6 +230,51 @@ describe('projectFromRows', () => {
       businessAt: 'v3',
       business: { name: 'Anu Bakes' },
     });
+  });
+});
+
+describe('a GST project', () => {
+  const invoiced = (gst_on: boolean) => {
+    const r = rows();
+    const o = r.orders[0]!;
+    const goods = r.lines.filter((l) => l.order_id === o.id);
+    return projectFromRows(
+      {
+        ...r,
+        project: { ...r.project, gst_on },
+        invoices: [
+          {
+            id: 'i',
+            order_id: o.id,
+            kind: 'invoice',
+            replaced_by: null,
+            created_at: '2026-12-01',
+            date: '2026-12-01',
+            items: goods.map((l) => ({ name: l.name, qty: l.qty, price: l.unit_price })),
+            taxPct: 18,
+            show: { tax: true },
+          },
+        ] as unknown as ProjectRows['invoices'],
+      },
+      ANU,
+    );
+  };
+  it('the customer owes the invoice tax too, and can be recorded as paying it', () => {
+    const plain = invoiced(false);
+    const gst = invoiced(true);
+    const o = (p: typeof plain) => p.orders.find((x) => x.invoices.length)!;
+    const tax = o(gst).invoice!.tax;
+    expect(tax).toBeGreaterThan(0);
+    expect(o(plain).payable).toBe(o(plain).total);
+    expect(o(gst).payable).toBeCloseTo(o(gst).total + tax, 2);
+    expect(o(gst).due).toBeCloseTo(o(gst).payable - o(gst).paid, 2);
+  });
+});
+
+describe('capitalRows', () => {
+  it('treats a missing table as none, and passes other failures on', () => {
+    expect(capitalRows({ data: null, error: { code: 'PGRST205' } })).toEqual([]);
+    expect(() => capitalRows({ data: null, error: { code: '57014', message: 'slow' } })).toThrow();
   });
 });
 

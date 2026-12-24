@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -24,7 +25,7 @@ test('reminder settings, push fallback and calendar export', async ({ page }) =>
   await page.getByLabel('Email or mobile number').fill('asha@example.com');
   await page.getByLabel('Password', { exact: true }).fill(PW);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await page
     .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Reminders' })

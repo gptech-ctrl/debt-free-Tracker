@@ -17,3 +17,4 @@ supabase/.temp/
 dist-e2e/
 **/dist-demo/
 **/dist-pages/
+apps/user/public/ocr/

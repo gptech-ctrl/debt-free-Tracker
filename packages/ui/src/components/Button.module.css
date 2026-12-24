@@ -2,11 +2,11 @@
   min-height: 48px;
   padding: 0 20px;
   border-radius: 999px;
-  border: 1.5px solid var(--line);
-  background: transparent;
+  border: 1.5px solid transparent;
+  background: var(--surf2);
   color: var(--ink);
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,6 +38,8 @@
   background: var(--acc);
   border-color: var(--acc);
   color: var(--acc-ink);
+  min-height: 52px;
+  font-size: 16px;
   font-weight: 700;
 }
 .primary:hover {
@@ -50,7 +52,8 @@
   font-size: 14px;
 }
 .danger {
-  color: var(--red);
+  background: var(--late-soft);
+  color: var(--late);
 }
 .armed,
 .armed:hover {
@@ -105,4 +108,8 @@
 .deleteLink:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.primary.sm {
+  min-height: 44px;
+  font-size: 14px;
 }

@@ -58,7 +58,7 @@ export function ForgotPassword() {
     if (!identifier.trim()) return err.set(t('fx_id'), 'id');
     if (captchaRequired() && !token) return err.set(t('err_captcha'));
     setBusy(true);
-    const r = await resolveIdentifier(supabase, identifier);
+    const r = resolveIdentifier(identifier);
     if (!r.ok) {
       setBusy(false);
       return err.fromFailure(r);
@@ -115,7 +115,7 @@ export function ForgotPassword() {
         <p className={styles.lead}>{t('fp_p')}</p>
         <FormError>{err.error}</FormError>
         <form className={styles.form} onSubmit={findAccount} noValidate>
-          <Field label={t('au_id')} error={err.at('id')}>
+          <Field label={t('au_email')} error={err.at('id')}>
             <input
               name="id"
               type="text"

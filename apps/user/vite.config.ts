@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { staticHostHtml } from './vite-static-host';
 import { preloadAppChunk } from './vite-preload-app';
+import { ocrFiles } from './vite-ocr';
+import { appConfig } from '../../app.config';
 
 // "demo" and "pages" (GitHub Pages) are static folders with relative paths and #/ routes,
 // with the admin app under ./admin/. "pages" uses the real backend; "demo" runs in the browser.
@@ -13,6 +15,7 @@ export default defineConfig(({ mode }) => ({
   build: OUT[mode] ? { outDir: OUT[mode], emptyOutDir: true } : {},
   plugins: [
     react(),
+    ocrFiles(),
     mode === 'pages' && staticHostHtml(),
     preloadAppChunk(),
     mode !== 'demo' &&
@@ -24,10 +27,10 @@ export default defineConfig(({ mode }) => ({
         registerType: 'prompt',
         manifest: {
           id: mode === 'pages' ? './' : '/',
-          name: 'Debt-Free Tracker',
-          short_name: 'Debt-Free',
-          theme_color: '#0a1233',
-          background_color: '#0a1233',
+          name: appConfig.name,
+          short_name: appConfig.shortName,
+          theme_color: appConfig.themeColor,
+          background_color: appConfig.backgroundColor,
           display: 'standalone',
           start_url: mode === 'pages' ? './' : '/',
           scope: mode === 'pages' ? './' : '/',
@@ -40,7 +43,8 @@ export default defineConfig(({ mode }) => ({
           ],
         },
         // Fonts are cached when first used (sw.ts), not all 40 up front (most are other alphabets).
-        injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg}'] },
+        // The text reader is big and only needed for scanning: cached on first use (sw.ts).
+        injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg}'], globIgnores: ['ocr/**'] },
         devOptions: { enabled: false },
       }),
   ],

@@ -1,12 +1,18 @@
+import { ScanButton } from '../scan/ScanButton';
+import { AccountSelect } from '../accounts/AccountSelect';
+import { useAccountPick } from '../accounts/data';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  formatDayMonth,
+  parseLocalISODate,
   formatDate,
   orderTotal,
   parseIdentifier,
   startOfDay,
   toLocalISODate,
   type OrderStatus,
+  readBill,
 } from '@dft/core';
 import {
   BIZ_CATS,
@@ -25,6 +31,7 @@ import {
   type BizCategory,
   type PartnerDraft,
   type PayMode,
+  type CapitalDraft,
   type ProjectDraft,
   type ProjectRecord,
 } from '@dft/api';
@@ -53,6 +60,9 @@ import { bizErrorKey, partnerName, useBizActions, useProjects } from './data';
 import { billEditPlan, type BillPick } from './billEdit';
 import { C, useBizSheets, useYou, type BizSheet } from './hooks';
 import { shrinkPhoto } from './images';
+import type { VehicleSub } from '@dft/core';
+import { useGarage, useGarageActions } from '../garage/data';
+import { VehicleSelect } from '../garage/VehicleSelect';
 import { newId } from '../sync/ids';
 import { useLocalBlobUrl, useSync } from '../sync/SyncProvider';
 import dstyles from '../debts/debts.module.css';
@@ -110,6 +120,8 @@ function Host({ sheet, onClose }: { sheet: BizSheet; onClose: () => void }) {
           onClose={onClose}
         />
       );
+    case 'capital':
+      return <CapitalForm key={sheet.id ?? 'new'} p={p} id={sheet.id} onClose={onClose} />;
     case 'payout':
       return (
         <PayoutForm key={sheet.id ?? 'new'} p={p} id={sheet.id} pre={sheet.pre} onClose={onClose} />
@@ -597,7 +609,7 @@ function BillPayList({ p, e }: { p: ProjectRecord; e: BillRecord }) {
 
 /** Add and Edit expense: one form. In Edit the Paid? chips start at the bill's status. */
 function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const act = useBizActions();
   const toast = useToast();
   const { open } = useBizSheets();
@@ -611,6 +623,8 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
   const [date, setDate] = useState(e?.spent_on ?? today());
   const [cat, setCat] = useState<BizCategory>((e?.category as BizCategory) ?? 'materials');
   const [note, setNote] = useState(e?.note ?? '');
+  const [order, setOrder] = useState(e?.order_id ?? '');
+  const [gst, setGst] = useState(e?.gst == null ? '' : String(e.gst));
   const [supplier, setSupplier] = useState(e?.supplier ?? '');
   const [due, setDue] = useState(e?.due_date ?? '');
   const [paid, setPaid] = useState<PaidChoice>(
@@ -622,6 +636,12 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
   const [personal, setPersonal] = useState(e?.is_personal ?? false);
   const [receipt, setReceipt] = useState<string | null>(e?.receipt_path ?? null);
   const [start] = useState(() => (e ? act.startOf(e.id, e.updated_at) : null));
+  const account = useAccountPick(true, p.id, one?.id);
+  const tagged = useGarage().data?.tagged.find((x) => x.source_id === e?.id);
+  const tagVehicle = useGarageActions().tag;
+  const [vehicle, setVehicle] = useState<{ id: string; sub: VehicleSub | '' } | null>(null);
+  const vehicleId = vehicle?.id ?? tagged?.vehicle_id ?? '';
+  const vehicleSub = vehicle?.sub ?? tagged?.sub ?? '';
   // The one payment that moves with the bill is clash-checked from where it was now.
   const [payStart] = useState(() => (one ? act.startOf(one.id, one.updated_at) : null));
   // A receipt waiting to upload, or one opened before, opens from this phone.
@@ -650,6 +670,17 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
     if (bad?.field === 'paid') setBad(null);
   }
 
+  function scanned(text: string) {
+    const b = readBill(text);
+    if (b.amount) setAmount((v) => v || String(b.amount));
+    if (b.merchant) {
+      setTitle((v) => v || b.merchant!);
+      setSupplier((v) => v || b.merchant!);
+    }
+    if (b.date) setDate((v) => (v === today() ? b.date! : v));
+    return !!(b.amount || b.date);
+  }
+
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     const A = num(amount);
@@ -668,7 +699,9 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             }
           : cat === 'other' && !note.trim()
             ? { field: 'note', msg: t('oth_err') }
-            : null;
+            : p.row.gst_on && gst.trim() && !(num(gst) >= 0 && num(gst) <= A)
+              ? { field: 'gst', msg: t('bz_err_gst') }
+              : null;
     setBad(b);
     if (b) {
       if (b.field !== 'paid') return focusField(formRef.current, b.field);
@@ -693,6 +726,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             date: mine?.paid_on ?? (many ? today() : date),
           }
         : null;
+    const G = num(gst);
     setBusy(true);
     const draft = {
       title,
@@ -705,8 +739,29 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
       due: choice === 'full' ? null : due || null,
       pay,
       note: cat === 'other' ? note : null,
+      // Sent only when there is something to set or clear, so older data saves as before.
+      ...(order || e?.order_id
+        ? { orderId: p.orders.some((o) => o.id === order) ? order : null }
+        : {}),
+      ...(p.row.gst_on ? { gst: gst.trim() ? G : null } : {}),
     };
-    const ok = await act.saveExpense(p, e, draft, { file, start, payStart });
+    const billId = e?.id ?? newId();
+    const ok = await act.saveExpense(p, e, draft, { file, start, payStart, id: billId });
+    // Sent again when already tagged, so the vehicle's costs follow a changed amount.
+    if (ok && (vehicle ? vehicleId || tagged : tagged))
+      await tagVehicle(
+        {
+          source: 'bpt_expenses',
+          source_id: billId,
+          vehicle_id: vehicleId || null,
+          sub: vehicleSub || null,
+          amount: A,
+          date,
+        },
+        title,
+      );
+    const payId = typeof ok === 'string' ? ok : plan.pay ? mine?.id : undefined;
+    if (ok && payId) await account.save('bpt_expense_payments', payId, title, paidBy === p.me);
     setBusy(false);
     if (!ok) return;
     forgetOld();
@@ -737,6 +792,7 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
       title={t(e ? 'bz_edit_exp' : 'bz_add_exp')}
       closeLabel={t('close')}
     >
+      {!e && <ScanButton onText={scanned} />}
       <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
           <Field
@@ -781,6 +837,36 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
             />
           </Field>
         </FieldGrid>
+        <FieldGrid>
+          {p.orders.length > 0 && (
+            <Field label={t('bz_for_order')} className={dstyles.wide}>
+              <select value={order} onChange={(x) => setOrder(x.target.value)}>
+                <option value="">—</option>
+                {p.orders
+                  .filter((o) => o.status !== 'cancelled' || o.id === order)
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.customer_name} · {formatDayMonth(parseLocalISODate(o.order_date), lang)} ·{' '}
+                      {formatMoney(o.payable)}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
+          {p.row.gst_on && (
+            <Field label={t('bz_gst_amount')} error={bad?.field === 'gst' ? bad.msg : undefined}>
+              <input
+                name="gst"
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                value={gst}
+                onChange={(x) => setGst(x.target.value)}
+              />
+            </Field>
+          )}
+        </FieldGrid>
         <div className={styles.label}>{t('bz_cat')}</div>
         <ChipGroup
           label={t('bz_cat')}
@@ -798,6 +884,13 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
         )}
         <div className={styles.switchRow}>
           <span>{t('bz_personal')}</span>
+          <FieldGrid>
+            <VehicleSelect
+              vehicleId={vehicleId}
+              sub={vehicleSub}
+              onChange={(id, sub) => setVehicle({ id, sub })}
+            />
+          </FieldGrid>
           <Switch checked={personal} onChange={setPersonal} label={t('bz_personal')} />
         </div>
         {e && (
@@ -873,6 +966,9 @@ function ExpenseForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
               disabled={locked}
             />
             <ModePick value={mode} onChange={setMode} disabled={locked} />
+            {paidBy === p.me && !locked && (
+              <AccountSelect pick={account} label={t('ac_paid_from')} />
+            )}
           </FieldGrid>
         )}
         {choice !== 'full' && (
@@ -968,6 +1064,7 @@ function PayBillForm({
   const [date, setDate] = useState(x?.paid_on ?? today());
   const [mode, setMode] = useState<PayMode | null>((x?.mode as PayMode | null) ?? null);
   const [start] = useState(() => (x ? act.startOf(x.id, x.updated_at) : null));
+  const account = useAccountPick(true, p.id, x?.id);
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -993,9 +1090,10 @@ function PayBillForm({
     if (msg) return focusField(formRef.current, 'amount');
     setBusy(true);
     const draft = { amount: A, paidBy: by, mode, date };
-    const ok = await (x
-      ? act.updateBillPayment(p, bill, x, draft, start)
-      : act.payBill(p, bill, draft));
+    const ok = x
+      ? (await act.updateBillPayment(p, bill, x, draft, start)) && x.id
+      : await act.payBill(p, bill, draft);
+    if (ok) await account.save('bpt_expense_payments', ok, bill.title, by === p.me);
     setBusy(false);
     if (ok) onClose();
   }
@@ -1049,6 +1147,7 @@ function PayBillForm({
             <input type="date" value={date} onChange={(v) => setDate(v.target.value || today())} />
           </Field>
           <ModePick value={mode} onChange={setMode} />
+          {by === p.me && <AccountSelect pick={account} label={t('ac_paid_from')} />}
         </FieldGrid>
         <FormActions
           primary={t(x ? 'save_changes' : 'bl_save_pay')}
@@ -1084,9 +1183,9 @@ function ProductForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClos
     ev.preventDefault();
     const P = num(price);
     const b = !name.trim()
-      ? { field: 'name', msg: t('bz_err_title') }
+      ? { field: 'name', msg: t('bz_err_pname') }
       : !(P >= 0)
-        ? { field: 'price', msg: t('bz_err_amount') }
+        ? { field: 'price', msg: t('bz_err_rate') }
         : null;
     setBad(b);
     if (b) return focusField(formRef.current, b.field);
@@ -1545,6 +1644,7 @@ function PaymentForm({
   const o = p.orders.find((x) => x.id === orderId);
   const x = id ? p.payments.find((y) => y.id === id) : undefined;
   const [start] = useState(() => (x ? act.startOf(x.id, x.updated_at) : null));
+  const account = useAccountPick(true, p.id, x?.id);
   const [amount, setAmount] = useState(x ? String(x.amount) : o && o.due > 0 ? String(o.due) : '');
   const [date, setDate] = useState(x?.paid_on ?? today());
   const [by, setBy] = useState(x?.received_by ?? p.me ?? p.partners[0]!.id);
@@ -1557,7 +1657,7 @@ function PaymentForm({
   const customer = o.customer_name;
   // In Edit this payment counts as not received yet.
   const paidBefore = Math.round((o.paid - (x?.amount ?? 0)) * 100) / 100;
-  const left = Math.max(0, Math.round((o.total - paidBefore) * 100) / 100);
+  const left = Math.max(0, Math.round((o.payable - paidBefore) * 100) / 100);
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     const A = num(amount);
@@ -1579,6 +1679,7 @@ function PaymentForm({
       customer,
       start,
     );
+    if (ok) await account.save('bpt_payments', ok, customer, by === p.me);
     setBusy(false);
     if (ok) onClose();
   }
@@ -1591,7 +1692,7 @@ function PaymentForm({
     >
       <p className="muted small" style={{ margin: '-8px 0 12px' }}>
         {o.customer_name} ·{' '}
-        {t('bz_recv_of', { paid: formatMoney(paidBefore), total: formatMoney(o.total) })}
+        {t('bz_recv_of', { paid: formatMoney(paidBefore), total: formatMoney(o.payable) })}
       </p>
       <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
@@ -1621,6 +1722,7 @@ function PaymentForm({
             hint={t('bz_recv_by_hint')}
           />
           <ModePick value={mode} onChange={setMode} />
+          {by === p.me && <AccountSelect pick={account} label={t('ac_received_in')} />}
         </FieldGrid>
         <FormActions
           primary={t(x ? 'save_changes' : 'bz_save_pay')}
@@ -1731,6 +1833,94 @@ function PayoutForm({
           primary={t(x ? 'save_changes' : 'bz_save_payout')}
           busy={busy}
           onDelete={x ? () => void act.deletePayout(p, x).then((ok) => ok && onClose()) : undefined}
+          deleteLabel={t('del')}
+          confirmLabel={t('del_sure')}
+        />
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- capital + drawings
+function CapitalForm({ p, id, onClose }: { p: ProjectRecord; id?: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const act = useBizActions();
+  const x = id ? (p.capital ?? []).find((y) => y.id === id) : undefined;
+  const [start] = useState(() => (x ? act.startOf(x.id, x.updated_at) : null));
+  const [kind, setKind] = useState<CapitalDraft['kind']>(
+    (x?.kind as CapitalDraft['kind']) ?? 'capital',
+  );
+  const [partner, setPartner] = useState(x?.partner_id ?? p.me ?? p.partners[0]!.id);
+  const [amount, setAmount] = useState(x ? String(x.amount) : '');
+  const [date, setDate] = useState(x?.entry_date ?? today());
+  const [mode, setMode] = useState<PayMode | null>((x?.mode as PayMode | null) ?? null);
+  const [note, setNote] = useState(x?.note ?? '');
+  const [bad, setBad] = useState('');
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  if (id && !x) return null;
+  async function submit(ev: FormEvent) {
+    ev.preventDefault();
+    const A = num(amount);
+    if (!(A > 0)) {
+      setBad(t('bz_err_amount'));
+      return focusField(formRef.current, 'amount');
+    }
+    setBusy(true);
+    const draft = { partnerId: partner, kind, amount: A, date, mode, note };
+    const ok = await act.saveCapital(p, x, draft, start);
+    setBusy(false);
+    if (ok) onClose();
+  }
+  return (
+    <Sheet open onClose={onClose} title={t('bz_capital_h')} closeLabel={t('close')}>
+      <form ref={formRef} onSubmit={submit} noValidate>
+        <ChipGroup
+          label={t('bz_capital_h')}
+          value={kind}
+          onChange={setKind}
+          options={(['capital', 'drawing'] as const).map((k) => ({
+            value: k,
+            label: t(`bz_k_${k}`),
+          }))}
+        />
+        <p className="small muted">{t(`bz_k_${kind}_help`)}</p>
+        <FieldGrid>
+          <PartnerPick p={p} label={t('st_partner')} value={partner} onChange={setPartner} />
+          <Field label={`${t('bz_amount')} *`} error={bad || undefined}>
+            <input
+              placeholder={t('bz_ph_amount')}
+              name="amount"
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setBad('');
+              }}
+            />
+          </Field>
+          <Field label={t('bz_date')}>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          <ModePick value={mode} onChange={setMode} />
+          <Field label={t('bz_capital_note')} className={dstyles.wide}>
+            <input
+              type="text"
+              maxLength={120}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        </FieldGrid>
+        <FormActions
+          primary={t(x ? 'save_changes' : 'save')}
+          busy={busy}
+          onDelete={
+            x ? () => void act.deleteCapital(p, x).then((ok) => ok && onClose()) : undefined
+          }
           deleteLabel={t('del')}
           confirmLabel={t('del_sure')}
         />

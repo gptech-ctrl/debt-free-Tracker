@@ -63,25 +63,27 @@ describe('net worth', () => {
   it('saved and invested + money to collect − total owed', () => {
     const today = new Date(2026, 11, 7);
     const n = netWorth(
-      [
-        { id: 'l', type: 'loan', name: 'L', balance: 100000 },
-        { id: 'x', type: 'lent', name: 'Ravi', balance: 5000 },
-      ],
-      [
-        {
-          id: 'f',
-          kind: 'fd',
-          name: 'FD',
-          amount: 50000,
-          freq: 'once',
-          startDate: '2026-12-07',
-          ret: 7,
-        },
-      ],
-      [{ id: 'g', name: 'Trip', target: 25000, monthly: 3000, startMonth: '2026-12' }],
+      {
+        debts: [
+          { id: 'l', type: 'loan', name: 'L', balance: 100000 },
+          { id: 'x', type: 'lent', name: 'Ravi', balance: 5000 },
+        ],
+        investments: [
+          {
+            id: 'f',
+            kind: 'fd',
+            name: 'FD',
+            amount: 50000,
+            freq: 'once',
+            startDate: '2026-12-07',
+            ret: 7,
+          },
+        ],
+        goals: [{ id: 'g', name: 'Trip', target: 25000, monthly: 3000, startMonth: '2026-12' }],
+      },
       today,
     );
-    expect(n).toEqual({
+    expect(n).toMatchObject({
       totalOwed: 100000,
       toCollect: 5000,
       savedInvested: 53000,

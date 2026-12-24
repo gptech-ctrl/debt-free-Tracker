@@ -9,7 +9,6 @@ import { t } from '@dft/i18n';
 import {
   AppHeader,
   AppMain,
-  Avatar,
   Button,
   ButtonRow,
   ChartLegend,
@@ -19,10 +18,6 @@ import {
   ConfirmButton,
   DataTable,
   Disclaimer,
-  Drawer,
-  DrawerItem,
-  DrawerRow,
-  DrawerSeparator,
   EmptyState,
   Field,
   FieldGrid,
@@ -78,7 +73,6 @@ function balances(start: number, pay: number, rate: number): number[] {
 
 export function Gallery() {
   const [tab, setTab] = useState('home');
-  const [drawer, setDrawer] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [filter, setFilter] = useState<'all' | 'loan' | 'card'>('all');
   const [strategy, setStrategy] = useState<'avalanche' | 'snowball'>('avalanche');
@@ -93,7 +87,7 @@ export function Gallery() {
       <AppHeader
         appName={t('en', 'app')}
         user={{ name: 'Anand G P' }}
-        onAvatarClick={() => setDrawer(true)}
+        onAvatarClick={() => undefined}
         onAdd={() => setSheet(true)}
         addLabel="Add"
         nav={<TabNav items={TABS} active={tab} label="Main" onNavigate={setTab} />}
@@ -348,32 +342,6 @@ export function Gallery() {
           <Disclaimer>Sample figures for the design-system preview.</Disclaimer>
         </Page>
       </AppMain>
-
-      <Drawer
-        open={drawer}
-        onClose={() => setDrawer(false)}
-        label="Menu"
-        closeLabel="Close"
-        header={
-          <>
-            <Avatar name="Anand G P" size={56} />
-            <div>
-              <b>Anand G P</b>
-              <div className="small muted">+91 98470 12345</div>
-            </div>
-          </>
-        }
-      >
-        <DrawerItem icon="profile" label="Profile" onClick={() => setDrawer(false)} />
-        <DrawerItem icon="password" label="Change password" />
-        <DrawerRow icon="lang" label="Language">
-          <Tag tone="mute">English</Tag>
-        </DrawerRow>
-        <DrawerItem icon="currency" label="Currency" right="₹ INR" />
-        <DrawerSeparator />
-        <DrawerItem icon="admin" label="Admin console" external href="#admin" />
-        <DrawerItem icon="signout" label="Sign out" danger />
-      </Drawer>
 
       <Sheet open={sheet} onClose={() => setSheet(false)} title="New debt" closeLabel="Close">
         <FieldGrid>

@@ -32,10 +32,10 @@ test('create a group, add expenses, settle up, track in Debts', async ({ page })
     "Add at least one other person's name, for example Ravi.",
   );
   await sheet.getByLabel('Members 2', { exact: true }).fill('Rahul');
-  await sheet.getByLabel('Email or mobile, to invite (optional) 2').fill('not-an-email@');
+  await sheet.getByLabel('Email to invite, or a mobile to note (optional) 2').fill('not-an-email@');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet.getByRole('alert')).toHaveText('Enter a valid email or Indian mobile number.');
-  await sheet.getByLabel('Email or mobile, to invite (optional) 2').fill('98470 11111');
+  await sheet.getByLabel('Email to invite, or a mobile to note (optional) 2').fill('98470 11111');
   await sheet.getByLabel('Members 3', { exact: true }).fill('Anu');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Goa trip' })).toBeVisible();
@@ -43,7 +43,8 @@ test('create a group, add expenses, settle up, track in Debts', async ({ page })
   await expect
     .poll(() => sb.rows('split_members').find((m) => m.display_name === 'Rahul'))
     .toMatchObject({ invite_phone: '9847011111', user_id: null });
-  await expect(page.getByText('Invited')).toBeVisible();
+  // A mobile number never finds an account, so nobody is shown as invited.
+  await expect(page.getByText('Invited')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add expense' }).click();
   const ex = page.getByRole('dialog');
@@ -324,4 +325,35 @@ test('group, expense and settle forms have no Cancel', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Tap again to delete' }).click();
   await expect(page).toHaveURL(/\/split$/);
   await expect.poll(() => sb.rows('split_groups').length).toBe(0);
+});
+
+test('paying for a group from an account moves its balance', async ({ page }) => {
+  await signIn(page);
+  sb.rows('accounts').push({
+    id: 'a0000000-0000-4000-8000-000000000001',
+    user_id: sb.users[0]!.id,
+    name: 'HDFC',
+    kind: 'savings',
+    project_id: null,
+    opening: 1000,
+    opened_on: '2026-01-01',
+    is_default: true,
+    closed: false,
+  });
+  await page.goto('/split');
+  await page.getByRole('button', { name: 'New group' }).first().click();
+  const form = page.getByRole('dialog');
+  await form.getByLabel('Group name *').fill('Goa');
+  await form.getByLabel('Members 2', { exact: true }).fill('Ravi');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/split\/.+/);
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('combobox', { name: 'Paid from' })).toHaveValue(
+    'a0000000-0000-4000-8000-000000000001',
+  );
+  await sheet.getByLabel('What was it for? *').fill('Dinner');
+  await sheet.getByRole('spinbutton', { name: /Amount/ }).fill('900');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => sb.rows('account_links')[0]?.source).toBe('split_expenses');
 });

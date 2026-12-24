@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -93,7 +94,7 @@ test('invoice: fill from order, save with a number, save PDF, receipt, remind, p
   sb.rows('user_settings').push({ user_id: riya.id, strategy: 'avalanche', extra_monthly: 0 });
   const row = sb.rows('bpt_partners').find((m) => m.display_name === 'Riya')!;
   row.user_id = riya.id;
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await page
     .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Sign out' })

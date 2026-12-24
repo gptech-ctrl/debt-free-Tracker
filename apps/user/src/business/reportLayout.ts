@@ -20,7 +20,7 @@ export interface ReportDoc {
 
 const M = 44;
 const BOTTOM = A4.h - 40;
-const INK = '#14110f';
+const INK = '#0a1233';
 const MUTE = '#5d5a66';
 const LINE = '#e4e4ea';
 const SIZE = 8.5;
@@ -72,6 +72,7 @@ export function reportPages(
     ['Expenses', money(r.totals.expense)],
     ['Profit', money(r.totals.profit)],
   ];
+  if (r.totals.gst) kpis.push(['GST to pay', money(r.totals.gst)]);
   if (r.totals.share != null) kpis.push([`${who}'s share`, money(r.totals.share)]);
   const kw = (A4.w - 2 * M - (kpis.length - 1) * 8) / kpis.length;
   kpis.forEach(([k, v], i) => {

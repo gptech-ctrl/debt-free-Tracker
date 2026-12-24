@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -26,6 +27,7 @@ test('the session ends as a debt is saved: sign in again, back on the same scree
   await signIn(page);
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Loan / EMI' }).click();
   const sheet = page.getByRole('dialog');
@@ -43,6 +45,7 @@ test('the session ends as a debt is saved: sign in again, back on the same scree
 
   await expect(page).toHaveURL(/\/debts$/);
   // The save waited on the phone for the same person, and lands now.
+  await allDebts(page);
   await expect(page.getByRole('button', { name: /Car loan/ })).toBeVisible();
   await expect.poll(() => sb.rows('debts').length).toBe(1);
   expect(sb.rows('debts')[0]).toMatchObject({ name: 'Car loan', balance: 250000, user_id: uid });
@@ -81,6 +84,7 @@ test('signing out on purpose forgets drafts; another person never sees them', as
   await signIn(page);
   await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Loan / EMI' }).click();
   const sheet = page.getByRole('dialog');
@@ -98,6 +102,7 @@ test('signing out on purpose forgets drafts; another person never sees them', as
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Loan / EMI' }).click();
   await expect(page.getByRole('dialog').getByLabel('Name *')).toHaveValue('');

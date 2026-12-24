@@ -1,3 +1,4 @@
+import { openAdd } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -73,8 +74,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openEdit(page: Page, note: string) {
   await page.goto('/spend');
-  await page.getByText(/All \d+ entries/).click();
-  await page.locator('details li', { hasText: note }).getByText(note).click();
+  await page.locator('[data-testid="spend-list"] li', { hasText: note }).getByText(note).click();
   const sheet = page.getByRole('dialog', { name: 'Edit spend' });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -128,6 +128,7 @@ test('Edit spend can move a spend into an event and out again', async ({ page })
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(sheet).toBeHidden();
   await expect.poll(() => sb.rows('expenses')[0]).toMatchObject({ event_id: 'goa' });
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Events' }).click();
   await page.getByRole('link', { name: /Goa trip/ }).click();
   await expect(page.getByTestId('event-spent')).toContainText('₹400');
   // Edit from the event page, then clear the event: it leaves the report.
@@ -265,12 +266,12 @@ test('Add an expense and Edit spend show the same fields in the same order', asy
 test('a waiting spend can be edited, and its × still removes it', async ({ page, context }) => {
   await signIn(page);
   await page.goto('/spend');
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
   await context.setOffline(true);
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('250');
   await page.getByRole('button', { name: 'Groceries' }).click();
-  await page.getByText('All 1 entries').click();
-  const row = page.locator('details li');
+  const row = page.locator('[data-testid="spend-list"] li');
   await expect(row.getByText('Waiting to sync')).toBeVisible();
   await row.getByText('Groceries').click();
   const sheet = page.getByRole('dialog', { name: 'Edit spend' });
@@ -279,7 +280,7 @@ test('a waiting spend can be edited, and its × still removes it', async ({ page
   await expect(sheet).toBeHidden();
   await expect(row).toContainText('₹300');
   await row.getByRole('button', { name: /^Delete/ }).click();
-  await expect(page.locator('details li')).toHaveCount(0);
+  await expect(page.locator('[data-testid="spend-list"] li')).toHaveCount(0);
 });
 
 test('linking a spend to a closed event it is not in: the change couldn’t sync', async ({
@@ -294,10 +295,14 @@ test('linking a spend to a closed event it is not in: the change couldn’t sync
   sb.rows('spend_events')[0]!.closed_at = '2026-12-20T00:00:00Z';
   await sheet.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText("Couldn't sync: Taxi")).toBeVisible();
-  await expect(page.locator('details li', { hasText: 'Taxi' })).toContainText("Couldn't sync");
+  await expect(page.locator('[data-testid="spend-list"] li', { hasText: 'Taxi' })).toContainText(
+    "Couldn't sync",
+  );
   expect(sb.rows('expenses')[0]!.event_id ?? null).toBeNull();
   // The row shows a tag (not a link inside its button); the banner opens the list, which says why.
-  await expect(page.locator('details li', { hasText: 'Taxi' }).getByRole('link')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="spend-list"] li', { hasText: 'Taxi' }).getByRole('link'),
+  ).toHaveCount(0);
   await page.getByRole('link', { name: "1 change couldn't sync. Review" }).click();
   await expect(page).toHaveURL(/\/sync$/);
   await expect(
@@ -355,7 +360,6 @@ test('Undo tapped twice makes one spend', async ({ page }) => {
   });
   await expect.poll(() => sb.rows('expenses').length).toBe(1);
   await page.goto('/spend');
-  await page.getByText(/All \d+ entries/).click();
-  await expect(page.locator('details li', { hasText: 'Taxi' })).toHaveCount(1);
+  await expect(page.locator('[data-testid="spend-list"] li', { hasText: 'Taxi' })).toHaveCount(1);
   expect(sb.rows('expenses')).toHaveLength(1);
 });

@@ -268,10 +268,17 @@ test("Home: Due now has my late bills and this month's, with or without debts", 
   seedBill('Water', monthEnd(1), { kind: 'water' });
   seedBill('Shop rent', day(-1), { user_id: null, project_id: 'p1' });
   await signIn(page);
+  await page.goto('/due');
+  await expect(
+    page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }),
+  ).toHaveAttribute('aria-current', 'page');
   const due = page.getByRole('region', { name: 'Due now' });
   const names = due.locator('.ui-stagger > div');
   await expect(names).toHaveText([/^KSEB.*Overdue/, /^Flat rent/]);
+  await page.goto('/');
   await page.getByRole('button', { name: 'Load sample data' }).click();
+  await expect(page.getByText('You can be debt-free by')).toBeVisible();
+  await page.goto('/due');
   await expect(due.getByText('Activa scooter loan')).toBeVisible();
   await expect(names.nth(0)).toContainText('KSEB');
   await expect(names.nth(1)).toContainText('Flat rent');
@@ -333,7 +340,6 @@ test('paid on another phone while Mark paid is open: refused, not recorded twice
   expect(bills()[0]).toMatchObject({ paid_count: 1 });
   // The spend shown on this phone only says so.
   await page.goto('/spend');
-  await page.getByText('All 1 entries').click();
   await expect(
     page.getByRole('main').getByRole('button', { name: /Home.*Couldn't sync/ }),
   ).toBeVisible();
@@ -476,6 +482,7 @@ test('a bill linked to a tab: paid offline, the tab owes it at once', async ({ p
   await row(page, 'Cans').getByRole('button', { name: 'Mark paid' }).click();
   await sheet(page).getByRole('button', { name: 'Mark paid' }).click();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Spend' }).click();
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Shop tabs' }).click();
   await expect(page.locator('[data-tab="Corner store"]')).toContainText('₹700 due');
   await page.unroute(/rpc\/bill_pay/);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));

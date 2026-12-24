@@ -11,7 +11,16 @@ import {
   type Strategy,
 } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
-import { ChartLegend, Columns, DataTable, OptionCard, OptionGrid, PayoffChart, Tag } from '@dft/ui';
+import {
+  ChartLegend,
+  Columns,
+  DataTable,
+  OptionCard,
+  OptionGrid,
+  PayoffChart,
+  Tag,
+  PageTitle,
+} from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useDebts, usePlanSettings } from './data';
@@ -64,8 +73,8 @@ export function PlanView() {
 
   return (
     <>
+      <PageTitle>{t('plan_h')}</PageTitle>
       <DebtsSubnav />
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', marginBottom: 16 }}>{t('plan_h')}</h1>
       <Columns ratio="1-1">
         <div>
           <div className="small muted" style={{ marginBottom: 6 }}>

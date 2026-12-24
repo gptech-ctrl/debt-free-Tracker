@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ageOn, grows, investmentValue, retirementPlan, startOfDay } from '@dft/core';
 import { formatCompact, formatMoney } from '../lib/money';
 import type { RetirementSettings } from '@dft/api';
@@ -10,6 +11,7 @@ import {
   PayoffChart,
   StatTile,
   StatTiles,
+  PageTitle,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -18,6 +20,7 @@ import { useInvestments, useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import { useDraft } from './useDraft';
 import styles from './savings.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 const FIELDS: readonly [
   keyof RetirementSettings,
@@ -74,11 +77,14 @@ export function RetirementView() {
 
   return (
     <>
+      <PageTitle
+        back={{ href: '/more', label: t('nav_more') }}
+        linkComponent={RouterLink}
+        lead={t('ret_lead')}
+      >
+        {t('ret_h')}
+      </PageTitle>
       <SavingsSubnav />
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)' }}>{t('ret_h')}</h1>
-      <p className="muted" style={{ margin: '6px 0 16px', maxWidth: '64ch' }}>
-        {t('ret_lead')}
-      </p>
       <section aria-live="polite">
         <span className="muted">
           {t('r_then', {
@@ -143,27 +149,24 @@ export function RetirementView() {
       <Panel title={t('r_inputs')} style={{ marginTop: 18 }}>
         <div className={styles.inputs}>
           {FIELDS.map(([k, label, min, max, step]) => (
-            <Field key={k} label={t(label)}>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={min}
-                max={max}
-                step={step}
-                value={R[k] as number}
-                onChange={(e) => set(k, Number(e.target.value) || 0)}
-              />
-            </Field>
-          ))}
-          <Field label={t('r_other')} hint={t('r_other_h')}>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={R.other}
-              onChange={(e) => set('other', Number(e.target.value) || 0)}
+            <NumField
+              key={k}
+              label={t(label)}
+              min={min}
+              max={max}
+              step={step}
+              value={R[k] as number}
+              onValue={(v) => set(k, v)}
             />
-          </Field>
+          ))}
+          <NumField
+            label={t('r_other')}
+            hint={t('r_other_h')}
+            min={0}
+            max={1e9}
+            value={R.other}
+            onValue={(v) => set('other', v)}
+          />
         </div>
         <Checkbox
           checked={R.use_inv}
@@ -181,5 +184,49 @@ export function RetirementView() {
       </Panel>
       <Disclaimer>{t('r_assume')}</Disclaimer>
     </>
+  );
+}
+
+/** A number that is saved only once it is filled in and in range; until then it says so. */
+function NumField({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  step,
+  onValue,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onValue: (v: number) => void;
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState<string | null>(null);
+  const ok = (v: string) => v.trim() !== '' && Number(v) >= min && Number(v) <= max;
+  return (
+    <Field
+      label={label}
+      hint={hint}
+      error={draft === null || ok(draft) ? undefined : t('fx_range', { min, max })}
+    >
+      <input
+        type="number"
+        inputMode="decimal"
+        min={min}
+        max={max}
+        step={step}
+        value={draft ?? value}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (ok(e.target.value)) onValue(Number(e.target.value));
+        }}
+        onBlur={() => setDraft((d) => (d === null || ok(d) ? null : d))}
+      />
+    </Field>
   );
 }

@@ -12,6 +12,7 @@ import { cleanSalaryDay } from './spending.ts';
 import { cleanMoneyDateDay } from './habits.ts';
 import { dueInfo, isActive, type Debt } from './debts.ts';
 import { cardBillDue } from './cardbills.ts';
+import { renewalReminder, type RenewalType } from './garage.ts';
 import { investmentDues, type Investment } from './investments.ts';
 import { goalSchedule, type Goal } from './goals.ts';
 import { formatMoney, type CurrencyCode } from './format.ts';
@@ -32,13 +33,15 @@ export type ReminderKind =
 
 export interface Reminder {
   kind: ReminderKind;
-  refType: 'debt' | 'investment' | 'goal' | 'user' | 'bill';
+  refType: 'debt' | 'investment' | 'goal' | 'user' | 'bill' | 'renewal';
   refId: string;
   /** The date this reminder is about. */
   dueDate: ISODate;
   /** notifications_log.kind: renewals log each of 30/15/7/0 days separately. */
   logKind: string;
   name: string;
+  /** Which vehicle document or policy, for a renewal from the Garage. */
+  doc?: RenewalType;
   amount: number;
   /** Days until the date (0 today); renewals also 30, 15, 7. */
   days: number;
@@ -84,6 +87,8 @@ export interface ReminderInput {
     due: ISODate;
     left: number;
   }[];
+  /** Vehicle documents and policies with an expiry date. */
+  renewals?: { id: string; name: string; doc?: RenewalType; expires: ISODate; url: string }[];
   /** Rent and utility bills to pay, mine and my open projects', with the next due date. */
   recurring?: {
     id: string;
@@ -274,10 +279,29 @@ export function remindersDue(
     });
   }
 
-  // Always 2 days before, on the day, then every day until paid; logged by the day it is sent.
+  for (const x of input.renewals ?? []) {
+    const state = renewalReminder(x.expires, today);
+    if (!state) continue;
+    const n = daysBetween(today, parseLocalISODate(x.expires));
+    out.push({
+      kind: 'renewal',
+      // Once overdue it is logged by the day it is sent: one a day.
+      logKind: state === 'overdue' ? 'renewal_over' : `renewal_${n}`,
+      refType: 'renewal',
+      refId: x.id,
+      dueDate: state === 'overdue' ? toLocalISODate(today) : x.expires,
+      name: x.name,
+      doc: x.doc,
+      amount: 0,
+      days: n,
+      url: x.url,
+    });
+  }
+
+  // "Days before", on the day, then daily for a week; logged by the day it is sent.
   for (const { id, name, amount, due, project } of input.recurring ?? []) {
     const n = daysBetween(today, parseLocalISODate(due));
-    if (n > 2 || n === 1) continue;
+    if ((n > 0 && n !== before) || n < -7) continue;
     out.push({
       kind: n < 0 ? 'overdue' : 'due',
       logKind: 'due',
@@ -297,12 +321,17 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 
 /** Notification body, e.g. "Activa scooter loan · ₹3,450 due tomorrow". `t` comes from @dft/i18n. */
 export function reminderText(r: Reminder, t: Translate, cur: CurrencyCode = 'INR'): string {
-  const v = { name: r.name, x: formatMoney(r.amount, cur), n: r.days };
+  const name = r.doc ? [r.name, t(`gr_t_${r.doc}`)].filter(Boolean).join(' · ') : r.name;
+  const v = { name, x: formatMoney(r.amount, cur), n: r.days };
   switch (r.kind) {
     case 'overdue':
       return t('rem_overdue', v);
     case 'renewal':
-      return r.days === 0 ? t('rem_renew_today', v) : t('rem_renew_in', v);
+      return r.days < 0
+        ? t('rem_renew_over', v)
+        : r.days === 0
+          ? t('rem_renew_today', v)
+          : t('rem_renew_in', v);
     case 'goal':
       return t('rem_goal', v);
     case 'statement':

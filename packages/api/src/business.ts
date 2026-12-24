@@ -1,5 +1,6 @@
 /** Business tracker (spec 2026-12-18): reads, writes and maps rows to core types. */
 import {
+  invoiceTotals,
   billPaid,
   billStatus,
   bizSummary,
@@ -36,17 +37,30 @@ export type OrderRow = Tables<'bpt_orders'>;
 export type LineRow = Tables<'bpt_order_lines'>;
 export type BizPaymentRow = Tables<'bpt_payments'>;
 export type PayoutRow = Tables<'bpt_payouts'>;
-export type InvoiceRow = Omit<Tables<'bpt_invoices'>, 'data'>;
+export type CapitalRow = Tables<'bpt_capital'>;
+/** A saved invoice without its pictures: the amounts are enough to know its tax. */
+export type InvoiceRow = Omit<Tables<'bpt_invoices'>, 'data'> &
+  Partial<Pick<InvoiceData, 'date' | 'items' | 'discount' | 'delivery' | 'taxPct' | 'show'>>;
 export type ActivityRow = Tables<'bpt_activity'>;
 export type IncomeRow = Tables<'incomes'>;
 
-export type BizCategory = 'materials' | 'packing' | 'printing' | 'delivery' | 'marketing' | 'other';
+export type BizCategory =
+  | 'materials'
+  | 'packing'
+  | 'printing'
+  | 'delivery'
+  | 'marketing'
+  | 'commission'
+  | 'platform'
+  | 'other';
 export const BIZ_CATS: readonly BizCategory[] = [
   'materials',
   'packing',
   'printing',
   'delivery',
   'marketing',
+  'commission',
+  'platform',
   'other',
 ];
 export type PayMode = 'upi' | 'cash' | 'bank' | 'card';
@@ -116,6 +130,9 @@ export interface OrderRecord extends OrderRow {
   payments: BizPaymentRow[];
   invoices: InvoiceRow[];
   total: number;
+  /** What the customer pays: the total, plus the invoice's tax on a GST project. */
+  payable: number;
+  invoice?: { date: string; tax: number; total: number };
   paid: number;
   due: number;
 }
@@ -128,6 +145,7 @@ export interface ProjectRecord {
   orders: OrderRecord[];
   payments: BizPaymentRow[];
   payouts: PayoutRow[];
+  capital: CapitalRow[];
   invoices: InvoiceRow[];
   /** Newest first. */
   activity: ActivityRow[];
@@ -157,6 +175,7 @@ export interface ProjectRows {
   lines: LineRow[];
   payments: BizPaymentRow[];
   payouts: PayoutRow[];
+  capital: CapitalRow[];
   invoices: InvoiceRow[];
   activity: ActivityRow[];
   business: Json | null;
@@ -184,6 +203,19 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     };
     const pays = r.payments.filter((p) => p.order_id === o.id);
     const total = orderTotal(core);
+    // An order invoiced twice counts once, by the newest live invoice.
+    const live = r.project.gst_on
+      ? r.invoices
+          .filter((i) => i.order_id === o.id && i.kind === 'invoice' && !i.replaced_by && i.items)
+          .sort((a, b) => a.created_at.localeCompare(b.created_at))
+          .at(-1)
+      : undefined;
+    let invoice: OrderRecord['invoice'];
+    if (live) {
+      const x = invoiceTotals({ ...(live as unknown as InvoiceData), payments: [] });
+      invoice = { date: live.date!, tax: x.tax, total: x.total };
+    }
+    const payable = Math.round((total + (invoice?.tax ?? 0)) * 100) / 100;
     const paid = orderPaid(
       core,
       pays.map((p) => ({
@@ -200,8 +232,10 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
       payments: pays,
       invoices: r.invoices.filter((i) => i.order_id === o.id),
       total,
+      payable,
+      ...(invoice ? { invoice } : {}),
       paid,
-      due: o.status === 'cancelled' ? 0 : Math.max(0, Math.round((total - paid) * 100) / 100),
+      due: o.status === 'cancelled' ? 0 : Math.max(0, Math.round((payable - paid) * 100) / 100),
     };
   });
   const core: BizProject = {
@@ -222,6 +256,7 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
         .map((x) => ({ amount: n(x.amount), paidBy: x.paid_by })),
       personal: e.is_personal,
       category: e.category,
+      ...(r.project.gst_on && e.gst != null ? { gst: n(e.gst) } : {}),
     })),
     orders: orders.map((o) => ({
       id: o.id,
@@ -235,6 +270,7 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
       })),
       discount: n(o.discount),
       delivery: n(o.delivery_charge),
+      tax: o.invoice?.tax ?? 0,
     })),
     payments: r.payments.map((p) => ({
       id: p.id,
@@ -292,6 +328,7 @@ export function projectFromRows(r: ProjectRows, uid: string): ProjectRecord {
     ),
     payments: r.payments,
     payouts: [...r.payouts].sort((a, b) => b.paid_on.localeCompare(a.paid_on)),
+    capital: [...(r.capital ?? [])].sort((a, b) => b.entry_date.localeCompare(a.entry_date)),
     invoices: [...r.invoices].sort((a, b) => b.created_at.localeCompare(a.created_at)),
     activity,
     business: businessFromJson(r.business),
@@ -314,10 +351,19 @@ const must = <T>(r: { data: T; error: unknown; status?: number }): NonNullable<T
 };
 
 const INVOICE_COLS =
-  'id,project_id,order_id,payment_id,kind,number,replaced_by,created_by,created_at,updated_at';
+  'id,project_id,order_id,payment_id,kind,number,replaced_by,created_by,created_at,updated_at,date:data->date,items:data->items,discount:data->discount,delivery:data->delivery,taxPct:data->taxPct,show:data->show';
+
+/** Capital entries; none before the database has the table. Other failures are failures. */
+export function capitalRows(res: {
+  data: CapitalRow[] | null;
+  error: { code?: string; message?: string } | null;
+}): CapitalRow[] {
+  if (res.error?.code === 'PGRST205' || res.error?.code === '42P01') return [];
+  return must(res as never) ?? [];
+}
 
 export async function fetchProjects(client: DftClient, uid: string): Promise<ProjectRecord[]> {
-  const [p, pa, pr, e, bp, o, l, pay, po, inv, act, biz] = await Promise.all([
+  const [p, pa, pr, e, bp, o, l, pay, po, inv, act, biz, cap] = await Promise.all([
     client.from('bpt_projects').select('*').order('created_at'),
     client.from('bpt_partners').select('*').order('created_at'),
     client.from('bpt_products').select('*').order('sort'),
@@ -330,6 +376,7 @@ export async function fetchProjects(client: DftClient, uid: string): Promise<Pro
     client.from('bpt_invoices').select(INVOICE_COLS).order('created_at'),
     client.from('bpt_activity').select('*').order('created_at', { ascending: false }),
     client.from('bpt_business').select('*'),
+    client.from('bpt_capital').select('*').order('entry_date'),
   ]);
   const partners = must(pa) ?? [];
   const orders = must(o) ?? [];
@@ -353,7 +400,8 @@ export async function fetchProjects(client: DftClient, uid: string): Promise<Pro
           lines: (must(l) ?? []).filter((x) => oid.has(x.order_id)),
           payments: by(must(pay), project.id),
           payouts: by(must(po), project.id),
-          invoices: by(must(inv) as InvoiceRow[], project.id),
+          capital: by(capitalRows(cap), project.id),
+          invoices: by(must(inv) as unknown as InvoiceRow[], project.id),
           activity: by(must(act), project.id),
           business: details?.data ?? null,
           businessAt: details?.updated_at ?? null,
@@ -467,7 +515,8 @@ export async function saveProject(
 export const partnerUsed = (p: ProjectRecord, id: string) =>
   p.expenses.some((e) => e.paid_by === id || e.pays.some((x) => x.paid_by === id)) ||
   p.payments.some((x) => x.received_by === id) ||
-  p.payouts.some((x) => x.from_partner === id || x.to_partner === id);
+  p.payouts.some((x) => x.from_partner === id || x.to_partner === id) ||
+  (p.capital ?? []).some((x) => x.partner_id === id);
 
 export async function setProjectStatus(
   client: DftClient,
@@ -595,6 +644,9 @@ export interface BizExpenseDraft {
   pay: (BillPayDraft & { id: string }) | null;
   /** What Others was for; left out: the saved one stays. */
   note?: string | null;
+  /** The order it was for, and the GST inside the amount; left out: the saved ones stay. */
+  orderId?: string | null;
+  gst?: number | null;
 }
 const money = (x: number) => Math.round(x * 100) / 100;
 /** The bill row as it is stored, for the save and for telling our own landed send apart. */
@@ -608,6 +660,8 @@ export const billRow = (d: BizExpenseDraft) => ({
   supplier: d.supplier.trim().slice(0, 80),
   due_date: d.due ?? '',
   ...(d.note === undefined ? {} : { note: d.note?.trim() || null }),
+  ...(d.orderId === undefined ? {} : { order_id: d.orderId }),
+  ...(d.gst === undefined ? {} : { gst: d.gst == null ? null : money(d.gst) }),
 });
 /**
  * Save a bill and its first payment in one database call. `isNew`: create bill `id` (a repeat
@@ -1182,4 +1236,51 @@ export async function loadSampleBusiness(client: DftClient, today: Date): Promis
 }
 export async function clearSampleBusiness(client: DftClient): Promise<void> {
   must(await client.from('bpt_projects').delete().eq('is_sample', true));
+}
+
+// ---------------------------------------------------------------- capital + drawings
+export interface CapitalDraft {
+  partnerId: string;
+  kind: 'capital' | 'drawing';
+  amount: number;
+  date: string;
+  mode: PayMode | null;
+  note: string;
+}
+export const capitalRow = (d: CapitalDraft) => ({
+  partner_id: d.partnerId,
+  kind: d.kind,
+  amount: money(d.amount),
+  entry_date: d.date,
+  mode: d.mode,
+  note: d.note.trim().slice(0, 120) || null,
+});
+export async function saveCapital(
+  client: DftClient,
+  projectId: string,
+  d: CapitalDraft,
+  id: string,
+  o: { isNew: boolean; base?: string | null },
+): Promise<string> {
+  const row = capitalRow(d);
+  return o.isNew
+    ? insertShared(client, 'bpt_capital', { ...row, id, project_id: projectId })
+    : casUpdate(client, 'bpt_capital', id, o.base ?? null, row, onProject(projectId));
+}
+export async function deleteCapital(
+  client: DftClient,
+  id: string,
+  projectId?: string,
+  base: string | null = null,
+) {
+  await casDelete(client, 'bpt_capital', id, base, projectId ? onProject(projectId) : undefined);
+}
+/** The project's GST switch (owner only). */
+export async function setProjectGst(
+  client: DftClient,
+  id: string,
+  on: boolean,
+  base: string | null = null,
+): Promise<string> {
+  return casUpdate(client, 'bpt_projects', id, base, { gst_on: on });
 }

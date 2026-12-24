@@ -246,20 +246,26 @@ describe('rent and utility bills', () => {
       { debts: [], investments: [], daysBefore: 1, recurring: [bill] },
       new Date(2026, 11, day),
     );
-  it('2 days before, on the day and every day after, whatever "days before" is', () => {
+  it('"days before", on the day and daily for 7 days after', () => {
     const days = [22, 23, 24, 25, 26, 27, 28, 31].filter((d) => on(d).length);
-    expect(days).toEqual([24, 26, 27, 28, 31]);
+    expect(days).toEqual([25, 26, 27, 28, 31]);
+    expect(
+      remindersDue(
+        { debts: [], investments: [], daysBefore: 1, recurring: [kseb] },
+        new Date(2027, 0, 3),
+      ),
+    ).toEqual([]);
     // Logged by the day it is sent, so each day's goes out once.
-    expect(on(24)).toEqual([
+    expect(on(25)).toEqual([
       {
         kind: 'due',
         logKind: 'due',
         refType: 'bill',
         refId: 'r1',
-        dueDate: '2026-12-24',
+        dueDate: '2026-12-25',
         name: 'KSEB',
         amount: 1850,
-        days: 2,
+        days: 1,
         url: '/bills',
       },
     ]);

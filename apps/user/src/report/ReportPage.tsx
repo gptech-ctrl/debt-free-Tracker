@@ -84,14 +84,16 @@ export function ReportPage() {
     debts: debtsQ.data,
     investmentPaid,
     cards,
-    otherIncome: (incQ.data ?? []).map((x) => ({
-      amount: Number(x.amount),
-      source: x.source,
-      date: x.received_on,
-    })),
+    otherIncome: (incQ.data ?? [])
+      .filter((x) => !x.salary)
+      .map((x) => ({
+        amount: Number(x.amount),
+        source: x.source,
+        date: x.received_on,
+      })),
   });
   const source = (id: string | null, name: string) => (id ? name : t('sp_paid_savings'));
-  const empty = r.spent + r.saved + r.debtPaid === 0;
+  const empty = r.spent + r.saved + r.debtPaid + r.otherIncome === 0;
 
   const download = () => {
     const csv = reportCsv(r, t, { category: catName, source });
@@ -153,7 +155,7 @@ export function ReportPage() {
           {!(b.income > 0) && (
             <Note
               action={
-                <Button className={styles.noPrint} onClick={() => nav('/spend')}>
+                <Button className={styles.noPrint} onClick={() => nav('/savings/budget')}>
                   {t('rp_set_income')}
                 </Button>
               }

@@ -1,0 +1,11 @@
+/* A screen with no hero of its own still has its banners and, on phones, help, bell and add. */
+@media (max-width: 760px) {
+  .bare {
+    display: grid;
+    justify-items: end;
+    background: var(--hero);
+    margin: var(--hero-bleed, 0 0 12px);
+    border-radius: var(--hero-bleed-radius, 30px);
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px 16px;
+  }
+}

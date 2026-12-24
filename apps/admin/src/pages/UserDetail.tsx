@@ -72,7 +72,7 @@ export function UserDetail() {
   const data = detailQ.data;
   const back = (
     <Button size="sm" onClick={() => nav('/users')} style={{ marginBottom: 12 }}>
-      ‹ {t('ad_all_users')}
+      ‹ {t('ad_back_users')}
     </Button>
   );
   if (detailQ.isPending || detailQ.isError)

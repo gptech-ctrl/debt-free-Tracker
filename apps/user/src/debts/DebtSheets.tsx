@@ -1,3 +1,6 @@
+import { ScanButton } from '../scan/ScanButton';
+import { AccountSelect } from '../accounts/AccountSelect';
+import { useAccountPick } from '../accounts/data';
 import { useDraft } from '../lib/drafts';
 import { changedFields } from '../sync/undoPatch';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -14,6 +17,7 @@ import {
   startOfDay,
   toLocalISODate,
   type DebtType,
+  readCard,
 } from '@dft/core';
 import { formatMoney } from '../lib/money';
 import { fixMessage, focusField } from '../lib/fieldErrors';
@@ -52,6 +56,8 @@ import { useSheets } from './sheets';
 import { SyncTag } from '../sync/SyncTag';
 import { BillSheet } from '../bills/BillSheet';
 import { DueText, subKey, typeKey } from './text';
+import { useCanTransfer } from '../accounts/data';
+import { TransferSheet } from '../accounts/sheets';
 import styles from './debts.module.css';
 
 // Spending's form downloads only when "Add expense" is opened.
@@ -78,6 +84,7 @@ export function DebtSheets() {
   if (!sheet) return null;
   if (sheet.kind === 'addMenu') return <AddMenu />;
   if (sheet.kind === 'billAdd') return <BillSheet onClose={close} />;
+  if (sheet.kind === 'transfer') return <TransferSheet onClose={close} />;
   if (sheet.kind === 'spendAdd')
     return (
       <Suspense fallback={null}>
@@ -116,6 +123,7 @@ function AddMenu() {
   const { t } = useI18n();
   const { features } = useAuth();
   const { open, close } = useSheets();
+  const canMove = useCanTransfer();
   return (
     <Sheet open onClose={close} title={t('am_h')} closeLabel={t('close')}>
       <div className={styles.menu}>
@@ -126,6 +134,15 @@ function AddMenu() {
           description={t('am_spend_d')}
           onClick={() => open({ kind: 'spendAdd' })}
         />
+        {canMove && (
+          <OptionCard
+            pressed={false}
+            icon={<TypeIcon kind="spend" />}
+            title={t('ac_transfer')}
+            description={t('ac_transfer_d')}
+            onClick={() => open({ kind: 'transfer' })}
+          />
+        )}
         <OptionCard
           pressed={false}
           icon={<TypeIcon kind="loan" />}
@@ -391,6 +408,21 @@ function DebtFormSheet({
       <p className={styles.typeLine}>
         <TypeIcon kind={form.type} size={28} /> {t(typeKey(form.type))}
       </p>
+      {form.type === 'card' && !debt && (
+        <ScanButton
+          onText={(x) => {
+            // Only the bank, a name and the last four digits come out of the photo's text.
+            const c = readCard(x);
+            const name = [c.nickname, c.last4 && `••${c.last4}`].filter(Boolean).join(' ');
+            setForm((f) => ({
+              ...f!,
+              lender: f!.lender || c.bank,
+              name: f!.name || name || undefined,
+            }));
+            return !!(c.bank || c.last4);
+          }}
+        />
+      )}
       <form ref={formRef} onSubmit={submit} noValidate>
         {form.type === 'card' && (
           <ChipGroup
@@ -561,6 +593,7 @@ function PaymentSheet({
 }) {
   const { t } = useI18n();
   const actions = useDebtActions();
+  const account = useAccountPick(false, null, payment?.id);
   const draft = `sheet:pay:${d.id}:${payment?.id ?? 'new'}`;
   const [amount, setAmount] = useDraft(`${draft}:amount`, () =>
     payment ? String(Number(payment.amount)) : String(Math.round(amountDue(d)) || ''),
@@ -593,11 +626,17 @@ function PaymentSheet({
       focusField(formRef.current, 'date');
       return;
     }
+    if (date > toLocalISODate(startOfDay())) {
+      setBad({ field: 'date', msg: t('fx_future') });
+      focusField(formRef.current, 'date');
+      return;
+    }
     setBad(null);
     setBusy(true);
     const ok = payment
-      ? await actions.editPayment(d, payment, n, date)
+      ? (await actions.editPayment(d, payment, n, date)) && payment.id
       : await actions.pay(d, n, date);
+    if (ok) await account.save('debt_payments', ok, d.name);
     setBusy(false);
     if (ok) onClose();
   }
@@ -643,6 +682,10 @@ function PaymentSheet({
               onChange={(e) => setDate(e.target.value)}
             />
           </Field>
+          <AccountSelect
+            pick={account}
+            label={t(d.type === 'lent' ? 'ac_received_in' : 'ac_paid_from')}
+          />
         </FieldGrid>
         <FormActions
           primary={t(payment ? 'save_changes' : 'save')}

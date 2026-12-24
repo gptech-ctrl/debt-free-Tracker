@@ -1,6 +1,6 @@
 # Debt-Free Tracker: UI/UX and functionality specification
 
-Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5); offline sync and the Sync page added 24 December 2026 (A2.17 Sync, A3.4); Cards, Others, the new Home order, Spending pills, + menu icons and Rent & bills added 26 December 2026 (A1.7, A2.0, A2.2, A2.4, A2.6, A2.6a). Written from the code in this repo (`apps/user`, `apps/admin`,
+Last written: 20 December 2026; Events, Edit spend and the Split bar item added 22 December 2026 (A2.7a, B2.5); offline sync and the Sync page added 24 December 2026 (A2.17 Sync, A3.4); Cards, Others, the new Home order, Spending pills, + menu icons and Rent & bills added 26 December 2026 (A1.7, A2.0, A2.2, A2.4, A2.6, A2.6a); brought up to date with the new tabs, More page, Home, Business GST, capital and reports on 23 December 2026. Written from the code in this repo (`apps/user`, `apps/admin`,
 `packages/ui`, `packages/i18n`, `packages/api`, `packages/core`) and the "F · Midnight Minimal"
 design board.
 
@@ -32,12 +32,12 @@ Related documents (read these for detail this document only points to):
 |---|---|
 | Screen / page | A full view with its own web address |
 | Sheet | A panel that slides up from the bottom on phones and shows as a centred box on screens 700 px or wider. Closes with ×, a tap on the dark backdrop, or the Esc key |
-| Drawer / menu | The panel that slides in from the left when you tap your photo (avatar) |
+| More / menu | The More tab (`/more`): profile, links, settings and Sign out. Your photo (avatar) in the header opens it. It replaced the slide-in drawer |
 | Toast | A short message at the bottom centre, above the tab bar. One at a time; disappears after 5 seconds. Some have a button (Undo, View plan, Pay now) |
 | Chip | A small rounded button; a row of chips works like a set of choices |
 | Two-tap delete | Risky buttons (Delete, Erase) turn red and say "Tap again to delete" (or similar). Only the second tap acts. There are no browser pop-up confirmations |
 | Tile / stat tile | A box with a label and one big number |
-| Feature flag | An on/off switch the admin sets for everyone. When off, the screen, its tab, menu item, help guide and Add-menu option disappear |
+| Feature flag | An on/off switch the admin sets for everyone. When off, the screen, its tab, More row, help guide and Add-menu option disappear |
 | Owner / partner | In the Business tracker: the person who created a project, and the people they added |
 | L (loader) | The shared loading behaviour: skeleton → elapsed time after 3 s → "lighter option" after 12 s → error or offline panel with Try again (see A3.3) |
 | D (draft) | What you typed is kept if your session ends; after signing in again the same form reopens with your text (see A3.4) |
@@ -53,7 +53,7 @@ Related documents (read these for detail this document only points to):
 | App | What it is | Where |
 |---|---|---|
 | User app | The app people use (`apps/user`) | Root of the site |
-| Admin app | For the people who run the service (`apps/admin`) | `/admin/` on the same site. Never linked from the user app, except a "Admin console" menu item for admins when its address is configured |
+| Admin app | For the people who run the service (`apps/admin`) | `/admin/` on the same site. Never linked from the user app, except an "Admin console" row on More for admins when its address is configured |
 
 - On GitHub Pages the app uses **hash addresses**: every path comes after `#`, for example
   `…/#/debts/cards` or `…/admin/#/users`. Pages cannot send every path to the app, so the hash
@@ -81,44 +81,47 @@ to Home, or back to the screen you were on before your session ended.
 
 ### A1.3 Signed-in screens (user app)
 
-All of these sit inside the **app frame** (header, tabs, menu).
+All of these sit inside the **app frame** (header, tabs).
 
 | Address | Screen | Feature flag | Reached from |
 |---|---|---|---|
 | `/` | Home | none | Home tab, app logo |
+| `/due` | Due: every payment to make | none | Home "See all" |
+| `/more` | More | none | More tab, avatar |
+| `/sync` | Changes that couldn't sync | none | More › Sync, the header banner |
 | `/debts` | Debts › My debts | none | Debts tab |
 | `/debts/plan` | Debts › Payoff plan | `payoff` | Debts sub-tabs |
 | `/debts/breakdown` | Debts › Breakdown | `breakdown` | Debts sub-tabs |
 | `/debts/cards` | Debts › Cards | `cards` | Debts sub-tabs |
-| `/savings` | Opens the last Savings sub-tab you used (first one the first time) | at least one of the five below | Savings tab |
+| `/savings` | Opens the last Savings sub-tab you used (first one the first time) | at least one of the five below | More › Savings, Home Money grid |
 | `/savings/investments` | Investments and insurance | `invest` | Savings sub-tabs |
 | `/savings/goals` | Goals | `goals` | Savings sub-tabs |
 | `/savings/retirement` | Retirement planner | `retire` | Savings sub-tabs |
 | `/savings/compare` | Compare options (NPV) | `compare` | Savings sub-tabs |
 | `/savings/budget` | Budget rules (salary jars) | `budget` | Savings sub-tabs |
-| `/split`, `/split/<group>` | Split expenses, one group | `split` | Split tab (the bar's Split item from 22 Dec) |
-| `/calendar` | Calendar | `calendar` | Calendar tab |
-| `/bills` | Rent & bills | none | More › Rent & bills, the + menu (26 Dec) |
-| `/spend` | Spending | none | Menu, Home "Add an expense" link, Home tools grid |
-| `/spend/tabs/<id>` | One shop tab | none | Spending › Shop tabs, Home "Open shop tabs" |
+| `/split`, `/split/<group>` | Split expenses, one group | `split` | Split tab |
+| `/calendar` | Calendar | `calendar` | More › Calendar, Home Money grid |
+| `/bills` | Rent & bills | none | Home Money grid, More › Rent & bills |
+| `/spend` | Spending | none | Spend tab, Home "+ Expense" |
+| `/spend/tabs/<id>` | One shop tab | none | Spending › Shop tabs, Due |
 | `/spend#events` | Spending, scrolled to Events | none | Spending, More › Events |
 | `/spend/events/<id>` | One event | none | Spending › Events (22 Dec) |
-| `/report` | Monthly report | none | Menu, Home tools grid |
-| `/money-date` | Money Date | none | Menu, Home banner, Home tools grid |
-| `/business` | Business tracker home | `business` | Menu |
+| `/report` | Monthly report | none | Home Money grid, More |
+| `/money-date` | Money Date | none | More, Home notice |
+| `/business` | Business tracker home | `business` | Business tab, More |
 | `/business/reports` | Business reports | `business` | Business home "Reports" |
-| `/business/<id>` (+ `/expenses`, `/products`, `/orders`, `/settle`, `/settings`) | One business project and its tabs | `business` | Business home |
+| `/business/<id>` (+ `/expenses`, `/products`, `/orders`, `/settle`, `/reports`, `/settings`) | One business project and its tabs | `business` | Business home |
 | `/business/<id>/invoice/<orderId>` | Invoice or receipt builder | `business` | Order card "Invoice" / "Receipt" |
 | `/business/<id>/doc/<docId>` | A saved invoice or receipt | `business` | Order card saved list |
 | `/notifications` | Notifications (the bell inbox) | none | Bell in the header |
-| `/reminders` | Reminders (settings) | none | Menu, bell inbox "Reminder settings", Money Date |
-| `/profile` | Profile | none | Menu |
-| `/password` | Change password | none | Menu |
-| `/data` | Your data | none | Menu |
-| `/emi` | EMI calculator | `emi` | Menu, Home tools grid |
-| `/prepay` | Prepayment calculator | `prepay` | Menu, Home tools grid |
-| `/help`, `/help/start`, `/help/guides`, `/help/guides/<id>`, `/help/faq` | Help | none | Menu, the **?** button |
-| `/tools/*`, `/learn/*`, `/privacy`, `/terms` | as signed out, inside the frame | none | Menu, Home tools grid |
+| `/reminders` | Reminders (settings) | none | More, bell inbox "Reminder settings", Money Date |
+| `/profile` | Profile | none | More |
+| `/password` | Change password | none | More |
+| `/data` | Your data | none | More |
+| `/emi` | EMI calculator | `emi` | More, Home Money grid |
+| `/prepay` | Prepayment calculator | `prepay` | More |
+| `/help`, `/help/start`, `/help/guides`, `/help/guides/<id>`, `/help/faq` | Help | none | More, the **?** button |
+| `/tools/*`, `/learn/*`, `/privacy`, `/terms` | as signed out, inside the frame | none | More, Home (before the first debt) |
 
 If a flag is off, its address simply does not exist and falls back to Home. Unknown addresses go
 to Home.
@@ -127,8 +130,8 @@ to Home.
 
 Sticky at the top. Left to right:
 
-1. **Avatar** (your photo, or your initials on a soft blue disc; 34 px). Tap: opens the menu
-   (drawer). Accessible name "Menu".
+1. **Avatar** (your photo, or your initials on a soft disc; 34 px). Tap: opens More.
+   Accessible name "Menu".
 2. **App logo and name** "Debt-Free Tracker". Tap: Home.
 3. (space)
 4. **Bell** (a bell icon, 22 px). Shows a small count badge when something is unread (1–9, then
@@ -144,45 +147,27 @@ Sticky at the top. Left to right:
 
 - **Phones (760 px wide or less):** a fixed bar at the bottom. **Wider screens:** tabs in the top
   header. A blue indicator slides to the active tab; the active icon "pops".
-- Tabs, in order: **Home**, **Debts**, **Savings** (hidden if all five Savings flags are off),
-  **Split** (flag `split`), **Calendar** (flag `calendar`). Each has an icon and a label.
+- Tabs, in order: **Home**, **Spend**, **Debts**, **Business** (flag `business`), **Split** (flag
+  `split`), **More**. Each has an icon and a label. Home stays active on Due; every page without
+  its own tab (Savings, Calendar, Reminders, Your data and so on) shows More as active.
 - Debts and Savings have their own **sub-tabs** under the page title (a row of text links):
   - Debts: "My debts", "Payoff plan", "Breakdown", "Cards".
   - Savings: "Investments", "Goals", "Retirement", "Compare", "Budget".
   - Sub-tabs for switched-off features are hidden; if only one remains, the row is hidden.
 
-### A1.6 The menu (drawer)
+### A1.6 More (`/more`)
 
-Opens from the avatar; slides in from the left. Closes on backdrop tap, the × button, or Esc.
+The More tab replaced the slide-in menu. At the top, a profile card (photo, name, email, tag "Admin"
+or "Member") that opens Profile. Then four groups:
 
-**Top:** your photo (56 px), full name, email, and a tag "Admin" or "Member".
+| Group | Rows, in order |
+|---|---|
+| Money | "Add a Card" (flag `cards`), "Rent & bills", "Savings" (if any Savings flag is on), "Events", "Calendar" (flag `calendar`), "Monthly report", "Money Date", "Business tracker" (flag `business`; shows "{n} new") |
+| Tools and learning | "Free money tools", "EMI calculator" (flag `emi`), "Prepayment calculator" (flag `prepay`), "Learn" |
+| Settings | "Reminders", "Language" (inline "English" / "മലയാളം" switch), "Currency" (flag `currency`; opens the sheet), "Your data", "Sync" (A2.17), "Change password", "Install the app" (hidden when already installed) |
+| Help | "Help", "Admin console" (admins, when the admin address is set; opens in a new tab) |
 
-**Items, in order:**
-
-| # | Item | Icon | Does |
-|---|---|---|---|
-| 1 | "Profile" | profile | Profile screen |
-| 2 | "Change password" | password | Change password screen |
-| 3 | "Language" with an inline switch "English" / "മലയാളം" | lang | Changes the language at once and saves it to your profile |
-| 4 | "Currency" (shows the current code, e.g. INR) | currency | Opens the Currency sheet (flag `currency`) |
-| — | separator | | |
-| 5 | "Business tracker" (shows "{n} new" when partners changed something you have not seen) | business | Business home (flag `business`) |
-| 6 | "EMI calculator" | emi | (flag `emi`) |
-| 7 | "Prepayment calculator" | prepay | (flag `prepay`) |
-| 8 | "Spending" | invest | Spending |
-| 9 | "Monthly report" | data | Monthly report |
-| 10 | "Money Date" | calendar | Money Date |
-| 11 | "Learn" | goal | Learn |
-| 12 | "Free money tools" | savings | Tools › Money rules |
-| 13 | "Your data" | data | Your data |
-| 14 | "Reminders" | reminders | Reminders settings |
-| 15 | "Help" | help | Help |
-| 16 | "Install the app" | install | Install sheet. Hidden when already running as an installed app |
-| — | separator (admins only) | | |
-| 17 | "Admin console" (opens in a new tab) | admin | Only for admins, and only when the admin app address is set |
-| — | separator | | |
-| 18 | "Sign out" (red) | signout | Signs out and goes to Sign in |
-| 19 | "Delete my account" (red) | del | Opens the Delete account sheet |
+At the bottom: "Sign out" (warns first when changes haven't synced) and "Delete my account".
 
 ### A1.7 The Add menu (+)
 
@@ -381,85 +366,43 @@ Choose a new one to continue." Fields "New password" (meter) and "Confirm passwo
 
 ### A2.2 Home (`/`)
 
-Purpose: the whole picture on one screen.
+Purpose: what can I spend today, what is due, when am I debt-free.
 
-**Order since 26 Dec 2026** (after the greeting, announcement, sample note and banners):
+**Top to bottom when you have debts:**
 
-1. **Safe to spend today**, with the lime "Add an expense".
-2. **Monthly expenditure** ("Last 6 months"): six bars, this month in `--fill`, the rest in
-   `--field-line`, a short amount above each and the month under it. Hidden until there is a spend.
-3. **Due now:** card bill prompts, open shop tabs, then one list: rent and bills that are overdue or due
-   this month, debts, and investments due in the next 15 days.
-4. **The debt-free card** (tour stop 1), which opens Debts.
+1. **Greeting** ("Good morning / afternoon / evening," and your name).
+2. **Safe to spend today** card: amount, a lime "+ Expense" (opens Spending), a bar of what is left,
+   "{x} left", days to salary, and the unpaid bills set aside. With no monthly income set, the card
+   says so and links to "Set income".
+3. **Money** grid (heading "Money"): "Cards" (flag `cards`), "Loans", "Bills", "Savings", "Events",
+   "Report", "Calendar" (flag `calendar`), "EMI" (flag `emi`).
+4. **One notice at a time**, with "+{n} more" to show the rest and fold them again. In this order:
+   announcement, card bill prompts, evening "Did you spend anything today?", salary day, Money Date,
+   shop tabs due ("See all tabs →"), sample data note ("Clear samples").
+5. **Overdue**: how many and the total, the three oldest with "Mark paid", and "See all" (`/due`).
+   With nothing overdue, a "nothing overdue" card naming the next payment.
+6. **Coming up**: the next three payments due within 15 days, with "See all". Hidden when empty.
+7. **Monthly expenditure** at a glance (this salary month's total and days); tap opens Spending,
+   where the full graph now lives (A2.6). Hidden until there is a spend.
+8. **Debt-free card** (tour stop 1): the month you can be debt-free by (or "Not at these payments"
+   in red), "{x} left to pay", a bar with "{n}% paid", "See plan". Opens Debts.
 
-With no debts: due bills (if any), Safe to spend, Monthly expenditure, then the empty panel.
+Overdue and Coming up cover debts, rent and bills, and investment dues.
 
-The list below is Home as it was before the redesign; the chart, tiles, progress and monthly summary are
-on Debts now.
+**Empty Home (no debts yet):** Safe to spend, the Money grid, the notices, then Overdue and Coming up
+if anything is due, the empty panel "No debts yet" ("Add first debt", "Load sample data"), Monthly
+expenditure and quick tool links.
 
-**Top to bottom when you have debts (before the redesign):**
+The payoff chart, the four tiles, Your progress and the monthly summary are on Debts (A2.4).
 
-1. **Announcement** (amber note) if the admin set one.
-2. **Sample note** if any sample data exists: "This is sample data, so you can see how the app
-   works. Add your own debts, or clear the samples." with a small "Clear samples" button.
-3. **Habit banners** (each a coloured strip with a link):
-   - On salary day: "**Salary day!** Pay your EMIs and the extra first, then spend what's left." →
-     "Mark paid" (goes to Debts).
-   - When this month's Money Date is due: "**Money Date** 15 minutes to check this month's
-     numbers." → "Start".
-4. **Evening banner** (after your evening reminder time, 7 PM or 8 PM, if nothing is logged today
-   and you did not say "nothing today"): "**Did you spend anything today?** Add it while you
-   remember. It takes 10 seconds." Buttons "+ Add today's spend" (Spending, ready to add) and
-   "Nothing today" (hides it for today; toast "Okay. No spends today.").
-5. **Card bill prompts**, one per card whose statement is out and has no bill yet: "**{Bank ·
-   Card} statement is out.** Statement of {date}. Enter this month's bill." Button "Enter bill"
-   (opens the card bill sheet).
-6. **Open shop tabs** card (if any tab has money due): heading "Open shop tabs", red tag "{n} open",
-   up to 3 shops with a status line and the amount due in red, link "See all tabs →".
-7. **Hero** (tour stop 1): small label "You can be debt-free by", then the month and year in large
-   serif type (e.g. "March 2033"). Under it: "{duration} · with your plan: Avalanche + ₹{extra}/mo
-   · **{duration} sooner**" (sooner part in green). If the payments never clear the debt: the big
-   text is red "Not at these payments".
-8. **Payoff chart**: your balance over time (filled line that draws in) against "Minimum payments
-   only" (dashed). Legend: "Your plan", "Minimum payments only · {month}".
-9. **Four stat tiles** (numbers count up):
-   - "Total owed" — "{n} debts".
-   - "Still due this month" — "{x} paid so far this month". Red when anything is overdue.
-   - "Money to collect" (green) — "{n} people".
-   - "Saved and invested" (green; only with investments or goals) — "Net worth (est.): {x}" (red if
-     negative). The tile links to Savings.
-10. **Safe to spend today** card: "Safe to spend today", big amount, "{x} left for {n} days, until
-    salary on {date}", link "Add an expense" (goes to Spending). Hidden until income is set.
-11. **Your progress** card (see A2.13).
-12. **Money tools** grid: heading "Money tools"; tiles with a title and a line each:
-    "Spending — Log spends, see what's safe to spend", "Monthly report — Income, spent and saved,
-    month by month", "Money rules — Split your salary into jars", "Loan payoff — See when a loan
-    really ends", "Small expenses — What daily small spends cost a year", "Salary hike — Plan
-    where a pay rise goes", "EMI calculator — Work out any loan's EMI" (flag), "Prepayment
-    calculator — Save interest by paying early" (flag), "Money Date — Your monthly money
-    check-in", "Learn — Short lessons and a quiz".
-13. Two columns (one on phones):
-    - **Next payment** panel (red border if overdue): "Next payment", type icon, debt name, type
-      name, amount, "{date} · Due in {n} days" (or "Overdue · {n} days late"). Buttons "Mark paid"
-      (primary; records the due amount at once, optimistic) and "Record payment" (opens the
-      payment sheet).
-    - **This month's dues** list: every debt due this month, overdue first, then upcoming, then
-      paid. Each row: type icon, name, status line ("Overdue · 3 days late" in red / "Paid · 5 Dec"
-      in green / "12 Dec · Due in 4 days"), amount, and a small "Mark paid" button ("Record money
-      received" for money lent). Tap a row: debt detail sheet. Empty: "Nothing else is due this
-      month."
-    - **Investments and premiums due** (flag `invest`): the next 15 days of SIPs, deposits and
-      premiums, each with "Mark paid".
-14. **Monthly summary · {Month Year}**: a table (Name, Status, Amount) and a panel with "Paid this
-    month", "Still due", "Total owed", and "Copy summary" (copies a text summary; toast "Copied";
-    if copying is blocked, a "Copy it yourself" box appears).
+**States:** loading = skeleton; error/offline/slow = L; cached data stays offline.
 
-**Empty Home (no debts yet):** announcement, habit banners, evening banner, card bills, shop tabs
-card, Safe to spend card, then the empty panel "No debts yet / Add your loans, cards, gold loans
-and chitty to see your debt-free date." with "Add first debt" (primary) and "Load sample data",
-then the Money tools grid.
+#### Due (`/due`)
 
-**States:** loading = hero-shaped skeleton; error/offline/slow = L; cached data stays offline.
+Title "Due now". Card bill prompts, open shop tabs, then one list: rent and bills overdue, due this month
+or in the next 15 days; this month's debts (overdue, then upcoming, then paid) with "Mark paid" or
+"Received", tap for the debt's detail; investment dues in the next 15 days with "Mark paid". When
+nothing is listed it says all is clear.
 
 ---
 
@@ -491,7 +434,10 @@ Each type has its own colour and icon (tokens `--c-loan`, `--c-gold`, `--c-card`
 
 1. Sub-tabs (A1.5).
 2. Title "Debts" and, on the right, "Sort by" with a dropdown: "Due date" (default), "Balance",
-   "Interest rate".
+   "Interest rate". Under it (moved from Home): four tiles ("Total owed", "Still due this month",
+   "Money to collect", and "Saved and invested" with net worth when you have investments or goals)
+   and the payoff chart against "Minimum payments only". After the list: **Your progress** (A2.13)
+   and the **Monthly summary** table with "Copy summary".
 3. Filter chips: "All" plus one chip per type you have.
 4. If a filter has no matches: "No active debts of this type." + "Show all debts".
 5. **List** (tour stop 3): each row has the type icon, name, a short line, and on the right the
@@ -515,7 +461,7 @@ form. (From Cards "Add a Card" the type is already chosen.)
 #### New debt / Edit debt sheet
 
 Title "New debt" or "Edit debt". Under it, the type icon and name. Then the fields for that type
-(two columns where there is room; "Notes" spans the width). Buttons "Save" (primary), "Cancel".
+(two columns where there is room; "Notes" spans the width). Footer as in A2.0.
 Chitty also has a checkbox "Prize already taken".
 
 | Type | Fields (required marked *) |
@@ -562,8 +508,9 @@ Toasts: closing → "Closed. One debt down!"; delete → "Deleted" with Undo.
 Title "Record payment · {name}" (or "Record money received · {name}").
 1. Cards only: chips "Full bill · ₹x" and "Minimum · ₹x".
 2. "Amount (₹)" prefilled with what is due.
-3. "Date" (today; can't be in the future).
-4. "Save" / "Cancel".
+3. "Date" (today; can't be in the future). The database also refuses a date ahead (a day's grace)
+   and any payment over ₹100 crore.
+4. Footer as in A2.0.
 
 Error: "Enter an amount above zero, for example {x}." Success toast: "Payment recorded. {name} now
 owes {x}." (or "Closed. One debt down!" if it hits zero) with **Undo for 5 seconds**. The screen
@@ -669,7 +616,7 @@ tenure blank if it runs until you stop it."; growing kinds: "Expected return (% 
 rate, change it to yours") and checkbox "Counts toward my retirement"; insurance: "Cover / sum
 assured (₹)" and "Maturity benefit (₹) optional"; others: "Current value (₹)" ("leave blank to
 estimate"); "Notes (optional)". A live preview box: "Ends {d} · {n} payments · {total} in total"
-and "Value at maturity (est.)". Buttons Save / Cancel. Success: "Investment added. Its dues show in
+and "Value at maturity (est.)". Footer as in A2.0. Success: "Investment added. Its dues show in
 Savings and on your calendar."
 
 **Investment detail sheet:** provider, frequency, start, ends/stopped/ongoing, "{k} of {n} paid",
@@ -790,20 +737,24 @@ Budget).
      shows "Waiting to sync" until it lands.
 4. **This month's jars**: Needs, Wants, Savings; each "{spent} of {budget}" with a bar (red when
    over). Note "EMIs and card minimums ({x}) come out of Needs first."
-5. **Funds**: "Keep a little aside each month for one thing, like petrol. Spending from a fund counts
-   against it." Each fund: name, "{spent} of {monthly}", bar, "{x} left", remove button ("Remove
-   {name}"). **Add fund** form: "Fund name", "Each month (₹)", "Which jar" chips (Needs / Wants),
+5. **Monthly expenditure** (moved from Home), once there is a spend: a "Period" dropdown with
+   "Month" (default), "Quarter", "6 months", "Year". Month shows the total, daily average, biggest
+   day, a bar per day and bars by category; the others show a bar per salary month. Savings-jar
+   spends are left out; unpaid rent and bills count on their due date.
+6. **Funds**: "Keep a little aside each month for one thing, like petrol. Spending from a fund counts
+   against it." Each fund: name, "{spent} of {monthly}", bar, "{x} left"; tap to edit or delete it.
+   **Add fund** form: "Fund name", "Each month (₹)", "Which jar" chips (Needs / Wants),
    "Add fund" (toast "Fund added. It's set aside from your salary each month.").
-6. **Shop tabs** section (A2.7).
-7. **Where the money went**: chips "This month" and earlier salary cycles (date ranges); the date
+7. **Shop tabs** section (A2.7), then **Events** (A2.7a).
+8. **Where the money went**: chips "This month" and earlier salary cycles (date ranges); the date
    range and "Total {x}"; bars by category; "All {n} entries" list with each spend (category,
    note, date, amount, "Paid from"), a "Waiting to sync" tag on spends still on the phone, a red
    "Couldn't sync" link (to More › Sync) on one that couldn't sync, and a delete button per entry
    ("Delete {category} {x}"; toast "Expense deleted"). Empty: "No spending logged yet. Log an
    expense above to see where your money goes." / "Nothing logged in these dates."
-8. **Salary day**: "Salary comes on day" (dropdown; "Not set (1st)"), hint "Your month runs from one
+9. **Salary day**: "Salary comes on day" (dropdown; "Not set (1st)"), hint "Your month runs from one
    salary to the next.", link "Change income or the split in Budget".
-9. Footnote (rules of thumb).
+10. Footnote (rules of thumb).
 
 ---
 
@@ -814,7 +765,7 @@ Rent and utility bills the person pays, personal here or for one project on its 
 1. Title "Rent & bills"; lead "Rent, electricity, water and other bills you pay again and again."; "Add rent
    or bill".
 2. One row per bill: icon, name, "{date} · in {n} days" or red "Overdue · {n} days late", how often,
-   details; the amount; "Mark paid". Tap a row to edit. The same rows show in Home's Due now.
+   details; the amount; "Mark paid". Tap a row to edit. Unpaid ones show in Home's Overdue and Coming up, and on Due.
 
 Empty: "No rent or bills yet / Add it once. Each time you mark it paid, the next due date shows here."
 
@@ -844,7 +795,7 @@ bar of paid vs bought, "Bought {x}" · "Paid {x}". "Closed tabs ({n})" (collapsi
 Title "Open a shop tab" (or "Edit tab"). Fields: "Shop name" (required; "Enter the shop's name, e.g.
 Ravi Paints."), "What is it for?", "Clear by (optional)" (date), "First purchase (₹)", "Bought on"
 (date), "Count it under" chips (Needs, Wants, and each fund) with note "Purchases count in your
-spending the day you buy them. Paying the shop later won't count them again." Buttons "Cancel",
+spending the day you buy them. Paying the shop later won't count them again." Button
 "Open tab". Toast "Tab opened at {shop}". Limit: "You can keep up to 30 tabs open. Close one first."
 
 #### Tab page (`/spend/tabs/<id>`)
@@ -870,12 +821,12 @@ closed tab: "This tab is closed. Reopen it to add purchases."
 
 "Due now: {x}"; "Amount (₹)" with buttons "Full {x}" and "Half {x}"; "Date"; "Paid by" (UPI default,
 Cash, Bank, Card, or blank); "Note (optional)"; live line "After this you'll still owe {x}." /
-"After this the tab is settled." / "That is more than is due; the shop will owe you {x}."; "Cancel",
+"After this the tab is settled." / "That is more than is due; the shop will owe you {x}.";
 "Save payment". Toast "Paid {x} to {shop}". A payment is **not** a new spend.
 
 #### Home card
 
-See A2.2 item 6. A month-end notification also says "Month-end: {n} to clear, {x} in all. Tap to
+Home shows a notice "Shop tabs" due (A2.2 item 4), and Due lists open tabs. A month-end notification also says "Month-end: {n} to clear, {x} in all. Tap to
 review." and opens Spending at the tabs.
 
 ---
@@ -968,7 +919,7 @@ title, "{who} paid ₹x", "you lent / you borrowed / not involved / Your share";
 
 **New / Edit group sheet:** "Group name" ("Munnar trip, Flat 4B, Family"); "Members": you first,
 then rows with "Name" and "Email or mobile, to invite (optional)", "Delete" per row; "Add member";
-"Save", "Delete" (two-tap "Tap again to delete the group"; edit only), "Cancel". Errors "Add at least
+Footer as in A2.0. Errors "Add at least
 one other person's name, for example Ravi." / "Enter a valid email or Indian mobile number."
 Success "Group created. Add the first expense to start splitting."
 
@@ -976,12 +927,11 @@ Success "Group created. Add the first expense to start splitting."
 "Date", "Category" (Food, Travel, Stay, Fuel, Groceries, Rent, Bills, Shopping, Fun, Others), "Split"
 chips "Equally / Exact amounts / Percent / Shares", then a row per member with a checkbox and a
 number; live line "{x} each for {n} people" or "{x} still to assign" / "{x} too much". Error "Fix
-the split so it adds up." Save / Cancel.
+the split so it adds up." Footer as in A2.0.
 
 **Expense view sheet:** facts, "Edit", "Delete" (two-tap).
 
-**Settle up sheet:** "Who paid", "To whom", "Amount (₹)", "Date"; Save, Delete (when editing),
-Cancel. Error "Pick someone other than the person who paid."
+**Settle up sheet:** "Who paid", "To whom", "Amount (₹)", "Date"; footer as in A2.0. Error "Pick someone other than the person who paid."
 
 ---
 
@@ -1035,7 +985,9 @@ expenses and orders, and the app works out the profit and who owes whom."
   Riya"), "Email or mobile to invite (optional)" ("e.g. riya@gmail.com or 98765 43210"), "Share %"
   (By %), "Fixed fee" (Fixed fee), "Remove". Hint about invites. "+ Add partner".
 - Live check "Shares add up to 100% ✓" or "Shares add up to {n}%. They need to make 100%."
-- Buttons "Create project" (or Save) and "Cancel".
+- "GST" switch ("Turn on if this project is GST registered. Expenses then ask for their GST, and
+  reports show it.").
+- Button "Create project" (or "Save changes").
 
 Errors: "Give the project a name." / "Give each partner a name." / "Enter an email or a 10-digit
 Indian mobile number." / "{name} is in an expense, payment or payout, so they can't be removed."
@@ -1044,15 +996,19 @@ Success: toast "Saved" and the new project opens.
 #### Project page (`/business/<id>`)
 
 Header: "‹ All projects", project name, tags "Sample" / "Closed". Tabs (text links):
-**"Overview", "Expenses", "Products", "Orders", "Settle up", "Settings"**. Not found: "This project
+**"Overview", "Expenses", "Products", "Orders", "Settle up", "Reports", "Settings"** (seven).
+An open project also has a floating + button: on Overview it offers "Add expense" and "New order";
+on Expenses, Products and Orders it adds that kind. Not found: "This project
 isn't here / It may have been deleted, or you were removed from it." + "‹ All projects".
 Opening a project marks partner changes as seen.
 
 **Overview**
 1. Warning (owner, By %) "Shares add up to {n}%, not 100%. The owner can fix this in Settings."
 2. "Profit and loss" panel with chips "Received" / "Billed": "Money in (received)" or "Billed to
-   customers", "Money out (expenses)", "Profit" or "Loss"; "If the {amt} still pending comes in:
-   {total}".
+   customers", "Money out (expenses)", "Profit" or "Loss", "GST to pay" (or "GST to claim back") when
+   not zero; "If the {amt} still pending comes in: {total}". **GST rule:** money amounts include GST,
+   profit leaves it out. Output GST comes from the tax on orders' invoices, input GST from the GST
+   entered on expenses. Settle up still shares the actual cash.
 3. "Partners" panel: each partner "Paid {paid} · Collected {coll}" and "gets back {x}" / "owes {x}"
    / "Settled up"; button "See how to settle".
 4. **Bills panel** "Bills: paid vs to pay": "Bills to pay {x}", split bar (accessible label "Bills
@@ -1071,7 +1027,9 @@ Empty: "No expenses yet / Add what you spend on materials, packing and delivery.
 
 **Add / Edit expense sheet (business)**
 - "What was it for?" ("e.g. Cake boxes"), "Amount" ("e.g. 2400"), "Date", "Supplier (optional)".
-- "Category" chips: Materials, Packing, Printing, Delivery, Marketing, Others.
+- "For order (optional)" (when the project has orders) and, with GST on, "GST in this amount".
+- "Category" chips: Materials, Packing, Printing, Delivery, Marketing, Commission, Platform fees,
+  Others.
 - Switch "Personal (not a business cost)". Personal: "Personal expenses are paid in full by the
   partner." plus "Paid by" and "Paid with".
 - "Paid?" chips: **"Paid in full"** ("Paid by", "Paid with (optional)": UPI, Cash, Bank, Card),
@@ -1083,14 +1041,14 @@ Empty: "No expenses yet / Add what you spend on materials, packing and delivery.
   and a "Pay" button.
 - "Attach receipt" ("Photo, or PDF up to 2 MB"; photos are shrunk on the phone); "View receipt",
   "Remove receipt".
-- Buttons "Save expense", "Delete expense" (two-tap), "Cancel".
+- "Save expense" ("Save changes" in Edit) and "Delete" (A2.0).
 - Errors: "Say what it was for." / "Enter an amount above 0." / "A part payment is less than the
   bill. For the whole amount pick Paid in full." / "The bill can't be less than what is already
   paid ({x})." / "Choose a photo, or a PDF up to 2 MB."
 
 **Pay a bill sheet ("Pay: {name}")**: "Bill {x}"; earlier payments ("{who} paid · {d}", each with
 "Delete payment of {x}"); "Left to pay {x}"; "Amount" with "Full {x}"; "Who paid?" chips (partners);
-"Date"; "Paid with"; "Save payment", "Cancel". Error "That is more than is left to pay ({x})."
+"Date"; "Paid with"; "Save payment". Error "That is more than is left to pay ({x})."
 Success "Payment saved".
 
 **Products**
@@ -1099,7 +1057,7 @@ List with name, specification, "Rate {price} · Cost {cost} · Sold {n}" (cost o
 fill in quickly."
 Sheet: "Product name" ("e.g. Plum cake 1 kg"), "Specification (optional)" ("Size, flavour or what's
 in it."), "Rate" ("What you charge for one."), "Cost to make (optional)" ("Only partners see costs.
-They never go on invoices."); Save, "Delete product" (two-tap), Cancel.
+They never go on invoices."); footer as in A2.0.
 
 **Orders**
 1. Button "New order"; tiles "Billed", "Received".
@@ -1118,13 +1076,13 @@ Empty: "No orders yet / Add an order for each customer, and record payments as t
 suggestions that fill phone, email and address; "Phone", "Email", "Address" ("House, street, town,
 PIN"); "Items" table (Item: pick a product or "Other item" with a name; Qty; Rate; "Remove"); "+ Add
 item"; "Discount", "Delivery charge", "Order date", "Delivery date (optional)"; "Status" chips; "Notes
-(optional)" ("e.g. Less sugar, deliver after 5 pm"); "Total"; "Save order", "Delete order" (two-tap),
-"Cancel". Errors "Enter the customer's name." / "Add at least one item with a quantity." The order and
+(optional)" ("e.g. Less sugar, deliver after 5 pm"); "Total"; "Save order" ("Save changes"), "Delete"
+(A2.0). Errors "Enter the customer's name." / "Add at least one item with a quantity." The order and
 its items save together (never half-saved).
 
 **Record payment sheet (customer)**: "Record payment"; "{paid} of {total} received"; "Amount
 received" ("e.g. 3500"), "Date", "Received by" ("Who has this money now?"), "Paid with"; "Save
-payment", "Delete payment" (two-tap), "Cancel".
+payment", "Delete" (two-tap) in Edit.
 
 **Settle up**
 1. "To square up today": each line "{from} pays {to} {amt}" (or "You pay {to} {amt}" / "{from} pays
@@ -1134,28 +1092,33 @@ payment", "Delete payment" (two-tap), "Cancel".
 3. **Income panel** "Your profit share: {amt}": "Add to my income" / "Added {amt} on {date}" with
    "Update to {amt}" and "Remove from income"; hint "It shows in your monthly report as other
    income."; or "You have no profit share to add yet."
-4. "Payouts between partners" list (tap to edit).
-5. "How we got this": per partner "Paid for expenses", "Profit share", "Customer money collected",
+4. **"Capital and drawings"**: money a partner puts in ("Capital") or takes out ("Drawing");
+   tap an entry to edit; "Add capital or drawing" (partner, amount, date, paid with, note). It
+   never changes who owes whom.
+5. "Payouts between partners" list (tap to edit).
+6. "How we got this": per partner "Paid for expenses", "Profit share", "Customer money collected",
    "Payouts sent", "Payouts received", then "Should get back" / "Should pay in" / "All square".
 
-**Record payout sheet**: "From", "To", "Amount", "Date", "Paid with"; "Save payout", "Delete payout"
-(two-tap), "Cancel". Error "Pick two different partners."
+**Record payout sheet**: "From", "To", "Amount", "Date", "Paid with"; "Save payout", with "Delete" in Edit
+(A2.0). Error "Pick two different partners."
 
 **Settings**
 1. "Project details": start, end, profit rule; "Edit project" (owner, not closed).
 2. "Partners" with tags; "What partners can do".
 3. Actions: "Copy project" ("Starts a new project with the same partners, products and business
-   details, without any money entries."; toast "Copied. This is your new project." and opens its
-   Settings), "Close project" (owner) / "Reopen project" (owner), "Delete project" (owner, two-tap
-   with confirm label "Delete this project?"; note "Everything in it is removed for all partners,
-   including invoices and receipts. Type the project name to confirm." — **the code uses a two-tap
-   button, not typing**; toast "Project deleted").
+   details, without any money entries."; keeps the GST switch; toast "Copied. This is your new
+   project." and opens its Settings), "Close project" (owner) / "Reopen project" (owner), "Delete
+   project" (owner). Delete opens "Delete this project?" / "Everything in it is removed for all
+   partners, including invoices and receipts. Type the project name to confirm.": the red button
+   stays off until the typed name matches (capitals ignored). Toast "Project deleted". Receipt
+   files are removed afterwards by the server.
 4. "Recent activity": the last 20 changes, e.g. "Riya added Cake boxes ₹2,400", "Anu marked Meera's
-   order Delivered", "Sam joined", "Anu saved invoice INV-003". Empty "Nothing yet."
+   order Delivered", "Sam joined", "Anu saved invoice INV-003" (capital and drawing changes too). The
+   database keeps the last 200 per project. Empty "Nothing yet."
 
 **Close project sheet**: "Close this project?" / "It becomes read-only for everyone. You can reopen it
 later." plus warnings "{amt} is still pending from customers." and "Partners haven't settled up
-yet."; "Close project", "Cancel".
+yet."; "Close project", "Cancel". (A confirmation, not a form, so it keeps Cancel.)
 
 #### Invoice and receipt builder (`/business/<id>/invoice/<orderId>`)
 
@@ -1202,6 +1165,9 @@ invoice" (two-tap; toast "Deleted"). Missing: "This invoice isn't here".
 
 #### Business reports (`/business/reports`)
 
+A "Report" dropdown picks "All projects summary" (items 1–6 below) or a statement. The project's
+**Reports** tab is the same without the summary and without the project picker.
+
 1. "‹ Business tracker"; title "Business reports"; lead "Income, expenses and profit across your
    projects, for a period and the partners you pick."
 2. Filters panel: "Period" (This month, Last month, This quarter, Calendar year, **Financial year
@@ -1218,6 +1184,15 @@ invoice" (two-tap; toast "Deleted"). Missing: "This invoice isn't here".
 6. Buttons "Share PDF" (or "Download PDF" where sharing files isn't possible) and "Download CSV";
    note "The PDF and CSV are in English, like invoices." PDF error "Couldn't make the PDF. Try
    again."
+
+The summary also shows "GST to pay: {x}" (or "to claim back") when it is not zero.
+
+**Statements** (one project at a time): "Project P&L", "Order-wise P&L", "Cash flow", "Money owed to
+you (A/R)", "Money you owe (A/P)", "Expense categories", "Partner ledger", and "Tax / GST summary"
+(only when a project has GST on). Pickers: project, period (This month, This quarter, Financial year,
+Custom; none for A/R), and "Cash" / "Accrual" basis where it applies. Headline figures and tables
+(20 rows, "Show more"), then "Share PDF" / "Download PDF", "Excel (.xlsx)" and "Download CSV". Excel
+and CSV hold all of the project's entries for the dates, not just the report on screen.
 
 Empty: "No business projects yet. Reports show here once you have one." No match: "No projects for
 {names} in {period}" / "No projects in {period}" with "Try a longer period or All partners." and
@@ -1291,7 +1266,8 @@ business bills due, and partner activity (the same lines as Recent activity).
     Outlook, with an alert." + button.
 
 Rent and bills (26 Dec) always remind 2 days before, on the day, then every day until marked paid, at the
-send time; no switch here changes that.
+send time; no switch here changes that. A debt's overdue reminder goes once, on the first day late.
+Gold loan renewals remind 30, 15 and 7 days before and on the day.
 
 Every change saves at once (toast "Reminder settings saved"). Your phone's time zone is saved once
 per session so server reminders arrive at local time.
@@ -1306,7 +1282,7 @@ per session so server reminders arrive at local time.
    Accessible label "{date}, {n}".
 3. Legend: one entry per debt type and investment group present.
 4. Tapping a day lists its items below: debts (EMI, card bill, chitty…), "Gold loan renewal",
-   "Investment", "Deposit", "Premium", business "Deliver" (order delivery dates); paid ones say
+   "Investment", "Deposit", "Premium", rent and bills, business "Deliver" (order delivery dates); paid ones say
    "Paid". Tapping a debt opens its detail sheet. Nothing: "Nothing due on this day."
 
 Empty: "Nothing on your calendar yet / Add your loans, cards and investments, and every due date
@@ -1325,7 +1301,7 @@ jars against what you spent", "Update savings, emergency fund and investments", 
 extra payment". All done: "Money Date done for this month. Well done!" Panel "Earlier months" with
 "n/6" each. Link "Set a Money Date reminder". Steps restart each month.
 
-#### Your progress card (Home)
+#### Your progress card (Debts)
 
 Title "Your progress". Tiles "Payments made", "Paid so far", "Paid on salary day" ("{n} mo in a
 row"), "Debt-free by". Lines "Your extra payments finish {n} months sooner.", "Pay within 3 days of
@@ -1418,7 +1394,7 @@ debts → Debts; goals, retirement, budget, compare → their guide; other savin
 Split; business reports → Business reports; a project's expenses → Bills to pay; business → Business
 tracker; calendar; shop tab page → Shop tabs; spending → Spending; report; money date; reminders;
 notifications; data; emi/prepay → EMI and prepayment; profile/password → Profile; tools → Tools;
-anything else → Home.
+Home and Due → Home; a screen with no guide opens Help itself.
 
 #### Guided tour
 
@@ -1433,11 +1409,11 @@ Esc ends):
 
 | # | Goes to | Points at | Text |
 |---|---|---|---|
-| 1 | Home | the debt-free hero | "Your debt-free date. It moves closer as you pay off debts or pay a little extra each month." |
+| 1 | Home | the debt-free card | "Your debt-free date. It moves closer as you pay off debts or pay a little extra each month." |
 | 2 | Home | the + button | "Add anything from here: an expense, a debt and more." |
 | 3 | Debts | the debts list | "All your debts. Tap one to record a payment or edit it." |
 | 4 | Spending | the add form | "Log spending in two taps. Safe to spend shows what is left for each day until salary." |
-| 5 | (stays) | the Savings tab | "Savings: investments, goals, retirement and your budget rules." (skipped when Savings is off) |
+| 5 | (stays) | the More tab | "More: savings, calendar, monthly report, tools and your settings." |
 | 6 | (stays) | the ? button | "Stuck? Tap ? on any screen for a guide to it. The FAQ and this tour are in Help." |
 
 If a target is missing after 2.5 s, the card shows in the centre instead. Last stop: "Clear samples
@@ -1464,7 +1440,7 @@ across the app." If the profile can't load: "Couldn't load your profile" with "T
 
 #### Language
 
-In the menu: "English" / "മലയാളം". Changes everything at once (Malayalam text is downloaded the
+On More: "English" / "മലയാളം". Changes everything at once (Malayalam text is downloaded the
 first time), saved to your profile. Invoices, business PDFs and CSVs stay in English.
 
 #### Currency sheet
@@ -1511,7 +1487,7 @@ red.
 
 #### Sign out
 
-Menu item; signs out at once and goes to Sign in.
+On More; signs out at once and goes to Sign in (with changes waiting to sync, it warns first; see Sync).
 
 #### Install the app sheet
 
@@ -1613,8 +1589,9 @@ blank to hide it." with a text box and "Save announcement". Changes reach users 
 ### A3.2 Risky actions
 
 - Two-tap buttons (no pop-ups): Delete (debt, investment, goal, group, expense, product, order,
-  payment, payout, invoice, tab, business project), "Erase all data", "Delete my account", admin
+  payment, payout, capital entry, invoice, tab, event, fund, rent or bill), "Erase all data", "Delete my account", admin
   "Delete", demo "Reset demo".
+- A business project is deleted by typing its name (A2.9).
 - Sheets with a question for bigger steps: "Close this project?", "Delete your account?", close a tab
   with money due ("Close anyway").
 
@@ -1664,14 +1641,14 @@ Offline sync (24 Dec; spec `docs/superpowers/specs/2026-12-24-offline-sync-desig
 
 ### A3.5 PWA install and updates
 
-- Install: welcome sheet once after sign-up (after the tour), "Install the app" in the menu, the
+- Install: welcome sheet once after sign-up (after the tour), "Install the app" on More, the
   install strip on Sign in / Sign up.
 - Update: toast "Update available" with "Reload" when a new version is ready.
 
 ### A3.6 Language, numbers, dates
 
-- English and Malayalam; switch on sign-in pages (header button) and in the menu. Malayalam strings
-  load only when chosen. Fonts include Noto Sans/Serif Malayalam.
+- English and Malayalam; switch on sign-in pages (header button) and on More. Malayalam strings
+  load only when chosen. Fonts include Noto Sans Malayalam.
 - Money: symbol + number in the currency's local grouping; INR uses Indian grouping (₹1,50,000);
   whole rupees; negative numbers use a real minus "−". Compact form for charts and big figures:
   ₹1.25Cr, ₹22.7L, ₹48K (other currencies B / M / K).
@@ -1688,7 +1665,7 @@ Offline sync (24 Dec; spec `docs/superpowers/specs/2026-12-24-offline-sync-desig
 - Live regions announce changing numbers (strength meter, previews, quiz timer).
 - Visible focus ring (`:focus-visible`). Motion is reduced when the phone asks
   (`prefers-reduced-motion`).
-- Tap targets: buttons, chips and form controls at least 44 px tall; drawer rows 48 px.
+- Tap targets: buttons, chips and form controls at least 44 px tall; More rows 48 px.
 - Lists use real buttons/links; unread notifications are announced.
 - Colours meet contrast in light and dark (Part A tokens).
 
@@ -1700,7 +1677,7 @@ Offline sync (24 Dec; spec `docs/superpowers/specs/2026-12-24-offline-sync-desig
 | ≤ 760 px | Tabs become a floating glass bottom bar (64 px pill, 12 px from the edges; 23 Dec) |
 | < 700 px | Sheets slide up from the bottom; ≥ 700 px they are centred dialogs |
 | < 860 px | Two-column areas become one column |
-| any | Content column at most 1,180 px wide, side gutter max(4vw, 16 px); header 64 px |
+| any | Content column at most 1,180 px wide, side gutter max(4vw, 18 px); header 64 px |
 
 ---
 
@@ -1712,35 +1689,37 @@ Light and dark follow the phone setting (CSS `light-dark()`); there is no in-app
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
-| `--bg` | #ffffff | #0d0e18 | page |
-| `--ink` | #14110f | #ecebf2 | text |
-| `--mute` | #5d5a66 | #a4a3b6 | secondary text |
-| `--line` | #e4e4ea | #252838 | hairlines |
-| `--panel` | #f4f5f9 | #151827 | panels |
-| `--blue` | #1d2bd8 | #8d96ff | primary buttons, links, active tab |
-| `--blue-soft` | #e3e6fd | #1c2150 | soft fills |
-| `--red` | #c4261c | #ff7d72 | overdue, danger |
-| `--red-soft` | #fde8e6 | #3a1618 | danger fills |
-| `--amber` | #a86400 | #f2b450 | caution |
-| `--ok` | #1b7447 | #5fd39a | paid, good |
-| `--input-line` | #c9c9d3 | #3a3d52 | field borders |
-| `--on-blue` | #ffffff | #0d0e18 | text on blue |
+| `--bg` | #f5f6fa | #0a1233 | page |
+| `--surf` | #ffffff | #121b45 | cards, panels (`--panel`) |
+| `--surf2` | #eceef5 | #1a2558 | soft fills, icon tiles (`--blue-soft`) |
+| `--ink` | #0a1233 | #ffffff | text |
+| `--muted` (`--mute`) | #5a6386 | #a9b3db | secondary text |
+| `--line` | #e2e5ef | #232f66 | hairlines |
+| `--field-line` (`--input-line`) | #7c86a8 | #6170b0 | field borders |
+| `--acc` / `--acc-ink` | #c6f24e / #0a1233 | same | the one primary button and its text |
+| `--fill` | #0a1233 | #c6f24e | progress fills, active indicator |
+| `--blue` / `--on-blue` | #0a1233 / #ffffff | #c6f24e / #0a1233 | links, focus, selected states |
+| `--late` (`--red`) | #c0392b | #ff8c7a | overdue, danger |
+| `--late-soft` (`--red-soft`) | #fbe7e4 | #3a1e2e | danger fills |
+| `--warn` (`--amber`) | #b45309 | #f2b450 | caution |
+| `--ok` | #17663f | #7ee0b5 | paid, good |
 
-Category colours: loan #1d2bd8, gold #b07a00, card #7a3fb8, chitty #0b8b88, Pay Later #d4561b, lent
-#2f8a4e, borrowed #6b6f80, invest #1b7447, savings #0b8b88, insurance #7a3fb8, goal #b07a00, split
-#0b6e99.
+Category colours (charts): loan #5468ff, gold #c98a12, card #8a63e6, chitty #1f9e92, Pay Later
+#e06a35, lent #3ea96b, borrowed #7c86a8, invest #3ea96b, savings #1f9e92, insurance #8a63e6, goal
+#c98a12, split #2f8fc4, business #a5583f. Card faces: credit #3a2a7d, debit #0f5550, chip #d8c38a.
 
-Fonts: display **Spectral** (serif; headings, the hero), text **Inter**; Malayalam falls back to
-Noto Serif / Noto Sans Malayalam. Radius 10 px (large 14 px). Content 1,180 px. Header and tab bar 64
-px. Easing curves for enter and navigation.
+Fonts: **Urbanist** for headings and text, with **Noto Sans Malayalam** for Malayalam. Radius 8 / 16 /
+22 px. Content 1,180 px. Header 64 px. Easing curves for enter and navigation.
 
 ### A4.2 Components
 
 | Component | What it is for |
 |---|---|
 | AppHeader | Sticky header: avatar, brand, right slot (bell), ? and + buttons, tabs on wide screens |
+| Fab, FabMenu | Floating + on Spending and on open business projects |
+| FormActions, DeleteLink | The footer of every Add/Edit form (A2.0) |
 | TabNav | Main tabs: top on wide screens, bottom bar on phones, sliding indicator |
-| Drawer, DrawerItem, DrawerRow, DrawerSeparator | Left menu, its rows, a row with its own control, separators |
+| Drawer, DrawerItem, DrawerRow, DrawerSeparator | DrawerItem and DrawerRow are the rows on More; the slide-in Drawer is no longer used by the app |
 | Sheet | Bottom sheet / centred dialog with focus trap |
 | Toast (ToastProvider) | One-at-a-time messages with optional Undo/action |
 | Button (default, primary, danger; md, sm), ConfirmButton (two-tap), LinkButton, CloseButton (round ×), ButtonRow | Actions |
@@ -1987,6 +1966,8 @@ fuel, box (order), bill (receipt), user, swap (settle), download (CSV/PDF), bran
 
 ### B3.1 Home (F-Home)
 
+(The design as drawn; Home as built is in A2.2.)
+
 Top to bottom:
 1. Header: "Good evening" / "Asha"; bell with lime unread dot.
 2. **Safe to spend today**: label, hero "₹1,930" (56), line "₹23,160 left · 12 days to salary".
@@ -2152,6 +2133,10 @@ install strip (can move below "New here?").
 
 ### B4.1 New navigation
 
+**As built:** the tabs are Home, Spend, Debts, Business, Split, More (A1.5); the header keeps the
+avatar, bell, ? and + (A1.4), and the + still opens the Add menu (A1.7). The table below is the
+original design.
+
 | Today | In F |
 |---|---|
 | Tabs Home, Debts, Savings, Split, Calendar | Tabs **Home, Spend, Debts, Business, More** |
@@ -2177,6 +2162,8 @@ chevron; a value on the right where useful):
 - Outline buttons at the bottom: "Sign out"; then a plain `late`-coloured row "Delete my account".
 
 ### B4.2 Home banners and nudges in F
+
+**As built:** see A2.2 (one notice at a time with "+n more", Overdue, Coming up and `/due`).
 
 Keep Home to its blocks (three then; four since 26 Dec, A2.2). Show at most **one** strip at the very top, above the greeting line, as a
 `surf` card with an icon tile, one sentence and one text action (never lime, so the lime button stays the
@@ -2317,10 +2304,6 @@ Other rules:
 
 ## Appendix: things found while writing this
 
-- **Delete project copy vs behaviour:** the text says "Type the project name to confirm", but the button
-  is a two-tap button with the label "Delete this project?". Either change the text or add the typing
-  step.
-- `docs/HANDOFF.md` describes the drawer as having Business "just above the EMI calculator" — it is now
-  after Currency, before the EMI calculator (same thing). It does not list the v2 additions in every
-  table (shop tabs, bills, business reports, the bell); this document covers them.
+- **Delete project copy vs behaviour:** resolved; the owner now types the project name (A2.9).
+- `docs/HANDOFF.md` may still describe the drawer; it was replaced by the More tab (A1.6).
 - The FAQ has 26 questions (HANDOFF says 20) and Help has 25 guides (HANDOFF says 20).

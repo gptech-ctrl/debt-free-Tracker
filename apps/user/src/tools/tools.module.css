@@ -46,20 +46,20 @@
   margin: 16px 0 18px;
 }
 .tabs a {
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  min-height: 44px;
   padding: 8px 14px;
-  min-height: 40px;
+  border-radius: 999px;
+  background: var(--surf);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
-  color: inherit;
-  text-decoration: none;
-  font-weight: 500;
 }
 .tabs a[aria-current='page'] {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: var(--on-blue);
+  background: var(--sel);
+  color: var(--sel-ink);
 }
 .rules {
   list-style: none;

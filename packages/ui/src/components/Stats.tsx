@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { cx } from '../cx';
 import { useCountUp } from '../hooks';
+import { Icon, type IconName } from '../icons';
 import styles from './Stats.module.css';
 
 /** Grid of stat tiles divided by hairlines (§5.3). */
@@ -61,4 +62,26 @@ export function StatTile({
 export function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
   const shown = useCountUp(value);
   return <>{format(shown === value ? value : Math.round(shown))}</>;
+}
+
+/** Four to a row: an icon over a short label. */
+export function TileGrid({
+  label,
+  items,
+}: {
+  label: string;
+  items: readonly { key: string; icon: IconName; label: string; onClick: () => void }[];
+}) {
+  return (
+    <div role="group" aria-label={label} className={styles.tiles}>
+      {items.map((x) => (
+        <button key={x.key} type="button" className={styles.tile} onClick={x.onClick}>
+          <span className={styles.tileIcon}>
+            <Icon name={x.icon} size={22} />
+          </span>
+          {x.label}
+        </button>
+      ))}
+    </div>
+  );
 }

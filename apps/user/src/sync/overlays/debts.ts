@@ -36,6 +36,7 @@ const BLANK = {
   statement_day: null,
   last_bill_on: null,
   card_kind: null,
+  vehicle_id: null,
 };
 
 /** Debt `id` with its row changed by `f`. */
@@ -45,6 +46,10 @@ const change = (list: DebtRecord[], id: string, f: (r: DebtRow) => DebtRow) =>
 /** A waiting debt, payment or card bill change shown on the debts list. Safe to apply again. */
 export function applyDebtOp(list: DebtRecord[], op: Op): DebtRecord[] {
   switch (op.kind) {
+    case 'vehicleLoan.set': {
+      const p = op.payload as OpPayloads['vehicleLoan.set'];
+      return change(list, p.debtId, (r) => ({ ...r, vehicle_id: p.vehicleId }));
+    }
     case 'debt.add': {
       const p = op.payload as OpPayloads['debt.add'];
       if (list.some((d) => d.id === p.id)) return list;

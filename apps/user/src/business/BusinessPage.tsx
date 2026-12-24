@@ -33,9 +33,11 @@ import {
   StatTile,
   SplitBar,
   StatTiles,
+  Switch,
   Tag,
   TypeIcon,
   useToast,
+  PageTitle,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { BillList } from '../bills/BillList';
@@ -53,6 +55,7 @@ import { useActivityText, useBizSheets, useYou } from './hooks';
 import dstyles from '../debts/debts.module.css';
 import { Reports } from './Reports';
 import styles from './business.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 export function BusinessPage() {
   return (
@@ -87,7 +90,7 @@ function Home() {
   for (const p of list) {
     const l = myLine(p);
     if (l) {
-      profit += l.share;
+      profit += p.summary.profitShare[p.me!] ?? 0;
       if (l.balance > 0) owed += l.balance;
       else owe -= l.balance;
     }
@@ -160,8 +163,8 @@ function Home() {
   };
   return (
     <>
+      <PageTitle lead={t('bz_lead')}>{t('bz_title')}</PageTitle>
       <div className={dstyles.bar}>
-        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('bz_title')}</h1>
         {list.length > 0 && (
           <span className={styles.homeActs}>
             <Link to="/business/reports" className={styles.reportsLink}>
@@ -171,9 +174,6 @@ function Home() {
           </span>
         )}
       </div>
-      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
-        {t('bz_lead')}
-      </p>
       {list.length ? (
         <>
           <StatTiles>
@@ -189,13 +189,23 @@ function Home() {
               tone={profit < 0 ? 'red' : 'ok'}
               index={1}
             />
-            <StatTile
-              label={owe > owed ? t('bz_k_owe') : t('bz_k_owed')}
-              value={owe > owed ? owe : owed}
-              format={(n) => formatMoney(n)}
-              tone={owe > owed ? 'red' : undefined}
-              index={2}
-            />
+            {(owed > 0 || !owe) && (
+              <StatTile
+                label={t('bz_k_owed')}
+                value={owed}
+                format={(n) => formatMoney(n)}
+                index={2}
+              />
+            )}
+            {owe > 0 && (
+              <StatTile
+                label={t('bz_k_owe')}
+                value={owe}
+                format={(n) => formatMoney(n)}
+                tone="red"
+                index={2}
+              />
+            )}
             <StatTile
               label={t('bz_k_pending')}
               value={pending}
@@ -297,11 +307,10 @@ function Project() {
     ) : null;
   return (
     <>
-      <Link to="/business" className={styles.back}>
-        ‹ {t('bz_all')}
-      </Link>
+      <PageTitle back={{ href: '/business', label: t('bz_all') }} linkComponent={RouterLink}>
+        {p.row.name}
+      </PageTitle>
       <div className={dstyles.bar}>
-        <h1 style={{ fontSize: 'clamp(28px,4vw,38px)', margin: 0 }}>{p.row.name}</h1>
         <div style={{ display: 'flex', gap: 6 }}>
           {p.row.is_sample && <Tag tone="mute">{t('bz_sample')}</Tag>}
           {p.closed && <Tag tone="mute">{t('bz_closed')}</Tag>}
@@ -350,6 +359,7 @@ function Overview({ p }: { p: ProjectRecord }) {
   const s = p.summary;
   const inAmt = view === 'received' ? s.received : s.billed;
   const profit = view === 'received' ? s.profit : s.projected;
+  const gst = view === 'received' ? s.gstDue : s.gstDueBilled;
   const pctMode = usesPercent({
     mode: p.row.split_mode as 'equal',
     restMode: p.row.rest_mode as 'equal',
@@ -402,6 +412,12 @@ function Overview({ p }: { p: ProjectRecord }) {
               {formatMoney(Math.abs(profit))}
             </b>
           </div>
+          {gst !== 0 && (
+            <div className={styles.kv} data-testid="bz-gst-due">
+              <span>{t(gst < 0 ? 'bz_gst_claim_h' : 'bz_gst_due_h')}</span>
+              <b className="num">{formatMoney(Math.abs(gst))}</b>
+            </div>
+          )}
           {view === 'received' && s.pending > 0 && (
             <p className="small muted" style={{ margin: '8px 0 0' }}>
               {t('bz_if_pending', { amt: formatMoney(s.pending), total: formatMoney(s.projected) })}
@@ -699,11 +715,13 @@ function OrderCard({ p, o }: { p: ProjectRecord; o: OrderRecord }) {
       {!cancelled && (
         <>
           <div className={styles.bar} aria-hidden="true">
-            <i style={{ width: `${o.total > 0 ? Math.min(100, (o.paid / o.total) * 100) : 0}%` }} />
+            <i
+              style={{ width: `${o.payable > 0 ? Math.min(100, (o.paid / o.payable) * 100) : 0}%` }}
+            />
           </div>
           <div className={`small ${styles.ogot}`}>
             <span className="muted">
-              {t('bz_recv_of', { paid: formatMoney(o.paid), total: formatMoney(o.total) })}
+              {t('bz_recv_of', { paid: formatMoney(o.paid), total: formatMoney(o.payable) })}
             </span>
             {o.due > 0 ? (
               <b className={styles.due}>{t('bz_due', { amt: formatMoney(o.due) })}</b>
@@ -931,7 +949,7 @@ function IncomePanel({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
   const act = useBizActions();
   const incQ = useIncomes();
-  const share = Math.round((myLine(p)?.share ?? 0) * 100) / 100;
+  const share = Math.round((p.summary.profitShare[p.me ?? ''] ?? 0) * 100) / 100;
   const cur = incQ.data?.find((x) => x.bpt_project_id === p.id);
   const add = () => void act.saveIncome(p, cur, share, toLocalISODate(startOfDay()));
   if (!incQ.data) return null;
@@ -1015,6 +1033,7 @@ function Settle({ p }: { p: ProjectRecord }) {
           )}
         </Panel>
         <IncomePanel p={p} />
+        <Capital p={p} />
         <Panel title={t('bz_payouts')}>
           {p.payouts.length ? (
             p.payouts.map((x) => (
@@ -1125,6 +1144,42 @@ function DeleteProject({ p }: { p: ProjectRecord }) {
   );
 }
 
+/** Money partners put in or took out. It never changes who owes whom. */
+function Capital({ p }: { p: ProjectRecord }) {
+  const { t, lang } = useI18n();
+  const you = useYou();
+  const { open } = useBizSheets();
+  return (
+    <div data-capital>
+      <Panel title={t('bz_capital_h')}>
+        {(p.capital ?? []).map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            className={styles.pay}
+            disabled={p.closed}
+            onClick={() => open({ k: 'capital', p: p.id, id: x.id })}
+          >
+            <span className="small">
+              {t(x.kind === 'drawing' ? 'bz_k_drawing' : 'bz_k_capital')} ·{' '}
+              {partnerName(p, x.partner_id, you)} ·{' '}
+              {formatDate(new Date(x.entry_date + 'T00:00'), lang)}
+            </span>
+            <span className="num small">{formatMoney(Number(x.amount))}</span>
+          </button>
+        ))}
+        {!p.closed && (
+          <ButtonRow>
+            <Button size="sm" onClick={() => open({ k: 'capital', p: p.id })}>
+              {t('bz_capital_add')}
+            </Button>
+          </ButtonRow>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
 function Settings({ p }: { p: ProjectRecord }) {
   const { t, lang } = useI18n();
   const you = useYou();
@@ -1161,6 +1216,19 @@ function Settings({ p }: { p: ProjectRecord }) {
             </ButtonRow>
           )}
         </Panel>
+        {p.partners.some((m) => m.id === p.me && m.role === 'owner') && (
+          <Panel title={t('bz_gst')}>
+            <div className={styles.switchRow}>
+              <span className="small muted">{t('bz_gst_help')}</span>
+              <Switch
+                checked={!!p.row.gst_on}
+                disabled={p.closed}
+                onChange={(on) => void act.setGst(p, on)}
+                label={t('bz_gst')}
+              />
+            </div>
+          </Panel>
+        )}
         <Panel title={t('bz_partners')}>
           {p.partners.map((m) => (
             <div key={m.id} className={styles.kv}>
@@ -1170,9 +1238,9 @@ function Settings({ p }: { p: ProjectRecord }) {
                   mode: p.row.split_mode as 'equal',
                   restMode: p.row.rest_mode as 'equal',
                 }) && ` · ${Number(m.share_pct)}%`}
-                {!m.user_id && (m.invite_email || m.invite_phone) && (
+                {!m.user_id && m.invite_email && (
                   <span className="small muted" style={{ display: 'block' }}>
-                    {t('bz_waiting_for', { who: m.invite_email ?? m.invite_phone ?? '' })}
+                    {t('bz_waiting_for', { who: m.invite_email })}
                   </span>
                 )}
               </span>
@@ -1182,7 +1250,7 @@ function Settings({ p }: { p: ProjectRecord }) {
                     ? 'bz_owner'
                     : m.user_id
                       ? 'bz_joined'
-                      : m.invite_email || m.invite_phone
+                      : m.invite_email
                         ? 'bz_pending_inv'
                         : 'bz_not_invited',
                 )}

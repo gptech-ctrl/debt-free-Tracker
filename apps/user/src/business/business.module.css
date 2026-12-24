@@ -69,7 +69,7 @@
   padding: 18px;
   border-radius: 18px;
   border: 1px solid var(--line);
-  background: var(--card, var(--bg));
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
   cursor: pointer;
@@ -312,7 +312,6 @@
   width: 100%;
   text-align: left;
   padding: 14px 16px;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
   color: var(--ink);
@@ -413,7 +412,7 @@
   cursor: pointer;
 }
 .billNote {
-  background: var(--card, color-mix(in srgb, var(--ink) 5%, transparent));
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   border-radius: 14px;
   padding: 12px 14px;
   margin: 12px 0 0;

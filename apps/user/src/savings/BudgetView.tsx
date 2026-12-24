@@ -27,6 +27,7 @@ import {
   Section,
   SplitBar,
   levelColor,
+  PageTitle,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
@@ -37,6 +38,7 @@ import { SavingsSubnav } from './SavingsPage';
 import { useDraft } from './useDraft';
 import { SalaryJars } from '../tools/SalaryJars';
 import styles from './savings.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 const PRESETS: readonly Preset[] = ['jars', 'six', 'five', 'india', 'custom'];
 
@@ -77,11 +79,14 @@ export function BudgetView() {
 
   return (
     <>
+      <PageTitle
+        back={{ href: '/more', label: t('nav_more') }}
+        linkComponent={RouterLink}
+        lead={t('b_lead')}
+      >
+        {t('budget_h')}
+      </PageTitle>
       <SavingsSubnav />
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)' }}>{t('budget_h')}</h1>
-      <p className="muted" style={{ margin: '6px 0 18px', maxWidth: '64ch' }}>
-        {t('b_lead')}
-      </p>
       <Columns ratio="1-1">
         <Field label={t('income')}>
           <input

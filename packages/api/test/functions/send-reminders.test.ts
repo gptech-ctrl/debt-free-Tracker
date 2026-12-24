@@ -56,6 +56,7 @@ function deps(users: DueUser[], sent = new Set<string>()) {
     deleteSub: vi.fn(async () => {}),
     notify: vi.fn(async () => {}),
     purgeOld: vi.fn(async () => {}),
+    emptyTrash: vi.fn(async () => {}),
     spentToday: async (id, iso) =>
       ((await d.loadData(id)).spends ?? []).some((x) => x.spentOn === iso),
     t: (lang, key, vars) => translate(lang, key as never, vars),
@@ -373,5 +374,38 @@ describe('send-reminders', () => {
       expect(await r.json()).toMatchObject({ sent: 0, failed: 1 });
       expect(d.logSent).not.toHaveBeenCalled();
     });
+  });
+
+  it('tries a failing push service once more', async () => {
+    const { d, pushes } = deps([user()]);
+    d.sendPush = vi.fn().mockResolvedValueOnce(503).mockResolvedValue(201);
+    await handle(cron(), d, now);
+    expect(vi.mocked(d.sendPush).mock.calls.length).toBeGreaterThan(1);
+    expect(pushes).toHaveLength(0);
+  });
+});
+
+describe('renewals', () => {
+  it('reminds about a PUCC once, and not after the date has moved', async () => {
+    const sent = new Set<string>();
+    const { d, pushes } = deps([user()], sent);
+    let expires = '2026-12-14';
+    d.loadData = async () => ({
+      debts: [],
+      investments: [],
+      goals: [],
+      renewals: [{ id: 'r1', name: 'Activa', doc: 'pucc', expires, url: '/garage' }],
+    });
+    d.logSent = vi.fn(
+      async (_u, r) => void sent.add(`${r.logKind}|${r.refType}|${r.refId}|${r.dueDate}`),
+    );
+    await handle(cron(), d, now);
+    const mine = () => pushes.filter((p) => p.endpoint === 'https://push/a');
+    expect(mine().map((p) => p.body)).toEqual(['Activa · PUCC · renewal in 7 days']);
+    expect(d.notify).toHaveBeenCalledTimes(1);
+    await handle(cron(), d, now);
+    expires = '2027-12-14';
+    await handle(cron(), d, new Date('2026-12-08T02:40:00Z'));
+    expect(mine()).toHaveLength(1);
   });
 });

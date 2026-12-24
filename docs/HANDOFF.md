@@ -1,6 +1,6 @@
 # Debt-Free Tracker: complete handoff
 
-Last updated **27 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
+Last updated **28 Dec 2026**. The app is version 2.0 (shop tabs, business bills paid later or
 in parts, the bell inbox with evening and month-end reminders, business reports) **plus the
 F · Midnight Minimal redesign** (§17): navy and lime look, a bottom bar (Home, Spend, Debts,
 Business, **Split** from 22 Dec, More), a More page in place of the side menu, and Home in blocks (four from 26 Dec). The redesign
@@ -21,6 +21,23 @@ own card shade, without bank artwork; Monthly expenditure has Month / Quarter / 
 no step arrows on amount boxes; stronger bottom-bar labels in light mode.
 
 ### Release order for this update
+
+**Review batches 2–4 and GST (23 Dec): database, then both functions, then the site.** Two new
+migrations (`20261229000200_delete_cleanup_payment_limits`, `20261229000300_more_screens`).
+`npx supabase@2 db push --linked`, `node scripts/copy-core-to-functions.mjs`, deploy
+`send-reminders` and `delete-account` to `wphfrmrqoejwsitbgcfy`, then commit and push. CI now runs
+before the site is published.
+
+**New Home and review fixes (23 Dec): database, then reminders, then the site.** A new Home screen
+with a `/due` page, review items 1–6 and 8, and one new migration (`20261228000200_copy_project_gst`).
+`npx supabase@2 db push --linked`, `node scripts/copy-core-to-functions.mjs`,
+`npx supabase@2 functions deploy send-reminders --project-ref wphfrmrqoejwsitbgcfy`, then commit and
+push. `db push` also applies any earlier migration below that is not live yet.
+
+**28 Dec GST and capital (stage 3): database first, then the site.** One new migration,
+`20261228000100_bpt_statements` (GST switch, order and GST on an expense, Commission and Platform
+fees, partner capital and drawings). `npx supabase@2 db push --linked`, then commit and push. If the
+27 Dec fixes below are not live yet, do their reminder steps too; `db push` applies both migrations.
 
 **27 Dec reports (stage 2): site only, no database change.** Business → Reports, and a new Reports tab
 inside each project: Project P&L, order-wise P&L, cash flow, money owed to you, money you owe and

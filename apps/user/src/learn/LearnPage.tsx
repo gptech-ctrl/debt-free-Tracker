@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
-import { AppHeader, AppMain, Button, ButtonRow, Disclaimer, Panel, useToast } from '@dft/ui';
+import {
+  AppHeader,
+  AppMain,
+  Button,
+  ButtonRow,
+  Disclaimer,
+  Panel,
+  useToast,
+  PageTitle,
+} from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { progressImage, shareImage } from '../habits/share';
@@ -34,15 +43,12 @@ const SAFETY = [
 /** Learn: Money basics (10 rules), Safety net, and the 60-second quiz. Open without an account. */
 export function LearnPage() {
   const { t, lang, setLang } = useI18n();
-  const { status } = useAuth();
+  const { status, features } = useAuth();
   const signedIn = status === 'signedIn';
   // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
   const body = (
     <div className={`${toolStyles.wrap} ui-enter`}>
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('lr_h')}</h1>
-      <p className="muted" style={{ margin: '6px 0 0' }}>
-        {t('lr_lead')}
-      </p>
+      <PageTitle lead={t('lr_lead')}>{t('lr_h')}</PageTitle>
       <nav className={toolStyles.tabs} aria-label={t('lr_h')}>
         <NavLink to="/learn/basics">{t('lr_m1')}</NavLink>
         <NavLink to="/learn/safety">{t('lr_m2')}</NavLink>
@@ -59,6 +65,7 @@ export function LearnPage() {
               lead={t('lr_m1_p')}
               items={BASICS}
               signedIn={signedIn}
+              signUp={features.registration}
               quiz
             />
           }
@@ -66,7 +73,13 @@ export function LearnPage() {
         <Route
           path="safety"
           element={
-            <Module title={t('lr_m2')} lead={t('lr_m2_p')} items={SAFETY} signedIn={signedIn} />
+            <Module
+              title={t('lr_m2')}
+              lead={t('lr_m2_p')}
+              items={SAFETY}
+              signedIn={signedIn}
+              signUp={features.registration}
+            />
           }
         />
         <Route path="quiz" element={<Quiz />} />
@@ -106,12 +119,14 @@ function Module({
   lead,
   items,
   signedIn,
+  signUp,
   quiz,
 }: {
   title: string;
   lead: string;
   items: readonly { k: string; to: string | null; app?: boolean }[];
   signedIn: boolean;
+  signUp: boolean;
   quiz?: boolean;
 }) {
   const { t } = useI18n();
@@ -131,8 +146,11 @@ function Module({
               <h3>{t(`${x.k}_t` as 'l1_t')}</h3>
               <p>{t(`${x.k}_p` as 'l1_p')}</p>
               {x.to && (
-                <Link className={styles.try} to={x.app && !signedIn ? '/signup' : x.to}>
-                  {x.app && !signedIn ? t('lr_try_acc') : t('lr_try')}
+                <Link
+                  className={styles.try}
+                  to={x.app && !signedIn ? (signUp ? '/signup' : '/signin') : x.to}
+                >
+                  {x.app && !signedIn && signUp ? t('lr_try_acc') : t('lr_try')}
                 </Link>
               )}
             </div>

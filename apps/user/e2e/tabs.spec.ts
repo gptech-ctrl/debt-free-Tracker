@@ -1,3 +1,4 @@
+import { openAdd } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits } from './fits';
@@ -36,7 +37,7 @@ test('open a tab, buy more on it, pay in parts, close it, delete it in Edit tab 
   page,
 }) => {
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#tabs');
   const section = page.getByRole('region', { name: 'Shop tabs' });
   await expect(section.getByText('Things you took on credit')).toBeVisible();
   await section.getByRole('button', { name: 'Open a tab' }).click();
@@ -99,6 +100,8 @@ test('open a tab, buy more on it, pay in parts, close it, delete it in Edit tab 
 
   // Home shows the open tab.
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByText('Shop tabs: ₹20,200 due')).toBeVisible();
+  await page.goto('/due');
   const card = page.getByRole('region', { name: 'Open shop tabs' });
   await expect(card.getByText('Ravi Paints')).toBeVisible();
   await expect(card.getByText('₹20,200')).toBeVisible();
@@ -119,6 +122,7 @@ test('open a tab, buy more on it, pay in parts, close it, delete it in Edit tab 
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await expect(page.getByRole('region', { name: 'Open shop tabs' })).toHaveCount(0);
   await page.getByTestId('safe-card').getByRole('link', { name: 'Add an expense' }).click();
+  await page.goto('/spend#tabs');
   await section.getByText('Closed tabs (1)').click();
   await section.getByRole('link', { name: /Ravi Paints/ }).click();
 
@@ -176,6 +180,7 @@ test('closing a tab with money still due asks first; a closed tab is not offered
   });
   await signIn(page);
   await page.goto('/spend');
+  await openAdd(page);
   const from = page.getByLabel('Paid from');
   await expect(from.locator('option')).toHaveText([
     'Savings / bank',

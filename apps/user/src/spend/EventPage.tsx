@@ -8,7 +8,7 @@ import {
   toLocalISODate,
 } from '@dft/core';
 import type { EventRecord } from '@dft/api';
-import { Button, ButtonRow, EmptyState, Meter, Section, Tag, useToast } from '@dft/ui';
+import { Button, ButtonRow, EmptyState, Meter, Section, Tag, useToast, PageTitle } from '@dft/ui';
 import { t as tr } from '@dft/i18n';
 import { useI18n } from '../lib/i18n';
 import { SyncTag } from '../sync/SyncTag';
@@ -26,6 +26,7 @@ import { SpendSheet } from './SpendSheet';
 import { buildEventPdf } from './eventCanvas';
 import { eventCsv, eventFileName } from './eventExport';
 import styles from './spend.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 type Open = null | 'edit' | 'add';
 
@@ -159,11 +160,10 @@ export function EventPage() {
 
   return (
     <>
+      <PageTitle back={{ href: '/spend#events', label: t('evn_back') }} linkComponent={RouterLink}>
+        {ev.name}
+      </PageTitle>
       <div className={styles.tabHead}>
-        <Link to="/spend" aria-label={t('evn_back')} className={styles.backLink}>
-          ‹
-        </Link>
-        <h1 className={styles.tabTitle}>{ev.name}</h1>
         <Button size="sm" onClick={() => setOpen('edit')}>
           {t('edit')}
         </Button>

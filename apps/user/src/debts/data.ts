@@ -175,7 +175,7 @@ export function useDebtActions() {
           ),
         },
       );
-      return true;
+      return id;
     },
     /** Change a payment's amount and date; the balance follows at once, the server agrees later. */
     async editPayment(d: DebtRecord, p: DebtPaymentRow, amount: number, date: string) {

@@ -1,3 +1,4 @@
+import { allDebts, openAdd } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -37,21 +38,21 @@ test('an expense logged offline waits on the phone, then syncs once, when back o
 }) => {
   await signIn(page);
   await page.goto('/spend');
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
 
   await context.setOffline(true);
   const banner = page.getByRole('status').filter({ hasText: "You're offline" });
   await expect(banner).toContainText('Changes save on this phone');
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('250');
-  await page.getByRole('button', { name: 'Groceries' }).click();
+  await page.getByRole('button', { name: 'Groceries', exact: true }).click();
   await expect(banner).toContainText('1 change waiting to sync.');
-  await page.getByText('All 1 entries').click();
-  await expect(page.locator('details').getByText('Waiting to sync')).toBeVisible();
+  await expect(page.getByTestId('spend-list').getByText('Waiting to sync')).toBeVisible();
   expect(sb.rows('expenses')).toHaveLength(0);
 
   await context.setOffline(false);
   await expect(page.getByText('Synced 1 changes.')).toBeVisible();
-  await expect(page.locator('details').getByText('Waiting to sync')).toHaveCount(0);
+  await expect(page.getByTestId('spend-list').getByText('Waiting to sync')).toHaveCount(0);
   expect(sb.rows('expenses')).toHaveLength(1);
   expect(sb.rows('expenses')[0]).toMatchObject({ amount: 250, category: 'groceries' });
   await expect(banner).toHaveCount(0);
@@ -134,6 +135,7 @@ test('offline: a debt edit saves instantly; password, restore, erase, delete acc
   await expect(sheet.getByRole('button', { name: 'View receipt' })).toBeEnabled();
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
   await tabs.getByRole('link', { name: 'Debts' }).click();
+  await allDebts(page);
   await expect(page.getByRole('button', { name: /LazyPay/ }).first()).toBeVisible();
   for (const item of ['Change password', 'Your data', 'Reminders']) {
     await more(page, item);
@@ -143,6 +145,7 @@ test('offline: a debt edit saves instantly; password, restore, erase, delete acc
   await context.setOffline(true);
   // A debt edit closes at once and waits to sync.
   await tabs.getByRole('link', { name: 'Debts' }).click();
+  await allDebts(page);
   await page
     .getByRole('button', { name: /LazyPay/ })
     .first()
@@ -205,14 +208,16 @@ test('sign out with 2 waiting shows the warning and keeps them', async ({ page, 
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'More' }).click();
   await expect(page.getByRole('region', { name: 'More' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Spend' }).click();
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
 
   await context.setOffline(true);
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('250');
-  await page.getByRole('button', { name: 'Groceries' }).click();
+  await page.getByRole('button', { name: 'Groceries', exact: true }).click();
   await expect(page.getByText('1 change waiting to sync.')).toBeVisible();
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('80');
-  await page.getByRole('button', { name: 'Groceries' }).click();
+  await page.getByRole('button', { name: 'Groceries', exact: true }).click();
   await expect(page.getByText('2 changes waiting to sync.')).toBeVisible();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'More' }).click();
   const out = page.getByRole('region', { name: 'More' }).getByRole('button', { name: 'Sign out' });
@@ -292,14 +297,15 @@ test('a reload right after a sync shows the synced change, not the data from bef
 }) => {
   await signIn(page);
   await page.goto('/spend');
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
   await context.setOffline(true);
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('250');
-  await page.getByRole('button', { name: 'Groceries' }).click();
+  await page.getByRole('button', { name: 'Groceries', exact: true }).click();
   await context.setOffline(false);
   await expect(page.getByText('Synced 1 changes.')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('All 1 entries')).toBeVisible();
+  await expect(page.locator('[data-testid="spend-list"] li')).toHaveCount(1);
 });
 
 /** The receipts kept on this phone (IndexedDB `dft-sync`, keys `seen.<uid>.<path>`). */
@@ -466,10 +472,11 @@ for (const colorScheme of ['light', 'dark'] as const)
     );
     await signIn(page);
     await page.goto('/spend');
-    await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+    await expect(page.getByTestId('spend-pills')).toBeVisible();
     await context.setOffline(true);
+    await openAdd(page);
     await page.getByLabel('Amount (₹)').fill('250');
-    await page.getByRole('button', { name: 'Groceries' }).click();
+    await page.getByRole('button', { name: 'Groceries', exact: true }).click();
     const offline = page.getByRole('status').filter({ hasText: "You're offline" });
     await expect(offline).toContainText('1 change waiting to sync.');
     expect(await offline.evaluate(contrast)).toBeGreaterThanOrEqual(4.5);

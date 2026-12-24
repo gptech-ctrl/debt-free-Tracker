@@ -44,6 +44,14 @@ export function formatCompact(v: number, cur: CurrencyCode = 'INR'): string {
   return c + Math.round(v);
 }
 
+/** A headline figure: ₹1.35L and ₹1.20Cr from one lakh up, whole rupees below. */
+export function shortMoney(n: number, cur: CurrencyCode = 'INR'): string {
+  const v = Math.abs(n);
+  if (cur !== 'INR' || v < 1e5) return formatMoney(n, cur);
+  const s = v >= 1e7 ? `${(v / 1e7).toFixed(2)}Cr` : `${(v / 1e5).toFixed(2)}L`;
+  return (n < 0 ? MINUS : '') + CURRENCIES[cur][0] + s;
+}
+
 /** Swap ₹ in a label for the selected currency symbol (as the prototype's t() does). */
 export function swapCurrencySymbol(label: string, cur: CurrencyCode): string {
   return cur === 'INR' ? label : label.replace(/₹/g, CURRENCIES[cur][0].trim());

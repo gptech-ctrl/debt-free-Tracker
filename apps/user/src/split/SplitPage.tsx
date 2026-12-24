@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { expenseShares, formatDate, simplifyDebts, startOfDay } from '@dft/core';
 import { formatMoney } from '../lib/money';
@@ -5,6 +6,7 @@ import { trackedDebt, type GroupRecord } from '@dft/api';
 import type { Key } from '@dft/i18n';
 import {
   Button,
+  ChipGroup,
   ButtonRow,
   Chip,
   Columns,
@@ -17,6 +19,7 @@ import {
   StatTiles,
   TypeIcon,
   useToast,
+  PageTitle,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
@@ -31,6 +34,7 @@ import { errorKey } from '../lib/errors';
 import { newId } from '../sync/ids';
 import { useSync } from '../sync/SyncProvider';
 import { SyncTag } from '../sync/SyncTag';
+import { RouterLink } from '../lib/RouterLink';
 
 export function useMemberName() {
   const { t } = useI18n();
@@ -67,6 +71,8 @@ function GroupsList() {
   const groups = listQ.data ?? [];
   const { open } = useSheets();
   const nav = useNavigate();
+  const name = useMemberName();
+  const [view, setView] = useState<'groups' | 'people'>('groups');
   if (!listQ.data) return <Loader queries={[listQ]} variant="list" />;
   const tot = groups.reduce(
     (a, g) => {
@@ -77,69 +83,105 @@ function GroupsList() {
     },
     { o: 0, w: 0 },
   );
+  // Who pays whom, as far as it involves me.
+  const people = groups.flatMap((g) =>
+    simplifyDebts(g.balances)
+      .filter((x) => x.from === g.me || x.to === g.me)
+      .map((x) => ({ g, ...x, owesMe: x.to === g.me })),
+  );
+  const net = tot.o - tot.w;
   return (
     <>
+      <PageTitle
+        lead={groups.length ? t(net < 0 ? 'you_owe' : 'owed_you') : t('split_lead')}
+        big={groups.length ? formatMoney(Math.abs(net)) : undefined}
+        sub={
+          groups.length
+            ? `${t('total_owed_you')} ${formatMoney(tot.o)} · ${t('total_you_owe')} ${formatMoney(tot.w)}`
+            : undefined
+        }
+      >
+        {t('split_h')}
+      </PageTitle>
       <div className={dstyles.bar}>
-        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('split_h')}</h1>
         <Button variant="primary" onClick={() => open({ kind: 'groupNew' })}>
           {t('new_group')}
         </Button>
       </div>
-      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
-        {t('split_lead')}
-      </p>
       {groups.length ? (
         <>
-          <StatTiles>
-            <StatTile
-              label={t('total_owed_you')}
-              value={tot.o}
-              format={(n) => formatMoney(n)}
-              tone="ok"
-              index={0}
-            >
-              <span>
-                {groups.length} {t('groups_n')}
-              </span>
-            </StatTile>
-            <StatTile
-              label={t('total_you_owe')}
-              value={tot.w}
-              format={(n) => formatMoney(n)}
-              tone={tot.w ? 'red' : undefined}
-              index={1}
-            />
-          </StatTiles>
-          <div className={sstyles.ggrid}>
-            {groups.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                className={sstyles.gcard}
-                onClick={() => nav(`/split/${g.id}`)}
-              >
-                <div className={sstyles.gtop}>
-                  <TypeIcon kind="split" />
-                  <div>
-                    <b style={{ fontSize: 18 }}>{g.name}</b>
-                    <div className="small muted">
-                      {g.members.length} {t('people_n')} · {g.expenses.length} {t('expenses_n')}
-                    </div>
-                    <SyncTag id={g.id} inLink />
-                  </div>
-                </div>
-                <div className="small muted">
-                  {t('total_spent')}{' '}
-                  <b className="num">
-                    {formatMoney(g.expenses.reduce((s, e) => s + Number(e.amount), 0))}
-                  </b>
-                </div>
-                <div style={{ fontSize: 15 }}>
-                  <BalanceText v={g.me ? (g.balances[g.me] ?? 0) : 0} />
-                </div>
-              </button>
+          <ChipGroup
+            variant="segmented"
+            label={t('rd_view')}
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'groups', label: t('rd_groups') },
+              { value: 'people', label: t('rd_people') },
+            ]}
+          />
+          {view === 'people' &&
+            (people.length ? (
+              <List>
+                {people.map((x, i) => (
+                  <Row
+                    key={`${x.g.id}-${x.from}-${x.to}`}
+                    index={i}
+                    icon={<TypeIcon kind="split" />}
+                    title={t(x.owesMe ? 'rd_owes_you' : 'rd_you_owe_x', {
+                      name: name(x.g, x.owesMe ? x.from : x.to),
+                    })}
+                    subtitle={x.g.name}
+                    right={<span className="num">{formatMoney(x.amount)}</span>}
+                    action={
+                      !x.g.locked && (
+                        <Button
+                          size="sm"
+                          onClick={() => open({ kind: 'settle', group: x.g.id, pre: x })}
+                        >
+                          {t(x.owesMe ? 'received' : 'paid')}
+                        </Button>
+                      )
+                    }
+                    onClick={() => nav(`/split/${x.g.id}`)}
+                  />
+                ))}
+              </List>
+            ) : (
+              <p className="muted">{t('all_settled')}</p>
             ))}
-          </div>
+          {view === 'groups' && (
+            <div className={sstyles.ggrid}>
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={sstyles.gcard}
+                  onClick={() => nav(`/split/${g.id}`)}
+                >
+                  <div className={sstyles.gtop}>
+                    <TypeIcon kind="split" />
+                    <div>
+                      <b style={{ fontSize: 18 }}>{g.name}</b>
+                      <div className="small muted">
+                        {g.members.length} {t('people_n')} · {g.expenses.length} {t('expenses_n')}
+                      </div>
+                      <SyncTag id={g.id} inLink />
+                    </div>
+                  </div>
+                  <div className="small muted">
+                    {t('total_spent')}{' '}
+                    <b className="num">
+                      {formatMoney(g.expenses.reduce((s, e) => s + Number(e.amount), 0))}
+                    </b>
+                  </div>
+                  <div style={{ fontSize: 15 }}>
+                    <BalanceText v={g.me ? (g.balances[g.me] ?? 0) : 0} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </>
       ) : (
         <EmptyState
@@ -231,11 +273,10 @@ function GroupDetail() {
 
   return (
     <>
-      <Link to="/split" className={styles.back}>
-        ‹ {t('all_groups')}
-      </Link>
+      <PageTitle back={{ href: '/split', label: t('all_groups') }} linkComponent={RouterLink}>
+        {g.name}
+      </PageTitle>
       <div className={dstyles.bar}>
-        <h1 style={{ fontSize: 'clamp(28px,4vw,38px)', margin: 0 }}>{g.name}</h1>
         {!g.locked && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             <Button variant="primary" onClick={() => open({ kind: 'expAdd', group: g.id })}>
@@ -250,9 +291,7 @@ function GroupDetail() {
         {g.members.map((m) => (
           <span key={m.id} className={styles.member}>
             {name(g, m.id)}
-            {!m.user_id && (m.invite_email || m.invite_phone) && (
-              <small className="muted"> · {t('invited')}</small>
-            )}
+            {!m.user_id && m.invite_email && <small className="muted"> · {t('invited')}</small>}
           </span>
         ))}
         {!g.locked && (

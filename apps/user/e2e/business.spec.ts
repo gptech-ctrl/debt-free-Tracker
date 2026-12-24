@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -21,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openMenu(page: Page) {
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   return page.getByRole('region', { name: 'More' });
 }
 
@@ -67,7 +68,7 @@ test('plum cake: project, expenses, products, orders, payments, settle up', asyn
   await ps.getByRole('button', { name: 'By %' }).click();
   await ps.getByRole('button', { name: '+ Add partner' }).click();
   await ps.getByLabel('Partner name 2').fill('Riya');
-  await ps.getByLabel('Email or mobile to invite (optional) 2').fill('riya@example.com');
+  await ps.getByLabel('Email to invite, or a mobile to note (optional) 2').fill('riya@example.com');
   await ps.getByLabel('Share % 1').fill('50');
   await ps.getByLabel('Share % 2').fill('40');
   await expect(ps.getByText('Shares add up to 90%. They need to make 100%.')).toBeVisible();
@@ -185,7 +186,7 @@ test('plum cake: project, expenses, products, orders, payments, settle up', asyn
   await expect(page.getByText('Everyone is settled up.')).toBeVisible();
 
   // Home card and the activity list.
-  await page.getByRole('link', { name: '‹ All projects' }).click();
+  await page.getByRole('link', { name: 'All projects' }).click();
   await expect(page.getByRole('button', { name: /Christmas plum cake 2026/ })).toBeVisible();
 });
 
@@ -219,9 +220,7 @@ test('flag off hides the menu item and the route', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'No business projects yet' })).toHaveCount(0);
 });
 
-test('a partner invited by mobile number who already has an account gets the project', async ({
-  page,
-}) => {
+test('a partner invited by email who already has an account gets the project', async ({ page }) => {
   sb.addUser({
     email: 'meena@example.com',
     phone: '9876543210',
@@ -235,10 +234,12 @@ test('a partner invited by mobile number who already has an account gets the pro
   await ps.getByLabel('Project name *').fill('Plum store');
   await ps.getByRole('button', { name: '+ Add partner' }).click();
   await ps.getByLabel('Partner name 2').fill('Meena');
-  await ps.getByLabel('Email or mobile to invite (optional) 2').fill('+91 98765 43210');
+  await ps
+    .getByLabel('Email to invite, or a mobile to note (optional) 2')
+    .fill('meena@example.com');
   await ps.getByRole('button', { name: '+ Add partner' }).click();
   await ps.getByLabel('Partner name 3').fill('Joy');
-  await ps.getByLabel('Email or mobile to invite (optional) 3').fill('joy@example.com');
+  await ps.getByLabel('Email to invite, or a mobile to note (optional) 3').fill('joy@example.com');
   await ps.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Plum store' })).toBeVisible();
 
@@ -250,7 +251,7 @@ test('a partner invited by mobile number who already has an account gets the pro
   ).toBeVisible();
 
   // Meena signs in and finds the project.
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   await page
     .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Sign out' })

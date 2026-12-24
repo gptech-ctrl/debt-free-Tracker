@@ -1,5 +1,5 @@
 /* Design tokens: F · Midnight Minimal (docs/UI_UX_SPEC.md Part B). Theme follows the device;
-   there is no in-app switch. Dark is navy, light is near-white; one lime accent for the main
+   More → Appearance can fix it to light or dark (data-theme). Dark is navy, light is near-white; one lime accent for the main
    action on each screen; red only for late or danger. */
 :root {
   color-scheme: light dark;
@@ -17,6 +17,15 @@
   --late: light-dark(#c0392b, #ff8c7a);
   --late-soft: light-dark(#fbe7e4, #3a1e2e);
   --warn: light-dark(#b45309, #f2b450);
+
+  /* The navy hero and its cards. */
+  --hero: light-dark(#0a1233, #1a2558);
+  --hero-btn: light-dark(#1a2558, #2a3772);
+  --hero-ink: #ffffff;
+  --hero-muted: #c7cdea;
+  /* Selected pill, segment, day, switch track. */
+  --sel: light-dark(#0a1233, #4a5bbd);
+  --sel-ink: #ffffff;
 
   /* Older names, kept so every screen picks up the new look. */
   --mute: var(--muted);
@@ -44,6 +53,7 @@
   --c-insure: #8a63e6;
   --c-goal: #c98a12;
   --c-split: #2f8fc4;
+  --c-business: #a5583f;
   /* Card faces, the same in light and dark. */
   --card-credit: #3a2a7d;
   --card-debit: #0f5550;
@@ -52,6 +62,7 @@
   --disp: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;
   --text: Urbanist, 'Noto Sans Malayalam', system-ui, sans-serif;
 
+  --radius-sm: 8px;
   --radius: 16px;
   --radius-lg: 22px;
   --content: 1180px;
@@ -59,4 +70,10 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-nav: cubic-bezier(0.2, 0.9, 0.25, 1);
   --header-h: 64px;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }

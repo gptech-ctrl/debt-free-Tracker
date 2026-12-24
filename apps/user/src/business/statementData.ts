@@ -8,6 +8,13 @@ export function statementProject(p: ProjectRecord): StatementProject {
   return {
     name: p.row.name,
     rule: p.core.rule,
+    gstOn: !!p.row.gst_on,
+    capital: (p.capital ?? []).map((x) => ({
+      partnerId: x.partner_id,
+      kind: x.kind,
+      date: x.entry_date,
+      amount: n(x.amount),
+    })),
     partners: p.core.partners.map((x) => ({
       ...x,
       name: p.partners.find((m) => m.id === x.id)?.display_name.trim() ?? '',
@@ -36,6 +43,7 @@ export function statementProject(p: ProjectRecord): StatementProject {
         total: o.total,
         due: o.due,
         lines,
+        ...(o.invoice ? { invoice: o.invoice } : {}),
       };
     }),
     receipts: p.payments.map((x) => ({
@@ -53,7 +61,14 @@ export function statementProject(p: ProjectRecord): StatementProject {
       amount: n(e.amount),
       category: e.category,
       personal: e.is_personal,
-      pays: e.pays.map((x) => ({ date: x.paid_on, amount: n(x.amount), mode: x.mode })),
+      gst: e.gst == null ? null : n(e.gst),
+      orderId: e.order_id,
+      pays: e.pays.map((x) => ({
+        date: x.paid_on,
+        amount: n(x.amount),
+        mode: x.mode,
+        by: x.paid_by,
+      })),
     })),
   };
 }

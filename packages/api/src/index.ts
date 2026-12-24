@@ -11,6 +11,8 @@ export * from './savings';
 export * from './sample';
 export * from './split';
 export * from './account';
+export * from './accounts';
+export * from './garage';
 export * from './admin';
 export * from './reminders';
 export * from './spending';

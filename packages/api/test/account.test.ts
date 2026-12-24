@@ -52,10 +52,12 @@ describe('parseBackup', () => {
     });
   });
 
-  it('keeps only the personal sections of a version 2 file', () => {
+  it('keeps the personal sections and my projects of a version 2 file', () => {
     const p = parseBackup(JSON.stringify(v2))!;
     expect(Object.keys(p).sort()).toEqual(
       [
+        // Business goes too: the database restores only my own projects that are gone.
+        'business',
         'credit_tabs',
         'debt_payments',
         'debts',

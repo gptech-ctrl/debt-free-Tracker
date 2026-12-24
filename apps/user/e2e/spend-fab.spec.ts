@@ -78,30 +78,21 @@ test('Other pages have no +', async ({ page }) => {
     });
 });
 
-test('Spending: quick pills sit under Safe to spend and lead to each place', async ({ page }) => {
+test('Spending: the pills under the header lead to funds, shop tabs and events', async ({
+  page,
+}) => {
   await signIn(page);
   await page.goto('/spend');
   const pills = page.getByTestId('spend-pills');
-  await expect(pills.getByRole('button')).toHaveText(['Shop tabs', 'Events', 'Add expense +']);
-  await expect(pills).not.toContainText(/\d/);
-  const top = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y;
-  const y = await top(pills);
+  await expect(pills.getByRole('button')).toHaveText([/^Funds/, 'Shop tabs', 'Events']);
   // One row, on a phone too.
   expect((await pills.boundingBox())!.height).toBeLessThan(60);
-  expect(y).toBeGreaterThan(await top(page.getByTestId('safe-card')));
-  expect(y).toBeLessThan(await top(page.getByRole('heading', { name: 'Add an expense' })));
-  // Twice in a row: the second tap works like the first.
-  for (const name of ['Shop tabs', 'Shop tabs', 'Events', 'Events']) {
-    await page.evaluate(() => window.scrollTo(0, 0));
-    const h = page.getByRole('region', { name }).getByRole('heading', { name });
-    await expect(h).not.toBeInViewport();
+  for (const name of ['Shop tabs', 'Events']) {
     await pills.getByRole('button', { name }).click();
-    await expect(h).toBeInViewport({ ratio: 0.9 });
-    // Not under the sticky header.
-    const bar = (await page.getByRole('banner').boundingBox())!;
-    expect(await top(h)).toBeGreaterThanOrEqual(bar.y + bar.height);
+    await expect(page.getByRole('region', { name })).toBeVisible();
+    await page.getByTestId('hero').getByRole('link', { name: 'Spending' }).click();
   }
-  await pills.getByRole('button', { name: 'Add expense +' }).click();
+  await page.getByRole('button', { name: 'Add an expense', exact: true }).last().click();
   await expect(sheet(page)).toBeVisible();
 });
 
@@ -112,6 +103,6 @@ test('Spending: the pills fit at 320px in Malayalam', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/spend');
   const pills = page.getByTestId('spend-pills');
-  await expect(pills.getByRole('button', { name: 'ചെലവ് ചേർക്കുക +' })).toBeVisible();
+  await expect(pills.getByRole('button')).toHaveCount(3);
   await expectFits(pills);
 });

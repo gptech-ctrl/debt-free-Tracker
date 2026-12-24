@@ -8,10 +8,10 @@ export const appConfig = {
   admin: {
     name: 'Debt-Free Tracker Admin',
     shortName: 'DFT Admin',
-    themeColor: '#14110f',
+    themeColor: '#0a1233',
   },
-  themeColor: '#1d2bd8',
-  backgroundColor: '#ffffff',
+  themeColor: '#0a1233',
+  backgroundColor: '#0a1233',
   /** Final domain is an open item (§23). Use *.vercel.app until then. */
   domain: null as string | null,
   userAppUrl: 'https://app.example.com',

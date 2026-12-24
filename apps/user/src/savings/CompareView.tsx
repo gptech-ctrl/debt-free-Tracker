@@ -14,6 +14,7 @@ import {
   Panel,
   VBars,
   useToast,
+  PageTitle,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
@@ -22,6 +23,7 @@ import { useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import { useDraft } from './useDraft';
 import styles from './savings.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 type Opt = NpvSettings['options'][number];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -61,11 +63,14 @@ export function CompareView() {
 
   return (
     <>
+      <PageTitle
+        back={{ href: '/more', label: t('nav_more') }}
+        linkComponent={RouterLink}
+        lead={t('cp_lead')}
+      >
+        {t('cp_h')}
+      </PageTitle>
       <SavingsSubnav />
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)' }}>{t('cp_h')}</h1>
-      <p className="muted" style={{ margin: '6px 0 16px', maxWidth: '66ch' }}>
-        {t('cp_lead')}
-      </p>
       <div
         className={styles.inputs}
         style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))' }}

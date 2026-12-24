@@ -11,6 +11,7 @@ export type BizSheet =
   | { k: 'product'; p: string; id?: string }
   | { k: 'order'; p: string; id?: string }
   | { k: 'payment'; p: string; order: string; id?: string }
+  | { k: 'capital'; p: string; id?: string }
   | { k: 'payout'; p: string; id?: string; pre?: { from: string; to: string; amount: number } }
   | { k: 'close'; p: string }
   | null;
@@ -43,6 +44,7 @@ export function useActivityText() {
       who,
       title: s('title'),
       name: s('name'),
+      kind: s('kind') ? t(`bz_k_${s('kind')}` as Key) : '',
       from: s('from'),
       to: s('to'),
       number: s('number') || t('bz_no_number'),

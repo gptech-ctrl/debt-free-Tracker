@@ -32,6 +32,7 @@ import { useI18n } from '../lib/i18n';
 import { copyOrShow } from '../lib/copy';
 import { formatCompact, formatMoney } from '../lib/money';
 import { useTabs } from '../spend/tabsData';
+import { useNetWorthInputs } from '../accounts/data';
 import { useGoals, useInvestments } from '../savings/data';
 import { usePlanSettings } from './data';
 import styles from './debts.module.css';
@@ -41,6 +42,7 @@ function usePlanNumbers(all: readonly DebtRecord[]) {
   const { data: invs = [] } = useInvestments();
   const { data: goals = [] } = useGoals();
   const { settings } = usePlanSettings();
+  const { accounts, assets } = useNetWorthInputs();
   const { data: tabs } = useTabs();
   const tabsDue = openTabsDue(
     (tabs ?? []).map((x) => ({ closed: x.closed, due: x.summary.due })),
@@ -53,10 +55,10 @@ function usePlanNumbers(all: readonly DebtRecord[]) {
       sum: monthSummary(all, today),
       owed: owedDebts(all),
       lent: lentDebts(all),
-      nw: netWorth(all, invs, goals, today, tabsDue),
+      nw: netWorth({ debts: all, investments: invs, goals, assets, accounts, tabsDue }, today),
     };
-  }, [all, invs, goals, tabsDue, settings.extra, settings.strategy]);
-  return { ...calc, invs, goals };
+  }, [all, invs, goals, assets, accounts, tabsDue, settings.extra, settings.strategy]);
+  return { ...calc, invs, goals, assets, accounts };
 }
 
 /**
@@ -66,11 +68,14 @@ function usePlanNumbers(all: readonly DebtRecord[]) {
 export function PlanOverview({ debts }: { debts: readonly DebtRecord[] }) {
   const { t, lang, locale } = useI18n();
   const { features } = useAuth();
-  const { today, cmp, sum, owed, lent, nw, invs, goals } = usePlanNumbers(debts);
+  const { today, cmp, sum, owed, lent, nw, invs, goals, assets, accounts } = usePlanNumbers(debts);
   const fm = debtFreeMonth(cmp.plan, today);
   const fb = debtFreeMonth(cmp.baseline, today);
   const overdue = sum.rows.some((r) => r.info.status === 'overdue');
-  const showSavings = (features.invest || features.goals) && (invs.length > 0 || goals.length > 0);
+  const showSavings =
+    assets.length > 0 ||
+    accounts.length > 0 ||
+    ((features.invest || features.goals) && (invs.length > 0 || goals.length > 0));
   return (
     <>
       <StatTiles>

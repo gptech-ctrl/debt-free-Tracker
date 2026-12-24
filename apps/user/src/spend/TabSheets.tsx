@@ -1,3 +1,5 @@
+import { AccountSelect } from '../accounts/AccountSelect';
+import { useAccountPick } from '../accounts/data';
 import { useRef, useState, type FormEvent } from 'react';
 import { startOfDay, toLocalISODate, type Fund, type Spend } from '@dft/core';
 import type { TabPaymentRow, TabRecord } from '@dft/api';
@@ -221,6 +223,7 @@ export function PayTabSheet({
   const [note, setNote] = useState(payment?.note ?? '');
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
+  const account = useAccountPick(false, null, payment?.id);
   const form = useRef<HTMLFormElement>(null);
   const amt = Number(amount);
   const after = Math.round((owed - (amt > 0 ? amt : 0)) * 100) / 100;
@@ -236,9 +239,10 @@ export function PayTabSheet({
     if (busy) return;
     setBusy(true);
     const d = { tabId: tab.id, amount: amt, date, mode: mode || null, note };
-    const ok = await (payment ? acts.editPayment(payment.id, d) : acts.pay(d));
+    const ok = payment ? (await acts.editPayment(payment.id, d)) && payment.id : await acts.pay(d);
+    if (ok) await account.save('tab_payments', ok, tab.shop);
     setBusy(false);
-    if (ok === false) return;
+    if (!ok) return;
     if (!payment) toast.show(t('tab_paid_ok', { x: formatMoney(amt), shop: tab.shop }));
     onClose();
   }
@@ -299,6 +303,7 @@ export function PayTabSheet({
           <Field label={t('tab_pay_note')}>
             <input maxLength={120} value={note} onChange={(x) => setNote(x.target.value)} />
           </Field>
+          <AccountSelect pick={account} label={t('ac_paid_from')} />
         </FieldGrid>
         {amt > 0 && (
           <p className="small muted" role="status">

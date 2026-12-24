@@ -13,6 +13,7 @@ describe('guideForPath', () => {
     expect(guideForPath('/prepay')).toBe('emi');
     expect(guideForPath('/password')).toBe('profile');
     expect(guideForPath('/tools/loan')).toBe('tools');
+    for (const path of ['/bills', '/more', '/sync', '/help']) expect(guideForPath(path)).toBeNull();
   });
   it('v2 screens: shop tabs, business reports, the bell', () => {
     expect(guideForPath('/spend/tabs/t1')).toBe('tabs');
@@ -21,8 +22,8 @@ describe('guideForPath', () => {
     expect(guideForPath('/business/p1/expenses')).toBe('bills');
     expect(guideForPath('/notifications')).toBe('notifications');
   });
-  it('falls back to Home for screens without a guide', () => {
-    expect(guideForPath('/somewhere')).toBe('home');
+  it('has no guide for unknown screens ("?" then opens Help)', () => {
+    expect(guideForPath('/somewhere')).toBeNull();
   });
 });
 

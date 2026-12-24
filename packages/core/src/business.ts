@@ -24,6 +24,8 @@ export interface BizExpense {
   payments: BizBillPayment[];
   personal: boolean;
   category: string;
+  /** GST inside `amount`, on a GST project. */
+  gst?: number;
 }
 export type BillStatus = 'paid' | 'part' | 'unpaid';
 export interface BizLine {
@@ -39,6 +41,8 @@ export interface BizOrder {
   lines: BizLine[];
   discount: number;
   delivery: number;
+  /** Invoice tax on top, on a GST project. */
+  tax?: number;
 }
 export interface BizPayment {
   id: string;
@@ -64,6 +68,8 @@ export interface BizProject {
 
 const paise = (n: number) => Math.round(n * 100);
 const rupees = (p: number) => p / 100;
+
+const taxShare = (tax: number, whole: number) => (whole > 0 ? Math.min(1, tax / whole) : 0);
 
 /** Money paid towards a bill so far. */
 export function billPaid(e: Pick<BizExpense, 'payments'>): number {
@@ -172,6 +178,7 @@ export interface PartnerLine {
   balance: number;
 }
 export interface BizSummary {
+  /** Money amounts include GST; profit amounts leave it out. */
   billed: number;
   received: number;
   pending: number;
@@ -185,8 +192,13 @@ export interface BizSummary {
   toPayCount: number;
   /** Received − bills paid so far: what Settle up shares, so balances add up to 0. */
   cashProfit: number;
-  /** Billed − expenses. */
+  /** Billed − expenses, both without GST. */
   projected: number;
+  /** GST collected less GST paid on bills: on money received, and on all orders. */
+  gstDue: number;
+  gstDueBilled: number;
+  /** Each partner's part of the money made so far, without GST. */
+  profitShare: Record<string, number>;
   partners: Record<string, PartnerLine>;
   transfers: Transfer[];
   byCategory: { category: string; amount: number }[];
@@ -194,22 +206,35 @@ export interface BizSummary {
 
 export function bizSummary(p: BizProject): BizSummary {
   const live = p.orders.filter((o) => o.status !== 'cancelled');
-  const billed = live.reduce((a, o) => a + paise(orderTotal(o)), 0);
+  const billed = live.reduce((a, o) => a + paise(orderTotal(o)) + paise(o.tax ?? 0), 0);
+  const outTax = live.reduce((a, o) => a + paise(o.tax ?? 0), 0);
+  // The GST inside each receipt, in its order's proportion.
+  const taxOf = new Map(
+    p.orders.map((o) => [o.id, taxShare(o.tax ?? 0, orderTotal(o) + (o.tax ?? 0))]),
+  );
+  const outTaxReceived = p.payments.reduce(
+    (a, x) => a + Math.round(paise(x.amount) * (taxOf.get(x.orderId) ?? 0)),
+    0,
+  );
   const received = p.payments.reduce((a, x) => a + paise(x.amount), 0);
   const pending = live.reduce(
-    (a, o) => a + Math.max(0, paise(orderTotal(o)) - paise(orderPaid(o, p.payments))),
+    (a, o) =>
+      a + Math.max(0, paise(orderTotal(o)) + paise(o.tax ?? 0) - paise(orderPaid(o, p.payments))),
     0,
   );
   const biz = p.expenses.filter((e) => !e.personal);
   const expenses = biz.reduce((a, e) => a + paise(e.amount), 0);
-  const profit = received - expenses;
+  const inTax = biz.reduce((a, e) => a + paise(e.gst ?? 0), 0);
+  const profit = received - outTaxReceived - (expenses - inTax);
   let billsPaid = 0;
   let toPay = 0;
   let toPayCount = 0;
+  let inTaxPaid = 0;
   for (const e of biz) {
     // Uncapped, so balances still add up to 0 if a bill was ever overpaid.
     const paid = paise(billPaid(e));
     billsPaid += paid;
+    inTaxPaid += Math.round(paid * taxShare(e.gst ?? 0, e.amount));
     if (paid < paise(e.amount)) {
       toPay += paise(e.amount) - paid;
       toPayCount++;
@@ -260,7 +285,14 @@ export function bizSummary(p: BizProject): BizSummary {
     toPay: rupees(toPay),
     toPayCount,
     cashProfit: rupees(cashProfit),
-    projected: rupees(billed - expenses),
+    projected: rupees(billed - outTax - (expenses - inTax)),
+    gstDue: rupees(outTaxReceived - inTax),
+    gstDueBilled: rupees(outTax - inTax),
+    profitShare: profitShares(
+      rupees(cashProfit - (outTaxReceived - inTaxPaid)),
+      p.partners,
+      p.rule,
+    ),
     partners,
     transfers: simplifyDebts(balances),
     byCategory: [...cats]

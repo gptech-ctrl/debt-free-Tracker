@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Product | Debt-Free Tracker: user app (PWA) and admin app |
-| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026), plus Events, Edit spend and Split in the bottom bar (branch `claude/events`, built 22 Dec 2026, not yet applied; §4.21), plus offline sync (branch `claude/glass-undo`, built 24 Dec 2026, not yet applied; §4.20) |
-| Document date | 24 December 2026 |
+| Version described | 2.0 plus the "F · Midnight Minimal" redesign (branch `redesign-f`, built 20–21 Dec 2026), plus Events, Edit spend and Split in the bottom bar (branch `claude/events`, built 22 Dec 2026, not yet applied; §4.21), plus offline sync (branch `claude/glass-undo`, built 24 Dec 2026, not yet applied; §4.20), plus the new Home and Due page, Business GST, capital and statements (§4.3, §4.10) |
+| Document date | 24 December 2026; brought up to date with the code on 23 December 2026 |
 | Live site | https://gptech-ctrl.github.io/debt-free-Tracker/ (admin app at `/admin/`) |
 | Standard followed | ISO/IEC/IEEE 29148 (SRS outline), adapted and shortened |
 | Rule of precedence | **The code is the final word.** Where this document and the code disagree, the code is right and this document must be fixed. Where an older document disagrees with this one, this one follows the code. |
@@ -37,8 +37,8 @@ a developer or tester can check. It is written so that someone with no access to
 produced the project can maintain, test, release and extend it.
 
 It describes the **current** behaviour: version 2.0 (shop tabs, business bills paid in parts, the
-bell inbox, business reports) with the **F · Midnight Minimal** redesign applied (five tabs, the
-More page, Home in three blocks, new design tokens).
+bell inbox, business reports) with the **F · Midnight Minimal** redesign applied (a tab bar, the
+More page, a rebuilt Home, new design tokens).
 
 ### 1.2 Scope
 
@@ -71,13 +71,13 @@ announcement.
 
 | Part | What it is | Where |
 |---|---|---|
-| User app | React 18 + Vite PWA, signed-in area with five tabs | `apps/user` |
+| User app | React 18 + Vite PWA, signed-in area with a tab bar of up to six tabs | `apps/user` |
 | Admin app | React 18 + Vite PWA, separate sign-in, served at `/admin/` | `apps/admin` |
 | Core maths | Pure TypeScript calculations, no dependencies | `packages/core` |
 | API layer | Supabase queries, mappers, generated DB types, 20 s request timeout | `packages/api` |
 | Design system | Tokens, components, icons ("F · Midnight Minimal") | `packages/ui` |
 | Text | English and Malayalam strings, `t()` | `packages/i18n` |
-| Database | Postgres tables, Row Level Security, triggers, RPCs (22 migrations) | `supabase/migrations` |
+| Database | Postgres tables, Row Level Security, triggers, RPCs (35 migrations) | `supabase/migrations` |
 | Server jobs | Deno Edge Functions: `admin-user-action`, `delete-account`, `send-reminders` | `supabase/functions` |
 | SQL tests | RLS, trigger and RPC tests on a throwaway Postgres | `supabase/tests` |
 | Hosting | GitHub Pages (static), built by GitHub Actions | `.github/workflows/pages.yml` |
@@ -119,7 +119,7 @@ announcement.
 | Push | A notification shown by the device even when the app is closed (Web Push, VAPID). |
 | Feature flag | An admin on/off switch that hides a feature for everyone. |
 | Sample data | A ready-made Kerala household; every sample row is marked and can be cleared. |
-| More page | `/more`: the fifth tab; holds everything the old side drawer held. |
+| More page | `/more`: the last tab; holds everything the old side drawer held. |
 | Lime | The accent colour `#C6F24E`, used for the one main action on a screen. |
 | PWA | Progressive Web App: an installable website that works offline. |
 | RLS | Row Level Security: database rules for who can read or change each row. |
@@ -277,7 +277,7 @@ The same picture in plain text, for viewers without mermaid:
    │     pg_cron ─every 30 min─► pg_net ─x-cron-secret─► send-reminders ─► Web Push
    │
    └─ OS: share sheet, .ics calendar file, WhatsApp link, notifications
- GitHub: push to main ─► pages.yml ─► pnpm pages:build ─► GitHub Pages
+ GitHub: push to main ─► pages.yml ─► CI checks (ci.yml) ─► pnpm pages:build ─► GitHub Pages
 ```
 
 ### 2.2 Product functions (summary)
@@ -287,14 +287,14 @@ The same picture in plain text, for viewers without mermaid:
 | Accounts | Sign up with a 6-digit email code; sign in by email or mobile; reset password by code; profile; delete account. |
 | Navigation | Header (avatar → More, app name → Home, ?, +, bell) and the bar: Home, Spend, Debts, Business, Split, More. |
 | Events | A label on spends that groups them into one report (trip, wedding, hospital stay); every spend still counts once. Edit spend. |
-| Home | Safe to spend today, the debt-free month card, Due now. |
+| Home | Safe to spend today, the Money grid, one notice, Overdue and Coming up, monthly expenditure, the debt-free card. The full due list is on `/due`. |
 | Debts | Seven debt types, payments with undo, totals and payoff chart, payoff plan, breakdown, credit cards. |
 | Credit cards | Limit, statement day, bill prompt the day after the statement, minimums, interest if only the minimum is paid. |
 | Spending | Two-tap spend log, Paid from, salary jars, funds, safe to spend, shop tabs, offline saves. |
 | Savings | Investments and insurance, goals, retirement planner, compare (NPV), budget rules. |
 | Split | Groups, invites, split modes, live updates, settle up, track in Debts. |
 | Calendar | Month grid of every due date and business delivery. |
-| Business | Projects, partners, bills (paid in parts), products, orders, payments, invoices and receipts as PDF, settle up, activity, reports. |
+| Business | Projects, partners, bills (paid in parts), products, orders, payments, invoices and receipts as PDF, settle up, capital and drawings, GST, activity, reports and statements. |
 | Monthly report | Income, spent, saved, debt paid, left over; CSV and print. |
 | Reminders and bell | Push and in-app reminders for 12 kinds of event; `.ics` export; bell inbox. |
 | Habits | Salary-day and Money Date banners, evening "did you spend?" banner, Money Date checklist, progress card. |
@@ -412,9 +412,9 @@ self-hosted through `@fontsource`. Numbers use tabular figures.
 | FR-UX-02 | One accent colour, lime `#C6F24E`, for the main action on a screen (the `primary` button). Selected chips and tiles are navy (ink), not lime. Text on lime is navy. | Should | T, I | `design-system.spec.ts`; `more.spec.ts` ("dark: the chosen language is navy on lime, readable") |
 | FR-UX-03 | Red (`--late`) is used only for late (overdue) payments and dangerous confirms; warnings use amber (`--warn`). | Should | I | `tokens.css`; HANDOFF §17 rulings |
 | FR-UX-04 | Font Urbanist (Malayalam keeps Noto Sans Malayalam). Line icons sit in soft rounded `surf2` tiles; `TypeIcon` no longer paints the debt colour; no emoji. | Should | T, I | `design-system.spec.ts`; `packages/ui/src/icons.tsx` |
-| FR-UX-05 | A labelled tab bar: **Home · Spend · Debts · Business · More** (Business hidden when its flag is off). Everything not on a tab is under More. | Must | T | `more.spec.ts` ("five labelled tabs…", "with Business switched off the bar has four tabs") |
-| FR-UX-06 | (changed by F) Home's main content is three blocks: safe to spend, the debt-free date, and Due now. Banners (announcement, sample note, habit, evening) may still show above them, more than one at a time. | Must | T | `home.spec.ts` ("home: announcement, sample data, three blocks, due now, clear") |
-| FR-UX-07 | (changed by F) "Add an expense" is one tap away: the lime button on the Home safe-to-spend card, the header **+** (offline: straight to the expense sheet; online: the add menu with Expense first). **The number keypad from the drawings was not built**; the existing spend form was restyled. | Must | T | `cards.spec.ts` ("+ → Add expense…"); `pwa.spec.ts` (offline +) |
+| FR-UX-05 | A labelled tab bar: **Home · Spend · Debts · Business · Split · More** (Business and Split hidden when their flags are off). Everything not on a tab is under More. | Must | T | `more.spec.ts` ("five labelled tabs…", "with Business switched off the bar has four tabs") |
+| FR-UX-06 | (changed by F, rebuilt since) Home, in order: greeting, safe to spend, the Money grid, one notice, Overdue, Coming up, monthly expenditure, the debt-free card (FR-HOME-01). | Must | T | `home.spec.ts` ("home: announcement, sample data, three blocks, due now, clear") |
+| FR-UX-07 | (changed by F) "Add an expense" is one tap away: the lime **+ Expense** button on the Home safe-to-spend card, the header **+** (offline: straight to the expense sheet; online: the add menu with Expense first). **The number keypad from the drawings was not built**; the existing spend form was restyled. | Must | T | `cards.spec.ts` ("+ → Add expense…"); `pwa.spec.ts` (offline +) |
 | FR-UX-08 | Money shows with the currency symbol in Indian grouping for INR (locale grouping for others) with tabular digits. | Must | T | `core/format.test.ts` |
 | FR-UX-09 | Redesign rules: no feature removed (every FR stays reachable); all existing tests stay green; both languages fit at 320/360/1280 px; accessibility (§6.5) kept. | Must | T | full suite (§7), `fit-sweep.spec.ts`, `crawl.spec.ts`, `a11y.spec.ts` |
 | FR-UX-10 (new) | Surfaces use a thin `--line` border instead of shadows; buttons are pills; the selected tab shows a short `--fill` indicator and `aria-current="page"`. | Could | T, I | `design-system.spec.ts` ("tabs move the indicator and mark the current page") |
@@ -434,8 +434,8 @@ Every signed-in screen sits inside `apps/user/src/app/Shell.tsx`:
 
 | Part | Content |
 |---|---|
-| Header | Avatar (opens `/more`; accessible name "Menu"), logo and app name (link to Home), **?** (opens the guide for the current screen), bell with unread count (opens `/notifications`), **+** (opens "What do you want to add?", online or offline). |
-| Tabs | Home `/`, Spend `/spend`, Debts `/debts`, Business `/business` (flag `business`), Split `/split` (flag `split`; added 22 Dec), More `/more`. Bottom bar on phones (≤ 760 px), top tabs under the header on wider screens. A page that is not Home, Spend, Debts, Business or Split marks **More** as the current tab. |
+| Header | Avatar (opens `/more`; accessible name "Menu"), logo and app name (link to Home), bell with unread count (opens `/notifications`), **?** (opens the guide for the current screen), **+** (opens "What do you want to add?", online or offline). |
+| Tabs | Home `/`, Spend `/spend`, Debts `/debts`, Business `/business` (flag `business`), Split `/split` (flag `split`; added 22 Dec), More `/more`. Bottom bar on phones (≤ 760 px), top tabs under the header on wider screens. `/due` marks Home. A page that is not Home, Spend, Debts, Business or Split marks **More** as the current tab. |
 | Sync banner | Offline: "You're offline. Changes save on this phone and sync when you're back online." plus "n change(s) waiting to sync." Online with stuck changes: "n change(s) couldn't sync. Review", a link to `/sync`. Without IndexedDB: changes are kept only until the app closes. |
 | Page | Each screen loads lazily inside an error boundary and a skeleton fallback. |
 | Sheets | Debt, Savings and Split sheets (Savings and Split loaded lazily), the install sheet, the tour. |
@@ -447,9 +447,9 @@ Profile card on top (avatar, name, email, role tag; opens `/profile`). Then four
 
 | Group | Rows (in order) | Shown when |
 |---|---|---|
-| Money | Savings · Events (opens `/spend#events`) · Calendar · Monthly report · Money Date · Business tracker (dot when there is unseen partner activity) | Savings: any of invest/goals/retire/compare/budget on. Calendar, Business: their flags. Others always. (Split moved to the bar on 22 Dec.) |
+| Money | Add a Card · Rent & bills · Savings · Events (opens `/spend#events`) · Calendar · Monthly report · Money Date · Business (with a count when there is unseen partner activity) | Add a Card: flag `cards`. Savings: any of invest/goals/retire/compare/budget on. Calendar, Business: their flags. Others always. |
 | Tools and learning | Free money tools (`/tools/rules`) · EMI calculator · Prepayment calculator · Learn | EMI and Prepayment: their flags. |
-| Settings | Reminders · Language (English \| മലയാളം switch, in place) · Currency (value on the right; opens a sheet) · Your data · Change password · Install the app (opens the install sheet) | Currency: flag `currency`. Install: hidden when already installed. |
+| Settings | Reminders · Language (English \| മലയാളം switch, in place) · Currency (value on the right; opens a sheet) · Your data · Sync · Change password · Install the app (opens the install sheet) | Currency: flag `currency`. Install: hidden when already installed. |
 | Help | Help · Admin console (external link) | Admin console: admins only and only when `VITE_ADMIN_APP_URL` is set. |
 
 At the bottom: **Sign out** (to `/signin`) and **Delete my account** (opens a confirm sheet).
@@ -518,7 +518,7 @@ The apps read and write these tables directly, under RLS (full list in §5):
 `expenses`, `incomes`, `credit_tabs`, `tab_payments`, `split_groups`, `split_members`,
 `split_expenses`, `split_expense_shares`, `split_settlements`, `bpt_projects`, `bpt_partners`,
 `bpt_products`, `bpt_expenses`, `bpt_expense_payments`, `bpt_orders`, `bpt_order_lines`,
-`bpt_payments`, `bpt_payouts`, `bpt_invoices`, `bpt_business`, `bpt_activity`, `app_notifications`,
+`bpt_payments`, `bpt_payouts`, `bpt_capital`, `bpt_invoices`, `bpt_business`, `bpt_activity`, `recurring_bills`, `spend_events`, `app_notifications`,
 `push_subscriptions`, `app_config`; admins also read `admin_audit`, `login_events`, `usage_daily`.
 
 #### 3.3.3 RPCs (Postgres functions called by the apps)
@@ -546,9 +546,9 @@ Internal helpers and triggers (not called by the apps): `is_admin`, `require_adm
 
 | Function | Caller | Auth check | Does |
 |---|---|---|---|
-| `delete-account` | User app (Delete my account) | Caller's JWT | Refuses the last admin when other users exist (409 `last_admin`); detaches Split and Business rows; removes the avatar; deletes the auth user (all personal rows cascade). |
+| `delete-account` | User app (Delete my account) | Caller's JWT | Refuses the last admin when other users exist (409 `last_admin`); detaches Split and Business rows; removes the avatar; deletes the auth user (all personal rows cascade, and Business projects nobody else joined); then removes the queued receipt files (`file_trash`). |
 | `admin-user-action` | Admin app | JWT, and the caller must be an active admin (403 `ad_noaccess`) | Actions `send_reset`, `temp_password`, `set_role`, `disable`, `enable`, `delete`, `add_demo`, `remove_demo`. Every action written to `admin_audit`. Last-admin rule (409). Admins cannot act on their own account except `send_reset`. Demo actions only when `ALLOW_DEMO` is set. |
-| `send-reminders` | pg_cron every 30 min through pg_net; also the user app's "Send test notification" (`mode: 'test'`) | Cron run: `x-cron-secret` header compared in constant time. Test mode: the caller's JWT; sends only to the caller's own devices | Builds due reminders per user in their time window, writes a bell row for each, sends push if on, logs to `notifications_log`, removes bell rows older than 60 days and dead push subscriptions. Push TTL 12 h, 10 s timeout per push. |
+| `send-reminders` | pg_cron every 30 min through pg_net; also the user app's "Send test notification" (`mode: 'test'`) | Cron run: `x-cron-secret` header compared in constant time. Test mode: the caller's JWT; sends only to the caller's own devices | Builds due reminders per user in their time window, writes a bell row for each, sends push if on, logs to `notifications_log`, removes bell rows older than 60 days, dead push subscriptions and queued receipt files (`file_trash`). Push TTL 12 h, 10 s timeout per push. |
 
 Each function's request handling is a pure `handler.ts` (unit-tested in `packages/api/test/functions/`)
 wired to real dependencies in `index.ts`. They import shared code from `supabase/functions/_shared/`
@@ -566,7 +566,7 @@ wired to real dependencies in `index.ts`. They import shared code from `supabase
 Subscriptions on `app_config` (flags and announcement reach open apps without a reload), the Split
 tables and the Business tables created on 18 Dec (`bpt_projects`, `bpt_partners`, `bpt_products`,
 `bpt_expenses`, `bpt_orders`, `bpt_order_lines`, `bpt_payments`, `bpt_payouts`, `bpt_invoices`,
-`bpt_business`, `bpt_activity`).
+`bpt_business`, `bpt_activity`, and `bpt_capital`).
 
 #### 3.3.7 Web Push
 
@@ -661,7 +661,7 @@ language switch.
 | FR-AUTH-29 | Change password (More › Settings) asks for the new password twice and applies the strength rule. | Must | T | `more-items.spec.ts` |
 | FR-AUTH-30 | Delete my account (bottom of More) asks for confirmation, then calls `delete-account`. | Must | T | `more-items.spec.ts` ("delete my account"), `more.spec.ts` |
 | FR-AUTH-31 | The last admin cannot delete their account while other users exist: HTTP 409 `last_admin`, user told to make someone else admin first. | Must | T | `api/functions/delete-account.test.ts` |
-| FR-AUTH-32 | On deletion: Split memberships become placeholders; avatar removed; Business partner rows become placeholders and ownership passes to the earliest-joined remaining partner; then the account and all its personal rows are deleted. | Must | T | `api/functions/delete-account.test.ts`, `sql/99_app_deletes` |
+| FR-AUTH-32 | On deletion: Split memberships become placeholders; avatar removed; Business projects nobody else joined are deleted; in shared ones the partner row becomes a placeholder and ownership passes to the earliest-joined remaining partner; then the account and all its personal rows are deleted, and receipt files of deleted projects are removed. | Must | T | `api/functions/delete-account.test.ts`, `sql/99_app_deletes` |
 | FR-AUTH-33 | Session expiry mid-task keeps typed values as a draft (sessionStorage, tagged with the user id); the sign-in page says the session ended; after signing in the user returns to the same screen with the sheet reopened and filled. Business forms are not kept (ruling). | Must | T | `states-session.spec.ts`, `user/drafts.test.ts` |
 | FR-AUTH-34 | Signing out on purpose, or signing in as a different user, discards drafts. | Must | T | `states-session.spec.ts` ("signing out on purpose forgets drafts…") |
 | FR-AUTH-35 (new) | The old recovery-code addresses lead nowhere (recovery codes were removed on 16 Dec). | Should | T | `auth.spec.ts` ("the old recovery-code page address goes nowhere") |
@@ -682,7 +682,7 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 | # | User does | System does |
 |---|---|---|
 | 1 | Taps the avatar | Opens `/more` (the More tab is marked current). |
-| 2 | Taps **+** while online | Opens "What do you want to add?": Expense, Debt or loan, Investment or insurance, Savings goal, Shared expense (switched-off items hidden). |
+| 2 | Taps **+** while online | Opens "What do you want to add?": Expense, Debt or loan, Rent & bills, Investment or insurance, Savings goal, Shared expense (switched-off items hidden). |
 | 3 | Taps **+** while offline | Opens the same add menu; whatever is added queues and syncs later. |
 | 4 | Taps **?** | Opens `/help/guides/<id>` for the current screen. |
 | 5 | Opens a switched-off route or an unknown address | Goes to Home. |
@@ -693,19 +693,19 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 |---|---|
 | Signed out only | `/signin`, `/signup`, `/verify`, `/forgot`, `/set-password` |
 | Open to all (inside the frame when signed in) | `/tools/*` (`rules`, `loan`, `small`, `hike`), `/learn/*` (`basics`, `safety`, `quiz`), `/privacy`, `/terms` |
-| Signed in | `/` Home; `/spend`; `/spend/tabs/:id`; `/spend/events/:id`; `/debts` (+ `/plan`, `/breakdown`, `/cards` by flag); `/savings/*` (`investments`, `goals`, `retirement`, `compare`, `budget`); `/more`; `/profile`; `/password`; `/data`; `/reminders`; `/notifications`; `/report`; `/money-date`; `/help/*` (`start`, `guides`, `guides/:id`, `faq`) |
-| Signed in + flag | `/split/*` (split), `/calendar` (calendar), `/business`, `/business/reports`, `/business/:id` (tabs Overview, Expenses, Products, Orders, Settle up, Settings), `/business/:id/invoice/:orderId`, `/business/:id/doc/:docId` (business), `/emi` (emi), `/prepay` (prepay) |
+| Signed in | `/` Home; `/due`; `/bills`; `/sync`; `/spend`; `/spend/tabs/:id`; `/spend/events/:id`; `/debts` (+ `/plan`, `/breakdown`, `/cards` by flag); `/savings/*` (`investments`, `goals`, `retirement`, `compare`, `budget`); `/more`; `/profile`; `/password`; `/data`; `/reminders`; `/notifications`; `/report`; `/money-date`; `/help/*` (`start`, `guides`, `guides/:id`, `faq`) |
+| Signed in + flag | `/split/*` (split), `/calendar` (calendar), `/business`, `/business/reports`, `/business/:id` (tabs Overview, Expenses, Products, Orders, Settle up, Reports, Settings), `/business/:id/invoice/:orderId`, `/business/:id/doc/:docId` (business), `/emi` (emi), `/prepay` (prepay) |
 | Dev only | `/dev/gallery` |
 
 **Admin app routes:** `/signin`, `/forgot`, `/` (dashboard), `/users`, `/users/:id`, `/features`.
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
-| FR-NAV-01 | (changed by F) Signed-in screens show a header with: the avatar (opens the **More page**), the logo and app name (link to Home; name visually hidden on phones), **?** (help for this screen), the **bell** with unread count, and **+** (add menu). | Must | T | `more.spec.ts` ("the avatar opens More…"), `more-items.spec.ts` ("the app name in the header goes to Home"), `help.spec.ts`, `notifications.spec.ts` |
+| FR-NAV-01 | (changed by F) Signed-in screens show a header with: the avatar (opens the **More page**), the logo and app name (link to Home; name visually hidden on phones), the **bell** with unread count, **?** (help for this screen) and **+** (add menu). | Must | T | `more.spec.ts` ("the avatar opens More…"), `more-items.spec.ts` ("the app name in the header goes to Home"), `help.spec.ts`, `notifications.spec.ts` |
 | FR-NAV-02 | (changed by F, then 22 Dec) Tabs in order: **Home · Spend · Debts · Business · Split · More** (Split added 22 Dec; `/split` marks it current, not More). Bottom bar on phones (≤ 760 px), top tabs on wider screens. | Must | T | `more.spec.ts` ("five labelled tabs…"), `design-system.spec.ts` |
 | FR-NAV-03 | (changed by F, then 22 Dec) The Business tab hides when `business` is off and the Split tab when `split` is off. Savings and Calendar are rows on More: Savings hides when all five savings flags are off; Calendar hides with its flag. More also has an **Events** row (`/spend#events`). | Must | T | `more.spec.ts` ("with Business switched off the bar has four tabs", "every old menu item is on More…"), `business.spec.ts` ("flag off hides the menu item and the route") |
-| FR-NAV-04 | (changed by F) The side drawer is gone. The **More page** (`/more`) holds every former drawer item: profile card; Money (Savings, Events, Calendar, Monthly report, Money Date, Business tracker with unseen-activity dot); Tools and learning (Free money tools, EMI calculator, Prepayment calculator, Learn); Settings (Reminders, Language switch, Currency, Your data, Change password, Install the app — hidden when installed); Help (Help, Admin console for admins); Sign out; Delete my account. Flags as §3.1.3. Spending is the Spend tab. | Must | T | `more.spec.ts`, `more-items.spec.ts` |
-| FR-NAV-05 | The **+** menu "What do you want to add?" offers in order: Expense, Debt or loan, Investment or insurance (`invest`), Savings goal (`goals`), Shared expense (`split`). | Must | T | `debts.spec.ts` ("credit cards view and the add menu"), `split.spec.ts` |
+| FR-NAV-04 | (changed by F) The side drawer is gone. The **More page** (`/more`) holds every former drawer item: profile card; Money (Add a Card, Rent & bills, Savings, Events, Calendar, Monthly report, Money Date, Business with unseen-activity count); Tools and learning (Free money tools, EMI calculator, Prepayment calculator, Learn); Settings (Reminders, Language switch, Currency, Your data, Sync, Change password, Install the app — hidden when installed); Help (Help, Admin console for admins); Sign out; Delete my account. Flags as §3.1.3. Spending is the Spend tab. | Must | T | `more.spec.ts`, `more-items.spec.ts` |
+| FR-NAV-05 | The **+** menu "What do you want to add?" offers in order: Expense, Debt or loan, Rent & bills, Investment or insurance (`invest`), Savings goal (`goals`), Shared expense (`split`). | Must | T | `debts.spec.ts` ("credit cards view and the add menu"), `split.spec.ts` |
 | FR-NAV-06 | (changed 24 Dec) Offline, **+** opens the add menu as online; every item saves offline. | Must | T | `pwa.spec.ts` ("offline: … + logs an expense") |
 | FR-NAV-07 | "Shared expense": no groups → create a group first; one group → its expense form; several → pick a group. | Should | T | `split.spec.ts` ("sample groups and the Add menu") |
 | FR-NAV-08 | Any unknown address goes to Home (`/`); signed-out visitors go to sign in except on public screens. | Must | T, I | `user/redirect.test.ts`; `Routes.tsx` (`path="*"`) |
@@ -718,25 +718,20 @@ menu, routing and flags on routes. The F redesign removed the side drawer.
 
 ### 4.3 Home (HOME)
 
-**Description.** (Changed by F.) Home answers three questions: what can I spend today, when am I
-debt-free, what is due now. Order on screen (`apps/user/src/home/Home.tsx`):
+**Description.** Home answers three questions first: what can I spend today, what is due, when am I
+debt-free. Order on screen (`apps/user/src/home/Home.tsx`):
 
-1. Greeting "Good morning / afternoon / evening, {first name}" (by the device clock: before 12, before 17, later).
-2. Announcement (if the admin set one).
-3. Sample-data note with **Clear samples** (only when sample rows exist).
-4. Habit banners (salary day, Money Date day) and the evening "Did you spend anything today?" banner.
-5. **Safe to spend today** card (navy hero) with the lime **Add an expense** button; links to Spending.
-6. **Debt-free card** ("You can be debt-free by {Month Year}" or "Not at these payments"; plan
-   length, strategy and extra, months sooner; "{n}% paid off" with a thin bar). The whole card opens Debts.
-7. **Due now**: card bill prompts, open shop tabs card, then this month's debt rows (overdue first,
-   then upcoming, then paid; each with amount, date or days late, and **Mark paid** / **Received**),
-   then investment and premium dues in the next 15 days (with Mark paid). "Nothing else is due this
-   month." when there are no debt rows.
+1. Greeting "Good morning / afternoon / evening, {first name}" (by the device clock: before 12, before 17, later), once there is a debt.
+2. **Safe to spend today** card with a bar of what is left and a lime **+ Expense** link to Spending.
+3. **Money** grid (icon links).
+4. **One notice** at a time, with "+{n} more": announcement, card bills, evening banner, salary day, Money Date, shop tabs due, sample data.
+5. **Overdue**, then **Coming up** (debts, rent and bills, investment dues).
+6. **Monthly expenditure** at a glance (a bar per day of this salary month).
+7. **Debt-free card**.
 
-The payoff chart, the four stat tiles, the progress card and the monthly summary **moved to Debts**
-(§4.4). The money tools grid shows **only on the empty Home**; otherwise the tools are on More ›
-Tools and learning. The old "Next payment" panel is gone: Mark paid is on each Due now row and
-Record payment is in the debt detail sheet.
+**Due** (`/due`, titled "Due now") holds the full list: card bill prompts, open shop tabs, rent and
+bills, this month's debts and investment dues. The payoff chart, the stat tiles, the progress card
+and the monthly summary are on Debts (§4.4); the full spending graph is on Spending (§4.6).
 
 **Priority:** Must.
 
@@ -744,32 +739,34 @@ Record payment is in the debt detail sheet.
 
 | # | User does | System does |
 |---|---|---|
-| 1 | Opens the app | Shows a hero skeleton, then the blocks above. With no debts: banners, safe-to-spend card, "No debts yet" with Add first debt and Load sample data, then the money tools. |
-| 2 | Taps Mark paid on a Due now row | Row turns Paid at once (optimistic, about 0.2 s), toast with Undo for 5 s; rolls back with a message if the server refuses. |
-| 3 | Taps a Due now row | Opens the debt detail sheet. |
+| 1 | Opens the app | Shows a hero skeleton, then the blocks above. With no debts there is no greeting or debt-free card, and Home offers Add first debt, Load sample data and quick tool links. |
+| 2 | Taps Mark paid on an Overdue, Coming up or Due row | Marks it paid at once (optimistic), toast with Undo for 5 s; rolls back with a message if the server refuses. |
+| 3 | Taps "See all" | Opens `/due`. |
 | 4 | Taps the debt-free card | Opens Debts. |
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
-| FR-HOME-01 | (changed by F) Order: greeting, announcement, sample note, habit banners, evening banner, safe to spend, debt-free card, Due now (card bill prompts, open tabs, debt dues, investment dues). Empty cards are hidden. | Must | T | `home.spec.ts` ("home: announcement, sample data, three blocks, due now, clear") |
-| FR-HOME-02 | Announcement: when set by the admin, it shows near the top for all users; it changes live. | Should | T | `home.spec.ts`, `admin.spec.ts` ("feature controls and announcement") |
-| FR-HOME-03 | Habit banners: on salary day, prompt to pay debts and set aside savings; on the Money Date day, invite to the Money Date. | Should | T | `habits.spec.ts` ("salary day and Money Date banners…") |
+| FR-HOME-01 | Order: greeting, safe to spend, Money grid, one notice, Overdue, Coming up, monthly expenditure, debt-free card. Empty blocks are hidden. | Must | T | `home.spec.ts` |
+| FR-HOME-02 | Announcement: when set by the admin, it is the first notice for all users; it changes live. | Should | T | `home.spec.ts`, `admin.spec.ts` ("feature controls and announcement") |
+| FR-HOME-03 | One notice at a time with "+{n} more"; salary-day and Money Date banners are notices. | Should | T | `habits.spec.ts` ("salary day and Money Date banners…") |
 | FR-HOME-04 | Evening banner: after the evening reminder time (19:00 or 20:00), if no spend was logged today, "Did you spend anything today?" with "Add today's spend" and "Nothing today". | Should | T | `notifications.spec.ts` ("evening banner after the set time…", "…waits for the chosen time and stays off when turned off") |
 | FR-HOME-05 | "Nothing today" records a no-spend day, hides the banner, toasts "Okay. No spends today.", and stops today's evening reminder. | Should | T | `notifications.spec.ts`, `api/functions/send-reminders.test.ts` |
-| FR-HOME-06 | Card bill prompts (inside Due now): for each card whose statement is out and not entered, "{card} statement is out." with Enter bill (BR-CARD-05). | Must | T | `cards.spec.ts` ("the card statement prompt…") |
-| FR-HOME-07 | Open tabs card (inside Due now) when any shop tab has money due: total due and a link to each tab. | Should | T | `tabs.spec.ts` |
-| FR-HOME-08 | Safe to spend card: today's amount (BR-SPEND-03) and days left in the cycle; lime Add an expense; links to Spending. | Must | T | `habits.spec.ts`, `home.spec.ts` |
-| FR-HOME-09 | (changed by F) Debt-free card: "You can be debt-free by {Month Year}" from the user's plan, plan length, strategy + extra, how much sooner than minimums only; "{n}% paid off" with a thin bar; "Not at these payments" (in late colour) when it never finishes. Opens Debts. Tour target `data-tour="debtfree"`. | Must | T | `home.spec.ts`, `core/payoff.test.ts` |
-| FR-HOME-10 | (changed by F) Payoff chart ("Your plan" vs "Minimum payments only", with the minimums-only end month in the legend) is now at the top of **Debts**. | Should | T | `debts.spec.ts`, `ui/components.test.tsx` |
-| FR-HOME-11 | (changed by F) Stat tiles are now at the top of **Debts**: Total owed (n debts); Still due this month (paid so far; red when anything is overdue); Money to collect (n people); Saved and invested with Net worth (est.) — this last tile shows only when invest or goals is on **and** the user has investments or goals, and opens Savings. | Must | T | `debts.spec.ts`, `savings.spec.ts` |
+| FR-HOME-06 | Card bill prompts (a notice on Home, and on Due): for each card whose statement is out and not entered, "{card} statement is out." with Enter bill (BR-CARD-05). | Must | T | `cards.spec.ts` ("the card statement prompt…") |
+| FR-HOME-07 | Shop tabs: a Home notice with the total due and "See all tabs"; Due lists each open tab. | Should | T | `tabs.spec.ts` |
+| FR-HOME-08 | Safe to spend card: today's amount (BR-SPEND-03), a bar, amount left, days until salary, unpaid bills set aside; lime **+ Expense**; with no income, "Set income". | Must | T | `habits.spec.ts`, `home.spec.ts` |
+| FR-HOME-09 | Debt-free card: the month from the user's plan, "{x} left to pay", "{n}% paid" with a bar, "See plan"; "Not at these payments" when it never finishes. Opens Debts. Tour target `data-tour="debtfree"`. | Must | T | `home.spec.ts`, `core/payoff.test.ts` |
+| FR-HOME-10 | (changed by F) Payoff chart ("Your plan" vs "Minimum payments only", with the minimums-only end month in the legend) is at the top of **Debts**. | Should | T | `debts.spec.ts`, `ui/components.test.tsx` |
+| FR-HOME-11 | (changed by F) Stat tiles are at the top of **Debts**: Total owed (n debts); Still due this month (paid so far; red when anything is overdue); Money to collect (n people); Saved and invested with Net worth (est.) — this last tile shows only when invest or goals is on **and** the user has investments or goals, and opens Savings. | Must | T | `debts.spec.ts`, `savings.spec.ts` |
 | FR-HOME-12 | Net worth (est.) = savings and investment value + money to collect − total owed − open shop tab dues. | Must | T | `core/tabs.test.ts`, `core/format.test.ts` |
-| FR-HOME-13 | (changed by F) Progress card (payments made, amount paid, debts closed, debt-free date, salary-day streak, Share image with amounts hidden by default) is now on **Debts**, under the list. | Should | T | `habits.spec.ts` ("progress card shares an image without amounts…") |
-| FR-HOME-14 | (changed by F) Money tools grid (Spending, Monthly report, Money rules, Loan payoff, Small expenses, Salary hike, EMI calculator, Prepayment calculator, Money Date, Learn; flagged ones hidden) shows **only on the empty Home**. Otherwise the same tools are on More › Tools and learning. | Should | T | `more-items.spec.ts` ("Home shows the money tools one tap away"), `empty.spec.ts` |
-| FR-HOME-15 | (changed by F) The separate "Next payment" panel is removed. Each unpaid Due now row has **Mark paid** (pays the full amount due; "Received" for money lent). **Record payment** (choose amount and date) is in the debt detail sheet. | Must | T | `home.spec.ts`, `debts.spec.ts` ("add a loan, record a payment…") |
-| FR-HOME-16 | (changed by F) "This month's dues" is now the Due now list: overdue first, then upcoming, then paid, each with amount and date (or days late / paid date). | Must | T | `home.spec.ts` |
-| FR-HOME-17 | (changed by F) Investment and premium dues in the next 15 days are rows at the end of Due now (when `invest` is on), with Mark paid. | Should | T | `savings.spec.ts` ("…add and mark paid") |
-| FR-HOME-18 | (changed by F) The monthly summary table with "Copy summary" (plain text) is now at the bottom of **Debts**. | Could | T | `states-denied.spec.ts` (copy fallback), `debts.spec.ts` |
-| FR-HOME-19 | Empty state: with no debts, "No debts yet" with "Add first debt" and "Load sample data" (plus banners, safe to spend and the money tools). | Must | T | `empty.spec.ts` |
+| FR-HOME-13 | (changed by F) Progress card (payments made, amount paid, debts closed, debt-free date, salary-day streak, Share image with amounts hidden by default) is on **Debts**, under the list. | Should | T | `habits.spec.ts` ("progress card shares an image without amounts…") |
+| FR-HOME-14 | Money grid: Cards (flag), Loans, Bills, Savings, Events, Report, Calendar (flag), EMI (flag). The empty Home also has quick tool links. | Should | T | `more-items.spec.ts`, `empty.spec.ts` |
+| FR-HOME-15 | Overdue: count and total, the three oldest with **Mark paid**, "See all" (`/due`); with nothing overdue, a card says so and names the next payment. **Record payment** (choose amount and date) is in the debt detail sheet. | Must | T | `home.spec.ts`, `debts.spec.ts` |
+| FR-HOME-16 | Coming up: the next three payments due within 15 days; hidden when none. | Must | T | `core/dueboard.test.ts`, `home.spec.ts` |
+| FR-HOME-17 | Each payment shows once, in Overdue or in Coming up; investment dues are included when `invest` is on. | Should | T | `core/dueboard.test.ts`, `savings.spec.ts` |
+| FR-HOME-18 | (changed by F) The monthly summary table with "Copy summary" (plain text) is at the bottom of **Debts**. | Could | T | `states-denied.spec.ts` (copy fallback), `debts.spec.ts` |
+| FR-HOME-19 | Empty state: with no debts, "No debts yet" with "Add first debt" and "Load sample data". | Must | T | `empty.spec.ts` |
+| FR-HOME-20 | Monthly expenditure at a glance: this salary month's total and a bar per day; opens Spending. Hidden until there is a spend. | Should | T | `home-hub.spec.ts` |
+| FR-HOME-21 | Due (`/due`): card bill prompts, open shop tabs, rent and bills, this month's debts (Mark paid / Received), investment dues in the next 15 days. | Must | T | `home.spec.ts`, `home-hub.spec.ts` |
 
 ### 4.4 Debts and the payoff plan (DEBT)
 
@@ -802,7 +799,7 @@ Closed section; Progress card; This month's summary with Copy summary.
 | FR-DEBT-05 | Validation: required fields; no negatives; due and statement day 1–31; rate 0–60%. Errors under the field. Also enforced by database checks. | Must | T | `states-forms.spec.ts`, `api/debts.test.ts`, `sql/70_security_audit` |
 | FR-DEBT-06 | Chitty months paid capped at total months; balance = (total − paid) × instalment. | Must | T | `core/debts.test.ts` |
 | FR-DEBT-07 | Card bill: from the day after the statement day the user is asked for the bill; the sheet is prefilled (BR-CARD-06); saving sets balance, minimum due and `last_bill_on`. | Must | T | `cards.spec.ts`, `core/cardbills.test.ts` |
-| FR-DEBT-08 | Mark paid pays the amount due (BR-DEBT-03/04); Record payment takes any amount and date. Both update at once and offer Undo for 5 s. | Must | T | `debts.spec.ts`, `speed.spec.ts` |
+| FR-DEBT-08 | Mark paid pays the amount due (BR-DEBT-03/04); Record payment takes any amount above zero and any date up to today (the database refuses over ₹100 crore or dated ahead, with one day's grace). Both update at once and offer Undo for 5 s. | Must | T | `debts.spec.ts`, `speed.spec.ts` |
 | FR-DEBT-09 | A payment leaving ₹0.50 or less closes the debt: "Closed. One debt down!". | Must | T | `core/debts.test.ts` |
 | FR-DEBT-10 | My debts: type chips, sort by due/balance/rate, "no matching debts" + "Show all debts", and a Closed section. | Must | T | `states-denied.spec.ts` ("a filter left with nothing in it offers Show all") |
 | FR-DEBT-11 | Edit, close, reopen, delete (with confirm) each debt; its payment history shows in the detail sheet. | Must | T | `debts.spec.ts` |
@@ -854,7 +851,7 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 |---|---|---|
 | 1 | Types an amount, taps a category | Saves the spend (date today, Paid from remembered); toast "Saved. …left today"; jars and safe to spend update. |
 | 2 | Logs a spend while offline | Saves it to the per-user sync queue with its own id, shows "Waiting to sync"; sends it when back online (also every 30 s while changes wait and when the app returns to the front); a repeated send counts as sent. |
-| 3 | Opens a tab, buys on it, pays the shop | Tab page shows Bought / Paid / Due and history; Home's Due now shows the open tab total. |
+| 3 | Opens a tab, buys on it, pays the shop | Tab page shows Bought / Paid / Due and history; Home shows a shop-tabs notice and Due lists the tab. |
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
@@ -870,6 +867,7 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 | FR-SPEND-10 | Amount > ₹0 and ≤ ₹1,00,00,00,000 (1e9); note ≤ 120; date 1 Jan 2000 – tomorrow (database checks too). | Must | T | `sql/80_spending` |
 | FR-SPEND-11 (new) | With no income set yet, Spending asks for it. | Should | T | `habits.spec.ts` ("no income yet: spending asks for it") |
 | FR-SPEND-12 (new) | **Floating + (24 Dec).** Spend has the same lime + (see FR-BIZ-39); it opens Add an expense; the two-tap save is unchanged. | Should | T | `spend-fab.spec.ts` |
+| FR-SPEND-14 (new) | The Spend page has the **Monthly expenditure** graph: Month (default), Quarter, 6 months, Year; Savings-jar money is left out and unpaid rent and bills count on their due date (BR-SPEND-06). | Should | T | `core/spending.test.ts` |
 | FR-BUD-01 | Income split into Needs, Wants, Debt, Goals, Invest by the chosen preset (order Needs/Wants/Debt/Goals/Invest). | Must | T | `core/budget.test.ts` |
 | FR-BUD-02 | Debt jar compared with actual monthly minimums (excluding the home loan); shows spare or short. | Should | T | `core/budget.test.ts` |
 | FR-BUD-03 | Up to 12 funds; name ≤ 40; amount; jar Needs or Wants. | Should | T | `core/spending.test.ts`, `habits.spec.ts` |
@@ -884,10 +882,12 @@ preset; funds are named pots. Shop tabs track credit at a local shop. Spends wor
 | FR-TAB-06 | Delete removes the tab and its payments; purchases stay as ordinary spends. | Should | T | `tabs.spec.ts` |
 | FR-TAB-07 | At most 30 open tabs per user (`MAX_OPEN_TABS`; database check); a 31st shows the `tab_limit` message. | Should | T | `sql/85_tabs`, `core/tabs.test.ts` |
 | FR-TAB-08 | A closed tab takes no new purchases (`tab_closed`) and is not offered in Paid from. | Should | T | `tabs.spec.ts`, `sql/85_tabs` |
-| FR-TAB-09 | Open tab dues show on Home (Due now), are subtracted in net worth, and are in the month-end reminder. | Should | T | `core/tabs.test.ts`, `api/functions/send-reminders.test.ts` |
+| FR-TAB-09 | Open tab dues show on Home (a notice) and Due, are subtracted in net worth, and are in the month-end reminder. | Should | T | `core/tabs.test.ts`, `api/functions/send-reminders.test.ts` |
 
 **Rules used:** BR-SPEND-01…05, BR-BUD-01…07. Tests: `core/spending.test.ts`, `core/budget.test.ts`,
 `core/tabs.test.ts`, `sql/80_spending`, `sql/85_tabs`.
+
+**Rent & bills** (`/bills`, More › Money; also the **+** menu) keeps repeating rent and utility bills, personal or for a business project (table `recurring_bills`). Requirements: REQUIREMENTS FR-BILL.
 
 ### 4.7 Savings: investments, goals, retirement, compare, budget (SAV)
 
@@ -966,7 +966,7 @@ Settle up in the fewest payments; any line can become a Money lent/borrowed debt
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
 | FR-CAL-01 | Month grid starting Monday, with previous / next month. | Should | T | `home.spec.ts` ("calendar: month grid, day selection, navigation") |
-| FR-CAL-02 | Marks debt due days, lump-sum due dates, gold renewal dates, investment due dates and business order delivery dates. | Should | T | `core/calendar.test.ts`, `business-more.spec.ts` ("delivery dates show in Calendar and open the orders") |
+| FR-CAL-02 | Marks debt due days, lump-sum due dates, gold renewal dates, investment due dates, rent and bills, and business order delivery dates. | Should | T | `core/calendar.test.ts`, `business-more.spec.ts` ("delivery dates show in Calendar and open the orders") |
 | FR-CAL-03 | Tapping a day lists what is due that day with links (investment rows link to `/savings`). | Should | T | `home.spec.ts` |
 | FR-CAL-04 (new) | An empty month says "No payments this month" and offers Add a debt (opens the add-debt form). | Should | T | `empty.spec.ts` ("the empty calendar and prepayment screens open the add-debt form") |
 
@@ -975,7 +975,7 @@ Settle up in the fewest payments; any line can become a Money lent/borrowed debt
 **Description.** Small partnerships (`/business`, its own tab and a More row). Projects with partners
 and a profit split rule; bills (paid in full, in parts, or later) with receipts; products; orders
 with lines, discount, delivery and status; customer payments; invoices and receipts as PDF; settle
-up between partners; payouts; an activity log with an unseen dot; reports across projects.
+up between partners; payouts; capital and drawings; GST; an activity log with an unseen dot; reports across projects and per-project statements.
 Business forms are not kept through session expiry (ruling).
 
 **Priority:** Should (Must for the money maths and access rules).
@@ -998,17 +998,17 @@ are in `bpt-receipts/<project id>/…`, readable by partners through 5-minute si
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
 | FR-BIZ-01 | Business list: projects (open first, then closed) with billed, received, profit; a link to Reports. Empty: "No business projects yet" + New business project. | Should | T | `business.spec.ts`, `empty.spec.ts` |
-| FR-BIZ-02 | Project: name\* (≤ 80), description (≤ 500), start date, end date, split rule, partners. | Should | T | `business.spec.ts`, `sql/95_business` |
+| FR-BIZ-02 | Project: name\* (≤ 80), description (≤ 500), start date, end date, split rule, partners, GST switch (off by default). | Should | T | `business.spec.ts`, `sql/95_business` |
 | FR-BIZ-03 | Split rules Equal; By %; Fixed fee + rest (rest equally or by %). Percentages total 100% where used. | Must | T | `core/business.test.ts` |
 | FR-BIZ-04 | Partner: name, share %, fixed fee, optional email or mobile for an invite. | Should | T | `business.spec.ts` |
 | FR-BIZ-05 | Email invites link at sign-up or at once if the account exists (any letter case). Phone invites link only an account that already has that number. 30 invites / hour per inviter. | Must | T | `business.spec.ts` ("a partner invited by mobile number…"), `sql/97_business_phone_invite` |
 | FR-BIZ-06 | Only the owner edits project, partners, shares; closes, reopens, deletes the project; deletes invoices. | Must | T | `sql/95_business` |
 | FR-BIZ-07 | "Copy project" (any partner): a new project of their own with the same partners, products and business details, no money records. Toast "Copied. This is your new project." | Could | T | `business-more.spec.ts` ("copy a project…") |
 | FR-BIZ-08 | A closed project refuses every change (`project_closed`) until reopened. | Must | T | `business.spec.ts` ("closed project is read-only until the owner reopens it"), `sql/95_business` |
-| FR-BIZ-09 | Six project tabs: Overview, Expenses, Products, Orders, Settle up, Settings. | Should | T | `business.spec.ts`, `fit-sweep.spec.ts` |
-| FR-BIZ-10 | Overview: billed, received, pending, expenses, profit, projected profit, bills to pay, cash profit, and the activity log. | Must | T | `business.spec.ts`, `core/business.test.ts` |
-| FR-BIZ-11 | Bill: title\*, amount\*, date, category (materials, packing, printing, delivery, marketing, other), supplier, Paid? (Paid in full / Part paid / Not paid yet), pay-by date, who paid, mode (UPI, cash, bank, card), personal tick box, optional receipt. | Must | T | `business-bills.spec.ts` |
-| FR-BIZ-12 | A personal bill is not a business expense; the form says it should be paid in full (not enforced, GAP-06). | Should | T | `core/business.test.ts` |
+| FR-BIZ-09 | Seven project tabs: Overview, Expenses, Products, Orders, Settle up, Reports, Settings. | Should | T | `business.spec.ts`, `fit-sweep.spec.ts` |
+| FR-BIZ-10 | Overview: money in (received or billed), expenses, profit or loss, GST to pay or claim back, each partner's balance, bills paid and to pay, orders waiting for payment. The activity log ("Recent activity", last 20) is on Settings. | Must | T | `business.spec.ts`, `core/business.test.ts` |
+| FR-BIZ-11 | Bill: title\*, amount\*, date, category (materials, packing, printing, delivery, marketing, commission, platform fees, other), supplier, optional order it was for, GST inside the amount (GST projects), Paid? (Paid in full / Part paid / Not paid yet), pay-by date, who paid, mode (UPI, cash, bank, card), personal tick box, optional receipt. | Must | T | `business-bills.spec.ts` |
+| FR-BIZ-12 | A personal bill is not a business expense; the form always saves it as paid in full (no database check, GAP-06). | Should | T | `core/business.test.ts` |
 | FR-BIZ-13 | Receipt: photo or PDF ≤ 2 MB (JPEG, PNG, WebP, PDF); phone photos shrunk before upload; private; 5-minute signed link to open. | Should | T | `business-more.spec.ts` ("a big phone photo is shrunk and attached as the receipt") |
 | FR-BIZ-14 | A "Pay" sheet records a payment against a part-paid or unpaid bill; never more than the bill (`overpaid`); a bill cannot shrink below what is paid (`below_paid`). | Must | T | `business-bills.spec.ts`, `sql/95b_bill_payments` |
 | FR-BIZ-15 | Expenses chips All / To pay / Paid; tags part paid, overdue, personal. | Should | T | `business-bills.spec.ts` |
@@ -1031,11 +1031,15 @@ are in `bpt-receipts/<project id>/…`, readable by partners through 5-minute si
 | FR-BIZ-32 | When a partner records a bill payment or a customer payment, the other linked partners get a bell row (and push if on) through the `bpt_notify` trigger. | Should | T | `sql/86_notifications`, `business-invoice.spec.ts` ("…partner sees it") |
 | FR-BIZ-33 | Reports (`/business/reports`): period This month, Last month, This quarter, Calendar year, FY Apr–Mar (default), Custom. | Should | T | `business-reports.spec.ts` |
 | FR-BIZ-34 | Partner picker (one or more people); projects without them hidden and counted "(n other projects hidden)". | Should | T | `business-reports.spec.ts`, `core/bizreport.test.ts` |
-| FR-BIZ-35 | Totals (billed, received, pending, expenses, profit, each person's share) and a row per project. | Should | T | `business-reports.spec.ts`, `user/reportData.test.ts` |
+| FR-BIZ-35 | Totals (projects, received, billed, expenses, to pay, profit, the picked people's share, GST to pay when any) and a row per project. | Should | T | `business-reports.spec.ts`, `user/reportData.test.ts` |
 | FR-BIZ-36 | Save as PDF statement or CSV (with BOM) named `business-report-<period>-<who>.csv`. | Should | T | `business-reports.spec.ts` |
 | FR-BIZ-37 | No matching projects: "No projects for {names} in {period}" with "Show all partners". | Should | T | `business-reports.spec.ts` ("Sam in last month: nothing, then 'Show all partners'…") |
 | FR-BIZ-38 (new) | The **?** on Business screens opens the Business tracker guide; on Reports it opens the reports guide. | Could | T | `business-more.spec.ts`, `help.spec.ts` |
-| FR-BIZ-39 (new) | **Floating + (24 Dec).** Shared `Fab` and `FabMenu` (`@dft/ui`): a lime 54 px + floating above the glass bar on phones (≤ 760 px) and bottom-right on wider screens. Project Overview: + opens a glass menu (Add expense, New order); Expenses, Orders, Products: + opens that Add form. Hidden on Settle up, Settings, invoice, document, and every tab of a closed or locked project (back on reopening, no reload). Phones hide the top Add buttons; desktop shows both. Esc or an outside tap closes the menu; focus returns to the +. Label `bz_fab_menu` "Add to project". | Should | T | `business-fab.spec.ts`, `ui/components.test.tsx` |
+| FR-BIZ-39 (new) | **Floating + (24 Dec).** Shared `Fab` and `FabMenu` (`@dft/ui`): a lime 54 px + floating above the glass bar on phones (≤ 760 px) and bottom-right on wider screens. Project Overview: + opens a glass menu (Add expense, New order); Expenses, Orders, Products: + opens that Add form. Hidden on Settle up, Reports, Settings, invoice, document, and every tab of a closed or locked project (back on reopening, no reload). Phones hide the top Add buttons; desktop shows both. Esc or an outside tap closes the menu; focus returns to the +. Label `bz_fab_menu` "Add to project". | Should | T | `business-fab.spec.ts`, `ui/components.test.tsx` |
+| FR-BIZ-40 (new) | **GST rule:** money amounts include GST; profit leaves it out. Output GST is the tax on an order's invoice; input GST is what is entered on bills. "GST to pay" is shown when not zero. Settle up shares the actual cash, GST included. | Must | T | `core/review-gst.test.ts`, `business-gst.spec.ts` |
+| FR-BIZ-41 (new) | **Capital and drawings** (Settle up tab): partner, capital or drawing, amount, date, mode, note (≤ 120); any partner can add, edit, delete; they never change who owes whom. | Should | T | `core/statements.test.ts` |
+| FR-BIZ-42 (new) | **Statements** per project: Project P&L, Order-wise P&L, Cash flow, Money owed to you, Money you owe, Expense categories, Partner ledger, Tax / GST summary (GST projects); cash or accrual where it applies; PDF, Excel, CSV. | Should | T | `core/statements.test.ts`, `business-statements.spec.ts` |
+| FR-BIZ-43 (new) | **Delete project** (owner, Settings) needs the project name typed (capitals ignored); receipt files are removed by the server afterwards. | Must | T | `business.spec.ts` |
 
 **Rules used:** BR-BIZ-01…13. Tests: `core/business.test.ts`, `core/bizreport.test.ts`,
 `core/invoice.test.ts`, `sql/95_business`, `sql/95b_bill_payments`, `sql/96_business_product_spec`,
@@ -1087,7 +1091,7 @@ settings; the bell (header) opens `/notifications`.
 | FR-REM-05 | Every reminder creates a bell row; push only if push is on. | Must | T | `api/functions/send-reminders.test.ts` ("a user without push still gets inbox rows…") |
 | FR-REM-06 | The same reminder is never sent twice (unique log row per user, kind, ref, due date). | Must | T | `api/functions/send-reminders.test.ts` ("skips reminders already in the log") |
 | FR-REM-07 | Inbox rows older than 60 days deleted; gone push subscriptions deleted. | Must | T | `api/functions/send-reminders.test.ts` |
-| FR-REM-08 | Kinds: due, overdue, renewal (30/15/7/0 days), statement, invest, goal, payday, money_date, morning, evening, month_end, biz_bill (when each fires: REQUIREMENTS §3.12 table). | Must | T | `core/reminders.test.ts`, `api/functions/send-reminders.test.ts` |
+| FR-REM-08 | Kinds: due, overdue, renewal (30/15/7/0 days), statement, invest, goal, payday, money_date, morning, evening, month_end, biz_bill (when each fires: REQUIREMENTS §3.12 table; rent and bills remind 2 days before, on the day, then daily until paid). | Must | T | `core/reminders.test.ts`, `api/functions/send-reminders.test.ts` |
 | FR-REM-09 | Text like "Activa scooter loan · ₹3,450 due tomorrow", in the user's language. | Should | T | `api/functions/send-reminders.test.ts` ("writes Malayalam copy for Malayalam users") |
 | FR-REM-10 | The bell shows the unread count, refreshed every 60 s. | Must | T | `notifications.spec.ts` |
 | FR-REM-11 | `/notifications` shows up to 50 rows; tap opens and marks read; "Mark all read"; "Kept for 60 days". Empty: "No notifications yet." with what shows up here. | Must | T | `notifications.spec.ts` |
@@ -1100,7 +1104,7 @@ settings; the bell (header) opens `/notifications`.
 ### 4.13 Habits: banners, Money Date, streaks and progress (MD, HAB)
 
 **Description.** Small nudges that build habits: salary-day and Money Date banners and the evening
-banner on Home (FR-HOME-03…05), the Money Date checklist (`/money-date`, More › Money), the
+notices on Home (FR-HOME-03…05), the Money Date checklist (`/money-date`, More › Money), the
 salary-day streak and the Progress card on Debts.
 
 **Priority:** Should.
@@ -1203,7 +1207,7 @@ Sample data is a Kerala household used to explore the app.
 | FR-ONB-12 | Plum-cake sample: products "1 kg" (₹900, cost ₹520) and "250 g" (₹350, cost ₹140); bills ₹18,000, ₹2,400, ₹1,200, ₹1,900 all paid; three orders; partners you and Riya 50/50 by %. | Should | T | `core/business.test.ts` ("plum cake summary"), `api/sample.test.ts` |
 | FR-ONB-13 | Every sample row is marked `is_sample`; loading again clears old samples first (never doubles). | Must | T | `api/sample.test.ts`, `tour.spec.ts` ("a double tap … loads the samples once") |
 | FR-ONB-14 | Clear samples removes only sample rows (debts, investments, goals, sample Split groups, sample Business project). | Must | T | `api/sample.test.ts`, `sql/99_app_deletes` |
-| FR-ONB-15 | While samples exist, Home shows a sample note with Clear samples. | Should | T | `home.spec.ts` |
+| FR-ONB-15 | While samples exist, Home has a sample notice with Clear samples. | Should | T | `home.spec.ts` |
 | FR-ONB-16 (new) | (F) Load sample data on Your data shows "Loading…" and is disabled until every sample set is in. | Should | T | `more.spec.ts` ("Your data: Load sample data shows it is working…") |
 
 ### 4.17 Profile, settings, language and currency (DATA, I18N)
@@ -1384,8 +1388,8 @@ payment, `split_save_group` refusing non-owners). **Status: done.**
 ## 5. Data requirements
 
 All data is in Supabase Postgres, schema `public`. **RLS is on for every table** (a migration loop
-turns it on for all tables). The schema changes only through the 22 migration files in
-`supabase/migrations` (latest `20261220000100_v2_tabs_bills.sql`; the redesign added none). Money
+turns it on for all tables). The schema changes only through the 35 migration files in
+`supabase/migrations` (latest `20261229000300_more_screens.sql`; the redesign added none). Money
 columns are `numeric(14,2)`; every table has `created_at` and, except logs, `updated_at` (trigger
 `set_updated_at`).
 
@@ -1429,6 +1433,7 @@ erDiagram
   bpt_orders ||--o{ bpt_order_lines : has
   bpt_orders ||--o{ bpt_payments : has
   bpt_projects ||--o{ bpt_payouts : has
+  bpt_projects ||--o{ bpt_capital : has
   bpt_projects ||--o{ bpt_invoices : has
   bpt_projects ||--o{ bpt_activity : logs
   profiles ||--o{ app_notifications : receives
@@ -1456,16 +1461,19 @@ erDiagram
 | `split_expenses` | `group_id`, `title`, `amount`, `paid_by`, `spent_on`, `category`, `mode` | Members. | Title 1–120; amount > 0. |
 | `split_expense_shares` | `expense_id`, `member_id`, `value`, `share_amount` | Members of the expense's group. | Value ≥ 0. |
 | `split_settlements` | `group_id`, `from_member`, `to_member`, `amount`, `paid_on` | Members. | From ≠ to; amount > 0. |
-| `bpt_projects` | `name`, `description`, `start_date`, `end_date`, `status` (active/closed), `split_mode` (equal/percent/fixed), `rest_mode`, `currency`, `next_invoice`, `next_receipt`, `created_by`, `is_sample` | Partners read; owner updates and deletes; closed projects refuse child writes (`project_closed`). | Name 1–80; description ≤ 500. |
+| `bpt_projects` | `name`, `description`, `start_date`, `end_date`, `status` (active/closed), `split_mode` (equal/percent/fixed), `rest_mode`, `gst_on`, `currency`, `next_invoice`, `next_receipt`, `created_by`, `is_sample` | Partners read; owner updates and deletes; closed projects refuse child writes (`project_closed`). | Name 1–80; description ≤ 500. |
 | `bpt_partners` | `project_id`, `user_id`, `display_name`, `invite_email`, `invite_phone`, `role` (owner/partner), `share_pct`, `fixed_fee`, `joined_at`, `last_seen_at` | Partners read; owner inserts, updates, deletes (not the owner row). | Share 0–100; phone invites link existing accounts only. |
 | `bpt_business` | `project_id`, `data` (business name, address, contact, bank, UPI, logo etc.) | Partners read and write. | JSON object ≤ 1 MB. |
 | `bpt_products` | `project_id`, `name`, `spec`, `price`, `unit_cost`, `sort` | Partners. | Name 1–80; spec ≤ 300; amounts < 1e10. |
-| `bpt_expenses` | `project_id`, `title`, `amount`, `spent_on`, `category`, `supplier`, `due_date`, `paid_by` (kept for old apps), `mode`, `is_personal`, `receipt_path` | Partners. | Title 1–120; supplier 1–80; amount < 1e10; receipt path `<uuid>/<uuid>.<jpg, png, webp or pdf>`; cannot go below what is paid (`below_paid`). |
+| `bpt_expenses` | `project_id`, `title`, `amount`, `spent_on`, `category`, `supplier`, `due_date`, `paid_by` (kept for old apps), `mode`, `is_personal`, `receipt_path`, `order_id`, `gst` | Partners. | Title 1–120; supplier 1–80; amount < 1e10; receipt path `<uuid>/<uuid>.<jpg, png, webp or pdf>`; cannot go below what is paid (`below_paid`). |
 | `bpt_expense_payments` | `project_id`, `expense_id`, `amount`, `paid_on`, `paid_by`, `mode` | Partners. | Total never more than the bill (`overpaid`). Not in Realtime. |
 | `bpt_orders` | `project_id`, `customer_name`, `customer_phone`, `customer_email`, `customer_address`, `order_date`, `delivery_date`, `status`, `discount`, `delivery_charge`, `notes` | Partners. | Name 1–80; phone ≤ 20; email ≤ 120; address ≤ 300; notes ≤ 500. |
 | `bpt_order_lines` | `order_id`, `product_id`, `name`, `qty`, `unit_price`, `unit_cost`, `sort` | Partners of the order's project. | ≤ 100 lines per order; qty < 1e8. |
 | `bpt_payments` | `project_id`, `order_id`, `amount`, `paid_on`, `received_by`, `mode` | Partners. | Amount < 1e10. |
 | `bpt_payouts` | `project_id`, `from_partner`, `to_partner`, `amount`, `paid_on`, `mode` | Partners. | From ≠ to. |
+| `bpt_capital` | `project_id`, `partner_id`, `kind` (capital/drawing), `amount`, `entry_date`, `mode`, `note` | Partners. | 0 < amount < 1e10; note ≤ 120; Realtime. |
+| `recurring_bills` | rent and utility bills, a person's or a project's | Owner or project partners. | At most 50 per person and per project. |
+| `file_trash` | receipt files waiting to be removed | Service only. | Emptied by `delete-account` and `send-reminders`. |
 | `bpt_invoices` | `project_id`, `order_id`, `payment_id`, `kind` (invoice/receipt), `number`, `replaced_by`, `data` (frozen snapshot) | Partners read and insert (not as replaced); owner deletes; no update. | Data ≤ 1.5 MB; number ≤ 40, unique per project and kind. |
 | `bpt_activity` | `project_id`, `actor`, `kind`, `detail` | Partners read; written by triggers. | Detail ≤ 2 KB; 200 newest kept per project. |
 | `app_notifications` | `user_id`, `kind`, `vars`, `url`, `read_at` | Owner reads, marks read (only `read_at`), deletes; only the server inserts. | Vars ≤ 2 KB; url starts with `/`, ≤ 200 chars; deleted after 60 days. |
@@ -1529,10 +1537,10 @@ the e2e tests use the same household through the fake Supabase.
 | ID | Requirement | Ver | Verified in |
 |---|---|---|---|
 | DR-01 | Admins can read personal rows for support but RLS never lets them write them; admin changes go through `admin-user-action`. (Admins have no RLS read on Business tables, `incomes`, `push_subscriptions` or `app_notifications`.) | T | `sql/20_rls_personal`, `sql/60_admin_support` |
-| DR-02 | Deleting an account deletes all personal rows by cascade after detaching shared Split and Business rows. | T | `api/functions/delete-account.test.ts`, `sql/99_app_deletes` |
+| DR-02 | Deleting an account deletes all personal rows by cascade after detaching shared Split and Business rows; solo Business projects and their receipt files are removed. | T | `api/functions/delete-account.test.ts`, `sql/99_app_deletes` |
 | DR-03 | `export_my_data` returns every table's rows for the user, events included; it is the backup. | T | `sql/80_spending`, `sql/85_tabs` |
 | DR-04 | Sample rows carry `is_sample = true` (not on `credit_tabs`). | T | `api/sample.test.ts` |
-| DR-05 | Realtime is on for `app_config`, the five Split tables and the eleven Business tables from 18 Dec; **not** for `bpt_expense_payments`, `credit_tabs`, `app_notifications` or personal tables. | I | migrations `…0600_seed_config`, `…20261218000100_business_tracker` |
+| DR-05 | Realtime is on for `app_config`, the five Split tables, the eleven Business tables from 18 Dec and `bpt_capital`; **not** for `bpt_expense_payments`, `credit_tabs`, `app_notifications` or personal tables. | I | migrations `…0600_seed_config`, `…20261218000100_business_tracker` |
 | DR-06 | Retention: inbox 60 days; rate-limit rows 1 day; activity 200 per project; everything else until the user deletes it or the account. | T | `api/functions/send-reminders.test.ts`, `sql/95_business` |
 | DR-07 | The browser keeps a TanStack Query cache in IndexedDB (`keyval-store`) for up to 7 days; changing `CACHE_VERSION` discards it; signing out clears it. | T | `pwa.spec.ts` |
 | DR-08 | Device-only keys: `dft.remember`, `dft.paidFrom`, `dft.tour.<uid>`, session drafts and return address (sessionStorage, tagged with the user id), and the sync queue in IndexedDB `dft-sync` (`op.<uid>.<seq>`, `blob.<opId>`, kept receipts `seen.<uid>.<path>`). The old localStorage outbox `dft.outbox.<uid>` is moved into the queue on first start. | T | `user/sync/store.test.ts`, `user/sync/migrateOutbox.test.ts`, `user/drafts.test.ts` |
@@ -1714,7 +1722,7 @@ portability) use new prefixes and are marked (new).
 
 | ID | Requirement | Pri | Ver | Verified in |
 |---|---|---|---|---|
-| NFR-OPS-01 | Both apps are static sites on GitHub Pages, deployed by `pages.yml` on every push to `main` (about 2 minutes). | Must | T | `pages.spec.ts` |
+| NFR-OPS-01 | Both apps are static sites on GitHub Pages, deployed by `pages.yml` on every push to `main`, only after the CI checks pass. | Must | T | `pages.spec.ts` |
 | NFR-OPS-02 | Backend: Supabase free tier (Postgres, Auth, Storage, Realtime, Edge Functions, pg_cron + pg_net, Vault). | Must | I | migrations |
 | NFR-OPS-03 | Auth email through custom SMTP (dedicated Gmail account). | Must | I | Supabase settings |
 | NFR-OPS-04 | `vercel.json` (per app) is kept so the apps can move to Vercel with no code change. | Could | I | `apps/*/vercel.json` |
@@ -1760,10 +1768,10 @@ pnpm -s format:check  # last
 To type-check the Edge Functions in a sandbox: `npm i deno`, copy the functions with `_shared`, then
 `deno check */index.ts`.
 
-**CI** (`.github/workflows/ci.yml`, on push to `main` and on pull requests): job `check` runs
+**CI** (`.github/workflows/ci.yml`, on pull requests and called by `pages.yml` on push to `main`): job `check` runs
 install, `format:check`, `lint`, `typecheck`, `test`, `build`, Playwright Chromium install, `e2e`,
 and `e2e:pages`; job `database` runs `pnpm db:types` (all migrations + SQL tests on Postgres 16) and
-fails if `database.types.ts` changed. **Pages** (`pages.yml`, on push to `main` or by hand) checks the
+fails if `database.types.ts` changed. **Pages** (`pages.yml`, on push to `main` or by hand) waits for CI, then checks the
 two Supabase Variables exist, runs `pnpm pages:build` and publishes `apps/user/dist-pages`.
 
 ### 7.3 Latest results (22 December 2026, branch `claude/events`)
@@ -1809,7 +1817,7 @@ e2e 236; admin e2e 22; pages 5; crawl 76.
 | `fit-sweep.spec.ts` (+ `fits.ts`) | Every screen, tab, form and preview fits at 320/360/1280 px in English and Malayalam |
 | `habits.spec.ts` | Spending two-tap, jars, funds, undo; no income; banners and Money Date; progress share; Learn and quiz |
 | `help.spec.ts` | Getting started; ? for cards, bell, reports; FAQ typo; hidden guides; fallback |
-| `home.spec.ts` | Home three blocks, due now, samples, clear; calendar grid |
+| `home.spec.ts` | Home and Due, samples, clear; calendar grid |
 | `layout.spec.ts` | Inputs in a row line up |
 | `more.spec.ts` | Five tabs; four without Business; avatar → More; every old menu item on More; language, sign out, delete; navy on lime; Load sample busy |
 | `more-items.spec.ts` | Profile and password; language, currency, calculators; Your data; delete account; app name → Home; money tools on empty Home |
@@ -1943,7 +1951,7 @@ I18N 01–07, FLAG 01–04, PAGE 01–02, and UX 01–09.
 | GAP-03 | Erase all data leaves spends, shop tabs, incomes, Business projects and notifications. | **Fixed 21 Dec** (`20261221000100_your_data`): `erase_my_data()`. |
 | GAP-04 | `export_my_data` is unused. | **Fixed 21 Dec** (`20261221000100_your_data`): wired to Download / Copy backup. |
 | GAP-05 | Reset by mobile reveals whether a number is registered (rate-limited). | Send the code server-side and always show the same message. |
-| GAP-06 | Personal business bills "paid in full" is form text only. | Add a database check if it must be a rule. |
+| GAP-06 | Personal business bills "paid in full" is enforced by the form only. | Add a database check if it must be a rule. |
 | GAP-07 | No dedicated business bill reminder text (`rem_biz_bill`); generic "due" text used. | Add the key in both languages. |
 | GAP-08 | Old prototype text left in `en.json`: `privacy`, `split_disc`, `au_first_admin`, `f_otp`, `fp_email_d`. | Review and update or remove. |
 | GAP-09 | No sample shop tab and no part-paid sample bill (`credit_tabs` has no sample flag). | Add if wanted. |
@@ -2040,7 +2048,7 @@ before acting on it.
    then `npx supabase@2 link --project-ref <ref>`).
 4. If functions changed: `node scripts/copy-core-to-functions.mjs`, then
    `npx supabase@2 functions deploy <name> --project-ref <ref>` for each changed function.
-5. Pages deploys automatically on push to `main` (about 2 minutes). Check the live bundle.
+5. Pages deploys automatically on push to `main`, after the CI checks pass. Check the live bundle.
 
 The F redesign added no migration and changed no Edge Function, so it needed only step 2 and step 5.
 
@@ -2059,6 +2067,7 @@ The F redesign added no migration and changed no Edge Function, so it needed onl
 | 20–21 Dec | **F redesign built** on `redesign-f`: tokens, Urbanist, pill buttons, lime main button, line icons in tiles; five tabs and the More page (drawer removed); Home in three blocks with the overview moved to Debts; sign-in card, category icons, navy app icon and theme colour; admin sign-in and loading screen; sample loaders called directly; review fixes (navy text on lime in dark, help copy for the new Home); Load sample data busy state; crawler reloads each screen. Applied to the owner's repos. This SRS written (21 Dec). |
 | 22 Dec | **Events, Edit spend, Split in the bar** built on `claude/events`: `spend_events` and `expenses.event_id` (migration `20261222000100_events`), the Events section and event page with PDF / CSV, the Event field on Add an expense, Edit spend, and the bar Home · Spend · Debts · Business · Split · More (Split left More; Events added there). Not yet applied by the owner. |
 | 24 Dec | **Offline sync** built on `claude/glass-undo`: every save is instant and syncs in the background through one IndexedDB queue; Split and Business queue too; clashes on shared items go to **More › Sync** ("Couldn't sync": Keep mine, Try again, Discard); only an approved list needs the internet. Migrations `20261224000100_offline_sync_personal`, `20261224000200_offline_sync_shared` (§4.20, FR-PWA-02, 04–08). |
+| Since 24 Dec | Form parity (§4.22); Rent & bills and the monthly expenditure graph; statements, order costs, new categories, GST, capital and drawings; new Home and the `/due` page; receipt-file clean-up on delete, debt payment limits, and the Pages deploy waiting for CI. |
 
 ---
 

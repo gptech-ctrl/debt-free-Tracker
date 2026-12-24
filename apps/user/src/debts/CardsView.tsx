@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cardsSummary, cycleBack, inCycle, isDebitCard, startOfDay } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { Button, Disclaimer, EmptyState, Meter, StatTile, StatTiles, cx } from '@dft/ui';
+import { Button, Disclaimer, EmptyState, Meter, StatTile, StatTiles, cx, PageTitle } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useOpenCards } from '../spend/paidFrom';
@@ -83,14 +83,11 @@ export function CardsView() {
 
   return (
     <>
+      <PageTitle lead={t('cc_lead')}>{t('d_cards')}</PageTitle>
       <DebtsSubnav />
       <div className={styles.bar}>
-        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('d_cards')}</h1>
         <Button onClick={add}>+ {t('cc_add')}</Button>
       </div>
-      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
-        {t('cc_lead')}
-      </p>
       {s.cards.length > 0 && (
         <>
           <StatTiles>

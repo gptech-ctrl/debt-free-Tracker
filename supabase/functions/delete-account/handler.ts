@@ -9,6 +9,8 @@ export interface Deps {
   detachSplitMembers(userId: string): Promise<void>;
   removeAvatar(userId: string): Promise<void>;
   deleteUser(userId: string): Promise<boolean>;
+  /** Remove receipt files of the projects that went with the account. */
+  emptyTrash(): Promise<void>;
 }
 
 export const CORS = {
@@ -38,5 +40,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   await deps.detachSplitMembers(uid);
   await deps.removeAvatar(uid);
   if (!(await deps.deleteUser(uid))) return json(500, { ok: false, error: 'err_generic' });
+  // Best effort: the account is gone; the reminder schedule retries what is left.
+  await deps.emptyTrash().catch(() => {});
   return json(200, { ok: true });
 }

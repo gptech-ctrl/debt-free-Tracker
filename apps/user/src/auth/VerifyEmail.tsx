@@ -18,7 +18,9 @@ export function VerifyEmail() {
   const { t } = useI18n();
   const { status } = useAuth();
   const nav = useNavigate();
-  const pending = pendingSignup.get();
+  // Read once: it is cleared as soon as the code is accepted, and a redraw before `verified` is
+  // set would take that for "nothing to verify" and go to sign-in.
+  const [pending] = useState(() => pendingSignup.get());
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(RESEND_AFTER);
@@ -36,9 +38,11 @@ export function VerifyEmail() {
   // would meet the signed-out guard.
   useEffect(() => {
     if (!verified || status !== 'signedIn') return;
-    flow.clear();
     nav('/', { replace: true, state: { welcome: true } });
   }, [verified, status, nav]);
+  // Cleared once this screen is gone: clearing before the move let a last redraw of it send
+  // the app Home a second time, without the welcome.
+  useEffect(() => () => flow.clear(), []);
 
   if (!pending && !verified) return <Navigate to="/signin" replace />;
   const email = pending?.email ?? '';

@@ -281,3 +281,63 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+
+/* Inside Home's hero: one shade up from the navy around it. */
+:global([data-testid='hero']) .safe {
+  background: var(--hero-btn);
+  margin: 12px 0 0;
+}
+.donut {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 20px;
+}
+.ring {
+  position: relative;
+  width: 168px;
+  aspect-ratio: 1;
+}
+.ring svg {
+  width: 100%;
+  fill: none;
+  stroke-width: 12;
+  transform: rotate(-90deg);
+}
+.ring > span {
+  position: absolute;
+  inset: 22px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.ring b {
+  font-size: 20px;
+  font-weight: 800;
+}
+.ring small {
+  font-size: 12px;
+  color: var(--hero-muted);
+}
+.donut figcaption {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+.donut figcaption i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.day {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--mute);
+}

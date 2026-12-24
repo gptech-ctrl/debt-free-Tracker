@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bizSummary,
   cashFlow,
   categorySpend,
+  gstSummary,
+  partnerLedger,
   orderPnl,
   payables,
   projectPnl,
@@ -165,5 +168,102 @@ describe('statements', () => {
       grossMargin: null,
       netMargin: null,
     });
+  });
+});
+
+/** 1,000 order invoiced at 18%, and a 118 expense holding 18 GST. */
+function registered() {
+  const base = project();
+  return project({
+    gstOn: true,
+    orders: [
+      {
+        ...base.orders[0]!,
+        gross: 1000,
+        discount: 0,
+        total: 1000,
+        due: 0,
+        lines: [{ name: 'Cake', qty: 2, price: 500, cost: 200 }],
+        invoice: { date: '2026-12-06', tax: 180, total: 1180 },
+      },
+    ],
+    receipts: [{ orderId: 'o1', date: '2026-12-07', amount: 1180, mode: 'upi' }],
+    expenses: [
+      {
+        id: 'g',
+        title: 'Boxes',
+        supplier: 'Mill',
+        date: '2026-12-02',
+        dueDate: null,
+        amount: 118,
+        category: 'packing',
+        personal: false,
+        gst: 18,
+        orderId: null,
+        pays: [{ date: '2026-12-02', amount: 118, mode: 'upi', by: 'a' }],
+      },
+    ],
+  });
+}
+
+describe('statements with GST, order costs and capital', () => {
+  it('GST: output from the invoice, input from the expense, payable the difference', () => {
+    for (const basis of ['accrual', 'cash'] as const)
+      expect(gstSummary(registered(), dec, basis)).toMatchObject({
+        output: 180,
+        input: 18,
+        payable: 162,
+      });
+  });
+  it('P&L leaves GST out; cash flow keeps the full money', () => {
+    for (const basis of ['accrual', 'cash'] as const)
+      expect(projectPnl(registered(), dec, basis)).toMatchObject({
+        net: 1000,
+        directTotal: 100,
+        netProfit: 900,
+      });
+    expect(cashFlow(registered(), dec)).toMatchObject({ in: 1180, out: 118 });
+  });
+  it('with the switch off GST is ignored', () => {
+    const p = { ...registered(), gstOn: false };
+    expect(projectPnl(p, dec, 'cash')).toMatchObject({ net: 1180, directTotal: 118 });
+  });
+  it('an expense for an order adds to that order’s direct cost', () => {
+    const p = project();
+    p.expenses.push({
+      ...p.expenses[1]!,
+      id: 'r',
+      amount: 50,
+      orderId: 'o1',
+      pays: [],
+    });
+    expect(orderPnl(p, dec, 'accrual')[0]).toMatchObject({ direct: 450, profit: 500 });
+  });
+  it('partner ledger: capital, paid, drawings and share', () => {
+    const p = project({
+      capital: [
+        { partnerId: 'a', kind: 'capital', date: '2026-12-01', amount: 5000 },
+        { partnerId: 'a', kind: 'drawing', date: '2026-12-09', amount: 700 },
+        { partnerId: 'r', kind: 'capital', date: '2025-01-01', amount: 9 },
+      ],
+    });
+    p.expenses[0]!.pays[0]!.by = 'r';
+    expect(partnerLedger(p, dec, 'accrual')).toEqual([
+      { name: 'Anu', capital: 5000, paidExpenses: 0, drawings: 700, profitShare: 280 },
+      { name: 'Riya', capital: 0, paidExpenses: 100, drawings: 0, profitShare: 280 },
+    ]);
+  });
+  it('capital never changes who owes whom', () => {
+    const core = {
+      rule: { mode: 'equal', restMode: 'equal' } as const,
+      partners: [{ id: 'a', sharePct: 0, fixedFee: 0 }],
+      expenses: [],
+      orders: [],
+      payments: [],
+      payouts: [],
+    };
+    expect(bizSummary({ ...core, capital: [{ amount: 5 }] } as typeof core)).toEqual(
+      bizSummary(core),
+    );
   });
 });

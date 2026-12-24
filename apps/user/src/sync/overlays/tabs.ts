@@ -47,6 +47,7 @@ const purchase = (r: Rows, id: string, s: SpendInput | null, op: Op): Rows => {
     paid_with: null,
     tab_id: s.tabId,
     event_id: row.event_id ?? null,
+    split_expense_id: null,
     // Kept on an edit, so the tab's first purchase stays the same one.
     created_at: had?.created_at ?? op.createdAt,
     updated_at: op.createdAt,

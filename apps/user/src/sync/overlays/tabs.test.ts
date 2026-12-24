@@ -62,6 +62,7 @@ const server: TabRecord[] = tabsFromRows(
       paid_with: null,
       tab_id: 't1',
       event_id: null,
+      split_expense_id: null,
       created_at: '2026-12-02T00:00:00Z',
       updated_at: '2026-12-02T00:00:00Z',
     },

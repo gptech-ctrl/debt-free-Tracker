@@ -21,7 +21,7 @@ enabled = true
 
 [storage]
 enabled = true
-file_size_limit = "300KiB"
+file_size_limit = "2MiB"
 
 [auth]
 enabled = true

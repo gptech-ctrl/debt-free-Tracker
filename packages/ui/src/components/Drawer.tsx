@@ -1,53 +1,7 @@
-import { useId, useRef, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, type ReactNode } from 'react';
 import { cx } from '../cx';
-import { useDialogFocus, useEscape } from '../hooks';
 import { Icon, type IconName } from '../icons';
-import { CloseButton } from './Button';
 import styles from './Drawer.module.css';
-
-/** Slide-in menu from the left (§7.11). Closes on backdrop tap, × or Esc. */
-export function Drawer({
-  open,
-  onClose,
-  label,
-  closeLabel,
-  header,
-  children,
-  footer,
-}: {
-  open: boolean;
-  onClose: () => void;
-  label: string;
-  closeLabel: string;
-  header?: ReactNode;
-  children: ReactNode;
-  footer?: ReactNode;
-}) {
-  const panel = useRef<HTMLElement>(null);
-  useEscape(open, onClose);
-  useDialogFocus(open, panel, 'button:not([data-close]),a');
-  if (!open) return null;
-  return createPortal(
-    <div className={styles.back} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <aside
-        ref={panel}
-        className={styles.drawer}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-      >
-        <div className={styles.head}>
-          <div className={styles.headMain}>{header}</div>
-          <CloseButton label={closeLabel} onClick={onClose} />
-        </div>
-        {children}
-        {footer && <div className={styles.footer}>{footer}</div>}
-      </aside>
-    </div>,
-    document.body,
-  );
-}
 
 /**
  * One menu row: an icon tile, the label, and on the right a value, ↗ for an outside link, or a

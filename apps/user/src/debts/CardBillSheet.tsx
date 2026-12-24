@@ -1,6 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useDraft } from '../lib/drafts';
-import { cardSpendTotal, formatDate, parseLocalISODate } from '@dft/core';
+import {
+  cardSpendTotal,
+  formatDate,
+  parseLocalISODate,
+  toLocalISODate,
+  startOfDay,
+} from '@dft/core';
 import type { DebtRecord } from '@dft/api';
 import { Button, Field, FieldGrid, Sheet, useToast } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
@@ -58,7 +64,7 @@ export function CardBillSheet({ card, onClose }: { card: DebtRecord; onClose: ()
           bill: {
             balance: tot,
             minDue: m,
-            statementOn: due?.statementOn ?? new Date().toISOString().slice(0, 10),
+            statementOn: due?.statementOn ?? toLocalISODate(startOfDay()),
           },
         },
         {

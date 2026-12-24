@@ -10,6 +10,8 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/dist-e2e/**',
+      // Third-party text reader, copied in by the build (vite-ocr.ts).
+      '**/public/ocr/**',
       '**/dist-demo/**',
       '**/dist-pages/**',
       '**/node_modules/**',

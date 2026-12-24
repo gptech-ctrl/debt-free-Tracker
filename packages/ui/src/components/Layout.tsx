@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { cx } from '../cx';
+import { Hero, type HeroProps } from './Hero';
 import styles from './Layout.module.css';
 
 /**
@@ -39,13 +40,12 @@ export function Page({
   );
 }
 
-export function PageTitle({ children, lead }: { children: ReactNode; lead?: ReactNode }) {
-  return (
-    <div className={styles.titleWrap}>
-      <h1 className={styles.title}>{children}</h1>
-      {lead != null && <p className={styles.lead}>{lead}</p>}
-    </div>
-  );
+/** A screen's title: the hero, with its lead line. */
+export function PageTitle({
+  children,
+  ...rest
+}: { children: ReactNode } & Omit<HeroProps, 'title' | 'children'>) {
+  return <Hero title={children} {...rest} />;
 }
 
 export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
@@ -199,10 +199,21 @@ export interface RowProps {
   /** Index for the staggered entry animation. */
   index?: number;
   className?: string;
+  /** A button of its own on the row; pressing it never opens the row. */
+  action?: ReactNode;
 }
 
 /** List row: icon tile, name and status, amount and actions on the right. */
-export function Row({ icon, title, subtitle, right, onClick, index = 0, className }: RowProps) {
+export function Row({
+  icon,
+  title,
+  subtitle,
+  right,
+  onClick,
+  index = 0,
+  className,
+  action,
+}: RowProps) {
   const main = (
     <>
       <span className={styles.rname}>{title}</span>
@@ -232,7 +243,10 @@ export function Row({ icon, title, subtitle, right, onClick, index = 0, classNam
       ) : (
         <div className={styles.rowMain}>{main}</div>
       )}
-      <div className={styles.rright}>{right}</div>
+      <div className={styles.rright}>
+        {right}
+        {action}
+      </div>
     </div>
   );
 }

@@ -23,6 +23,7 @@ import {
   Section,
   StatTile,
   StatTiles,
+  PageTitle,
 } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useSavingsSettings } from '../savings/data';
@@ -90,10 +91,7 @@ export function ToolsPage() {
   // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
   const body = (
     <div className={`${styles.wrap} ui-enter`}>
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('tl_title')}</h1>
-      <p className="muted" style={{ margin: '6px 0 0' }}>
-        {t('tl_lead')}
-      </p>
+      <PageTitle lead={t('tl_lead')}>{t('tl_title')}</PageTitle>
       <nav className={styles.tabs} aria-label={t('tl_title')}>
         {TOOLS.map((x) => (
           <NavLink key={x.path} to={`/tools/${x.path}`}>

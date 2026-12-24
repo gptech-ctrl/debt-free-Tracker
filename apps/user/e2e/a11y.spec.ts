@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -51,7 +52,7 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     ['/spend', 'Spending'],
     ['/report', 'Monthly report'],
     ['/money-date', 'Money Date'],
-    ['/sync', "Couldn't sync"],
+    ['/sync', 'Sync'],
   ] as const) {
     await page.goto(path);
     if (heading) await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
@@ -67,7 +68,7 @@ test('accessibility of the main screens, and screen logging', async ({ page }) =
     await page.waitForTimeout(800);
     await audit(page, `business ${tab}`);
   }
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
   await page.waitForTimeout(800);
   await audit(page, 'more');

@@ -1,3 +1,4 @@
+import { openAdd } from './redesign-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -62,7 +63,7 @@ test.beforeEach(async ({ page }) => {
 
 test('no events yet: the section says what events are for', async ({ page }) => {
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   const section = page.getByRole('region', { name: 'Events' });
   await expect(
     section.getByText('No events yet. Group spends for a hospital visit, trip or wedding.'),
@@ -82,7 +83,7 @@ test('More › Events lands on Spend with the Events section in view', async ({ 
 
 test('create an event: name, type, budget', async ({ page }) => {
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   const section = page.getByRole('region', { name: 'Events' });
   await section.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
@@ -112,7 +113,7 @@ test('create an event: name, type, budget', async ({ page }) => {
 
 test('validation: blank name, end before start, negative budget save nothing', async ({ page }) => {
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
   await sheet.getByRole('button', { name: 'Create event' }).click();
@@ -145,7 +146,7 @@ test('budget bar: caution with what is left, over in red with what is over', asy
     spend('c', 18200, 'Amma hospital'),
   );
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   const goa = page.locator('[data-event="Goa trip"]');
   await expect(goa).toContainText('₹6,000 left');
   await expect(goa.getByRole('meter')).toHaveAttribute('aria-valuenow', '85');
@@ -159,7 +160,7 @@ test('an event with no budget or a budget of 0 shows no bar', async ({ page }) =
   sb.rows('spend_events').push(event('Free', {}), event('Zero', { budget: 0 }));
   sb.rows('expenses').push(spend('a', 500, 'Free'), spend('b', 700, 'Zero'));
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   await expect(page.locator('[data-event="Free"]')).toContainText('₹500');
   await expect(page.locator('[data-event="Zero"]')).toContainText('₹700');
   await expect(page.locator('#events').getByRole('meter')).toHaveCount(0);
@@ -168,7 +169,7 @@ test('an event with no budget or a budget of 0 shows no bar', async ({ page }) =
 test('a closed event is folded under "1 closed event" with a Closed tag', async ({ page }) => {
   sb.rows('spend_events').push(event('Onam 2026', { closed_at: '2026-09-07T00:00:00Z' }));
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   const section = page.getByRole('region', { name: 'Events' });
   await section.getByText('1 closed event').click();
   const card = section.getByRole('link', { name: /Onam 2026/ });
@@ -178,7 +179,7 @@ test('a closed event is folded under "1 closed event" with a Closed tag', async 
 test('at 50 open events, creating one says the limit is reached', async ({ page }) => {
   for (let i = 0; i < 50; i++) sb.rows('spend_events').push(event(`E${i}`));
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
   await sheet.getByLabel('Name *').fill('One too many');
@@ -193,7 +194,7 @@ test('offline: a new event saves at once, waits on the phone, and syncs later', 
   context,
 }) => {
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog', { name: 'New event' });
   await sheet.getByLabel('Name *').fill('Offline trip');
@@ -302,6 +303,7 @@ test('+ Add spend saves onto the event and into the month total', async ({ page 
   await signIn(page);
   await page.goto('/spend');
   await expect(page.getByText(/Total ₹32,450/)).toBeVisible();
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Events' }).click();
   await page.getByRole('link', { name: /Goa trip/ }).click();
   await page.getByRole('button', { name: '+ Add spend' }).click();
   const add = page.getByRole('dialog', { name: 'Add an expense' });
@@ -312,6 +314,7 @@ test('+ Add spend saves onto the event and into the month total', async ({ page 
   await expect(page.getByRole('list', { name: 'Spends' }).getByRole('listitem')).toHaveCount(10);
   await expect.poll(() => sb.rows('expenses').find((r) => r.amount === 500)?.event_id).toBe(GOA_ID);
   await page.getByRole('link', { name: 'Back to Spending' }).click();
+  await page.getByTestId('hero').getByRole('link', { name: 'Spending' }).click();
   await expect(page.getByText(/Total ₹32,950/)).toBeVisible();
 });
 
@@ -364,7 +367,7 @@ test('event sheet has no Cancel; Edit shows Save changes and the delete note abo
 }) => {
   seedGoa();
   await signIn(page);
-  await page.goto('/spend');
+  await page.goto('/spend#events');
   await page
     .getByRole('region', { name: 'Events' })
     .getByRole('button', { name: '+ New event' })
@@ -455,8 +458,9 @@ test('Add an expense: Event field lists None, open events and + New event, and s
   );
   await signIn(page);
   await page.goto('/spend');
-  const form = page.getByRole('region', { name: 'Add an expense' }).or(page.locator('main'));
-  const field = form.getByLabel('Event (optional)').first();
+  await openAdd(page);
+  const form = page.getByRole('dialog', { name: 'Add an expense' });
+  const field = form.getByLabel('Event (optional)');
   // A closed event is not offered on a new spend.
   await expect(field.locator('option')).toHaveText(['None', 'Goa trip', '+ New event…']);
   await form.getByLabel('Amount (₹)').first().fill('850');
@@ -465,8 +469,8 @@ test('Add an expense: Event field lists None, open events and + New event, and s
   await expect(page.getByText(/Saved ₹850 to Eating out · Goa trip/)).toBeVisible();
   await expect.poll(() => sb.rows('expenses').length).toBe(1);
   expect(sb.rows('expenses')[0]).toMatchObject({ amount: 850, event_id: 'goa' });
-  // The next spend on the page is still Goa trip.
-  await expect(field).toHaveValue('goa');
+  // The sheet closes after saving; the next one starts afresh (see the test below).
+  await expect(form).toBeHidden();
 });
 
 test('the + sheet starts with None again after it is closed and reopened', async ({ page }) => {
@@ -550,8 +554,9 @@ test('offline: a spend with an event queues, then syncs and shows on the event p
   sb.rows('spend_events').push(event('goa', { name: 'Goa trip' }));
   await signIn(page);
   await page.goto('/spend');
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
   await context.setOffline(true);
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('300');
   await page.getByLabel('Event (optional)').selectOption({ label: 'Goa trip' });
   await page.getByRole('button', { name: 'Groceries' }).click();
@@ -560,6 +565,7 @@ test('offline: a spend with an event queues, then syncs and shows on the event p
   await context.setOffline(false);
   await expect(page.getByText('Synced 1 changes.')).toBeVisible();
   expect(sb.rows('expenses')[0]).toMatchObject({ amount: 300, event_id: 'goa' });
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Events' }).click();
   await page.getByRole('link', { name: /Goa trip/ }).click();
   await expect(page.getByTestId('event-spent')).toContainText('₹300');
 });

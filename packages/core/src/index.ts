@@ -1,5 +1,6 @@
 // packages/core: all calculations, due logic and formatters (§11).
 // Pure and dependency-free: it is copied into the Edge Functions.
+export * from './accounts.ts';
 export * from './dates.ts';
 export * from './loans.ts';
 export * from './debts.ts';
@@ -34,3 +35,6 @@ export * from './billing.ts';
 export * from './demo.ts';
 export * from './reminders.ts';
 export * from './ics.ts';
+export * from './dueboard.ts';
+export * from './garage.ts';
+export * from './scan.ts';

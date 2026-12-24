@@ -10,8 +10,13 @@ import {
   Fab,
   FormActions,
   FabMenu,
+  Hero,
+  HeroContext,
+  PageTitle,
   Meter,
   OptionCard,
+  Row,
+  TileGrid,
   Sheet,
   Switch,
   TabNav,
@@ -589,5 +594,74 @@ describe('VBars', () => {
     const col = screen.getByRole('img', { name: 'Spent' }).firstElementChild!;
     expect(col.firstElementChild).toHaveTextContent('₹30');
     expect(col).toHaveTextContent('₹30Nov');
+  });
+});
+
+describe('redesign components', () => {
+  it('segmented chips are a group with one pressed option', () => {
+    render(
+      <ChipGroup
+        variant="segmented"
+        label="View"
+        value="all"
+        onChange={() => {}}
+        options={[
+          { value: 'due', label: 'Overdue' },
+          { value: 'all', label: 'All debts' },
+        ]}
+      />,
+    );
+    const group = screen.getByRole('group', { name: 'View' });
+    expect(group.className).toContain(chipStyles.segmented);
+    expect(screen.getByRole('button', { name: 'All debts' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Overdue' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+  });
+
+  it('a row action runs on its own, never the row', async () => {
+    const open = vi.fn();
+    const paid = vi.fn();
+    render(<Row title="Rent" onClick={open} action={<button onClick={paid}>Mark paid</button>} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Mark paid' }));
+    expect(paid).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('a tile grid is one named button per item', async () => {
+    const go = vi.fn();
+    render(
+      <TileGrid label="Money" items={[{ key: 'a', icon: 'card', label: 'Cards', onClick: go }]} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+    expect(go).toHaveBeenCalled();
+  });
+});
+
+describe('Hero', () => {
+  it('has the one h1, the back link and the headline figure', () => {
+    render(<Hero title="Spending" back={{ href: '/more', label: 'More' }} big="₹500" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Spending' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /More/ }).getAttribute('href')).toBe('/more');
+    expect(screen.getByTestId('hero').textContent).toContain('₹500');
+  });
+
+  it("takes the frame's actions and puts its banners after itself", () => {
+    render(
+      <HeroContext.Provider
+        value={{ actions: <button>Add</button>, banners: <p>You are offline</p> }}
+      >
+        <PageTitle lead="Keep a copy">Your data</PageTitle>
+      </HeroContext.Provider>,
+    );
+    const hero = screen.getByTestId('hero');
+    expect(hero.contains(screen.getByRole('button', { name: 'Add' }))).toBe(true);
+    expect(hero.contains(screen.getByText('You are offline'))).toBe(false);
+    expect(hero.textContent).toContain('Keep a copy');
+    expect(hero.compareDocumentPosition(screen.getByText('You are offline'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });

@@ -130,7 +130,7 @@ export function useBillActions(project?: ProjectRecord) {
             )
           ),
       });
-      return true;
+      return { entry, payId };
     },
   };
 }

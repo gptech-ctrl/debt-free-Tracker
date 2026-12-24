@@ -1,3 +1,4 @@
+import { useBills } from '../bills/data';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -14,7 +15,17 @@ import {
   type InvestmentGroup,
 } from '@dft/core';
 import { formatMoney } from '../lib/money';
-import { Button, DEBT_COLORS, EmptyState, GROUP_COLORS, List, Panel, Row, TypeIcon } from '@dft/ui';
+import {
+  Button,
+  DEBT_COLORS,
+  EmptyState,
+  GROUP_COLORS,
+  List,
+  Panel,
+  Row,
+  TypeIcon,
+  PageTitle,
+} from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
 import { useDebts } from '../debts/data';
@@ -31,13 +42,17 @@ const evKind = (e: CalendarEvent) =>
     ? investmentGroup(e.investment)
     : e.kind === 'delivery'
       ? 'business'
-      : e.debt.type;
+      : e.kind === 'bill'
+        ? 'bills'
+        : e.debt.type;
 const evColor = (e: CalendarEvent) =>
   e.kind === 'investment'
     ? GROUP_COLORS[investmentGroup(e.investment)]
     : e.kind === 'delivery'
       ? GROUP_COLORS.business
-      : DEBT_COLORS[e.debt.type];
+      : e.kind === 'bill'
+        ? 'var(--amber)'
+        : DEBT_COLORS[e.debt.type];
 
 /** Month calendar of dues (§7.14). */
 export function CalendarPage() {
@@ -65,6 +80,8 @@ export function CalendarPage() {
         : [],
     [bizOn, bizQ.data],
   );
+  const billsQ = useBills(null);
+  const bills = billsQ.data;
   const { open } = useSheets();
   const nav = useNavigate();
   const today = startOfDay();
@@ -73,10 +90,10 @@ export function CalendarPage() {
   const y = month.getFullYear();
   const m = month.getMonth();
   const ev = useMemo(
-    () => calendarEvents(y, m, debts, invs, today, deliveries),
+    () => calendarEvents(y, m, debts, invs, today, deliveries, bills),
     // `today` is fixed for the visit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [y, m, debts, invs, deliveries],
+    [y, m, debts, invs, deliveries, bills],
   );
   const first = (new Date(y, m, 1).getDay() + 6) % 7;
   const n = daysInMonth(y, m);
@@ -89,15 +106,16 @@ export function CalendarPage() {
       ? ev.filter((e) => e.date.getDate() === selDate.getDate())
       : [];
   const step = (k: number) => setMonth(new Date(y, m + k, 1));
-  const isPaid = (e: CalendarEvent) => (e.kind === 'debt' || e.kind === 'investment') && e.paid;
+  const isPaid = (e: CalendarEvent) =>
+    (e.kind === 'debt' || e.kind === 'investment' || e.kind === 'bill') && e.paid;
   if (!debtsQ.data || !invsQ.data)
     return <Loader queries={[debtsQ, invsQ]} labels={['ld_w_debts', 'ld_w_inv']} />;
 
   return (
     <div className={styles.wrap}>
       <div>
+        <PageTitle>{formatMonthLong(month, lang)}</PageTitle>
         <div className={styles.head}>
-          <h1>{formatMonthLong(month, lang)}</h1>
           <Button size="sm" aria-label={t('prev')} onClick={() => step(-1)}>
             ‹
           </Button>
@@ -167,7 +185,7 @@ export function CalendarPage() {
           ))}
         </div>
       </div>
-      {!debts.length && !invs.length ? (
+      {!debts.length && !invs.length && !bills?.length && !deliveries.length ? (
         <EmptyState
           title={t('cal_empty_h')}
           actions={
@@ -192,6 +210,18 @@ export function CalendarPage() {
                       title={e.name}
                       subtitle={`${t('bz_cal_deliver')} · ${e.project}`}
                       onClick={() => nav(`/business/${e.id.split(':')[0]}/orders`)}
+                    />
+                  );
+                if (e.kind === 'bill')
+                  return (
+                    <Row
+                      key={i}
+                      index={i}
+                      icon={<TypeIcon kind="bills" />}
+                      title={e.name}
+                      subtitle={e.paid ? <span className="pd">{t('paid')}</span> : t('bl_bill')}
+                      right={<span className="num">{formatMoney(e.amount)}</span>}
+                      onClick={() => nav('/bills')}
                     />
                   );
                 const name = e.kind === 'investment' ? e.investment.name : e.debt.name;

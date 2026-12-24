@@ -21,6 +21,8 @@ import {
   type OrderRecord,
   type PayoutDraft,
   type PayoutRow,
+  type CapitalDraft,
+  type CapitalRow,
   type ProductDraft,
   type ProductRow,
   type ProjectDraft,
@@ -198,6 +200,20 @@ export function useBizActions() {
         ),
       );
     },
+    async setGst(p: ProjectRecord, on: boolean) {
+      return done(
+        await keep(
+          'biz.project.gst',
+          { id: p.id, on },
+          {
+            rows: [p.id],
+            base: startOf(p.id, p.row.updated_at),
+            needs: [p.id],
+            label: label(p.row.name),
+          },
+        ),
+      );
+    },
     /** The project, then its receipt files. */
     async deleteProject(p: ProjectRecord) {
       const receipts = p.expenses.map((e) => e.receipt_path).filter((x): x is string => !!x);
@@ -278,9 +294,10 @@ export function useBizActions() {
       p: ProjectRecord,
       e: BillRecord | undefined,
       draft: BizExpenseDraft,
-      o: { file: File | null; start: Base; payStart?: Base },
+      /** `id`: chosen by the form for a new bill, when something else points at it. */
+      o: { file: File | null; start: Base; payStart?: Base; id?: string },
     ) {
-      const id = e?.id ?? newId();
+      const id = e?.id ?? o.id ?? newId();
       const title = draft.title.trim();
       let receipt = draft.receipt;
       if (o.file) {
@@ -339,7 +356,9 @@ export function useBizActions() {
           { projectId: p.id, path: old },
           { rows: [id], needs: [p.id, id, old], label: label(title) },
         );
-      return done(true);
+      done(true);
+      // The payment it saved, to note its account.
+      return pay?.id ?? true;
     },
     async deleteExpense(p: ProjectRecord, e: BillRecord) {
       return deleteRow(
@@ -353,7 +372,7 @@ export function useBizActions() {
     },
     async payBill(p: ProjectRecord, e: BillRecord, draft: BillPayDraft) {
       const id = newId();
-      return done(
+      const ok = done(
         await keep(
           'biz.billPayment.add',
           { id, projectId: p.id, expenseId: e.id, draft },
@@ -366,6 +385,7 @@ export function useBizActions() {
         ),
         'bl_paid_ok',
       );
+      return ok && id;
     },
     /** A change of bill payment `x` that started at `start` (from `startOf` when it opened). */
     async updateBillPayment(
@@ -446,7 +466,7 @@ export function useBizActions() {
       start: Base,
     ) {
       const id = x?.id ?? newId();
-      return done(
+      const ok = done(
         await keep(
           'biz.payment.save',
           { id, isNew: !x, projectId: p.id, draft },
@@ -458,6 +478,7 @@ export function useBizActions() {
           },
         ),
       );
+      return ok && id;
     },
     deletePayment: (p: ProjectRecord, x: BizPaymentRow, title: string) =>
       deleteRow(
@@ -490,6 +511,35 @@ export function useBizActions() {
         p,
         x.updated_at,
         t('bz_payout_h'),
+        Number(x.amount),
+      ),
+    async saveCapital(
+      p: ProjectRecord,
+      x: CapitalRow | undefined,
+      draft: CapitalDraft,
+      start: Base,
+    ) {
+      const id = x?.id ?? newId();
+      return done(
+        await keep(
+          'biz.capital.save',
+          { id, isNew: !x, projectId: p.id, draft },
+          {
+            rows: [id],
+            ...versioned(id, start, x?.updated_at),
+            needs: [p.id, id, draft.partnerId],
+            label: label(t(`bz_k_${draft.kind}`), draft.amount),
+          },
+        ),
+      );
+    },
+    deleteCapital: (p: ProjectRecord, x: CapitalRow) =>
+      deleteRow(
+        'biz.capital.delete',
+        { id: x.id, projectId: p.id },
+        p,
+        x.updated_at,
+        t(x.kind === 'drawing' ? 'bz_k_drawing' : 'bz_k_capital'),
         Number(x.amount),
       ),
     /** Saved on the phone at once; the number is given when it syncs, unless one was typed. */

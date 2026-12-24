@@ -62,6 +62,7 @@ const purchase = (
   paid_with: null,
   tab_id: 't1',
   event_id: null,
+  split_expense_id: null,
 });
 
 describe('shop tabs', () => {
@@ -206,6 +207,7 @@ describe('shop tabs', () => {
       paid_with: null,
       tab_id: 't1',
       event_id: null,
+      split_expense_id: null,
     };
     expect(spendFromRow(row).tabId).toBe('t1');
     const { q, calls } = chain({ data: row, error: null });

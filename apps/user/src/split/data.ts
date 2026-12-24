@@ -153,11 +153,10 @@ export function useSplitActions() {
       draft: ExpenseDraft,
       start: Base,
     ) {
-      const op = e
-        ? await saveExpense(g, e.id, draft, baseAt(e.id, start, e.updated_at))
-        : await saveExpense(g, newId(), draft, null);
+      const id = e?.id ?? newId();
+      const op = await saveExpense(g, id, draft, e ? baseAt(id, start, e.updated_at) : null);
       if (op) toast.show(t('toast_saved'));
-      return !!op;
+      return op ? id : null;
     },
     async deleteExpense(g: GroupRecord, e: ExpenseRecord) {
       const op = await keep(
@@ -187,11 +186,11 @@ export function useSplitActions() {
       title: string,
       start: Base,
     ) {
-      const op = s
-        ? await saveSettlement(g, s.id, false, draft, title, baseAt(s.id, start, s.updated_at))
-        : await saveSettlement(g, newId(), true, draft, title, null);
+      const id = s?.id ?? newId();
+      const base = s ? baseAt(id, start, s.updated_at) : null;
+      const op = await saveSettlement(g, id, !s, draft, title, base);
       if (op) toast.show(t('toast_saved'));
-      return !!op;
+      return op ? id : null;
     },
     async deleteSettlement(g: GroupRecord, s: SettlementRow, title: string) {
       const op = await keep(

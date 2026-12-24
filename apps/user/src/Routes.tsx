@@ -1,9 +1,13 @@
+import { AccountsPage } from './accounts/AccountsPage';
+import { GaragePage, PoliciesPage } from './garage/GaragePage';
+import { VehiclePage } from './garage/VehiclePage';
 import { Skeleton } from '@dft/ui';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthProvider';
 import { SignIn } from './auth/SignIn';
 import { Shell } from './app/Shell';
+import { DuePage } from './home/DuePage';
 import { Home } from './home/Home';
 import { BillsPage } from './bills/BillList';
 import { flow } from './lib/flow';
@@ -143,6 +147,7 @@ export function AppRoutes() {
           )}
           <Route element={<Shell />}>
             <Route index element={<Home />} />
+            <Route path="/due" element={<DuePage />} />
             <Route path="/debts/*" element={<DebtsPage />} />
             <Route path="/savings/*" element={<SavingsPage />} />
             {features.split && <Route path="/split/*" element={<SplitPage />} />}
@@ -161,6 +166,10 @@ export function AppRoutes() {
             <Route path="/spend/tabs/:id" element={<TabPage />} />
             <Route path="/spend/events/:id" element={<EventPage />} />
             <Route path="/bills" element={<BillsPage />} />
+            <Route path="/accounts" element={<AccountsPage />} />
+            <Route path="/garage" element={<GaragePage />} />
+            <Route path="/garage/:id" element={<VehiclePage />} />
+            <Route path="/policies" element={<PoliciesPage />} />
             <Route path="/report" element={<ReportPage />} />
             <Route path="/money-date" element={<MoneyDatePage />} />
             <Route path="/help/*" element={<HelpPage />} />

@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatDayMonth, parseLocalISODate } from '@dft/core';
-import { Button, ButtonRow, EmptyState, Note, Section, Tag, useToast } from '@dft/ui';
+import { Button, ButtonRow, EmptyState, Note, Section, Tag, useToast, PageTitle } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { SyncTag } from '../sync/SyncTag';
 import { Loader } from '../lib/Loader';
@@ -12,6 +12,7 @@ import { DueTag } from './Tabs';
 import { PayTabSheet, TabSheet } from './TabSheets';
 import { SpendSheet } from './SpendSheet';
 import styles from './spend.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 type Open = null | 'pay' | 'edit' | 'buy';
 
@@ -58,11 +59,10 @@ export function TabPage() {
 
   return (
     <>
+      <PageTitle back={{ href: '/spend#tabs', label: t('tab_back') }} linkComponent={RouterLink}>
+        {tab.shop}
+      </PageTitle>
       <div className={styles.tabHead}>
-        <Link to="/spend" aria-label={t('tab_back')} className={styles.backLink}>
-          ‹
-        </Link>
-        <h1 className={styles.tabTitle}>{tab.shop}</h1>
         <Button size="sm" onClick={() => setOpen('edit')}>
           {t('edit')}
         </Button>
@@ -170,7 +170,7 @@ export function TabPage() {
             </Button>
           }
         >
-          {t('tab_close_due', { x: formatMoney(s.due) })}
+          {t(s.due < 0 ? 'tab_close_owed' : 'tab_close_due', { x: formatMoney(Math.abs(s.due)) })}
         </Note>
       ) : (
         <>

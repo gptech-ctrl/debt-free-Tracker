@@ -1,4 +1,4 @@
--- Business partners can be invited by mobile number as well as email (18 Dec follow-up).
+-- A partner's mobile number is kept but never finds an account: numbers aren't verified.
 
 select tests.create_user('own@example.com', '{"full_name":"Owner"}') as own \gset
 select tests.create_user('meena@example.com', '{"full_name":"Meena R","phone":"9876543210"}') as meena \gset
@@ -10,9 +10,9 @@ select tests.login_as(:'own');
 insert into bpt_projects (name) values ('Plum store') returning id as p \gset
 insert into bpt_partners (project_id, display_name, invite_phone)
   values (:'p', 'M', '+91 98765 43210') returning id as m1 \gset
-select tests.ok((select user_id from bpt_partners where id = :'m1') = :'meena'::uuid, 'a mobile number links the existing account');
+select tests.ok((select user_id is null from bpt_partners where id = :'m1'), 'a mobile number does not link an account');
 select tests.ok((select invite_phone from bpt_partners where id = :'m1') = '9876543210', 'the number is stored as 10 digits');
-select tests.ok((select display_name from bpt_partners where id = :'m1') = 'Meena R', 'the partner takes the account name');
+select tests.ok((select display_name from bpt_partners where id = :'m1') = 'M', 'or take its name');
 
 insert into bpt_partners (project_id, display_name, invite_phone)
   values (:'p', 'Joy', '9123456780') returning id as m2 \gset
@@ -22,7 +22,9 @@ select tests.throws(format($$ insert into bpt_partners (project_id, display_name
 
 insert into bpt_partners (project_id, display_name) values (:'p', 'Later') returning id as m3 \gset
 update bpt_partners set invite_phone = '09000000001' where id = :'m3';
-select tests.ok((select user_id from bpt_partners where id = :'m3') = :'ravi'::uuid, 'adding a number later links the account');
+select tests.ok((select user_id is null from bpt_partners where id = :'m3'), 'nor does a number added later');
+update bpt_partners set invite_email = 'meena@example.com' where id = :'m1';
+select tests.ok((select user_id from bpt_partners where id = :'m1') = :'meena'::uuid, 'an email links it');
 insert into bpt_partners (project_id, display_name, invite_email)
   values (:'p', 'Priya', 'priya.k@example.com') returning id as m4 \gset
 select tests.ok((select user_id from bpt_partners where id = :'m4') = :'priya'::uuid,

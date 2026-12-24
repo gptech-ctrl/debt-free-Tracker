@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -97,6 +98,7 @@ test('discarding a stuck debt also discards its queued payment', async ({ page, 
   );
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Add first debt' }).click();
@@ -108,6 +110,7 @@ test('discarding a stuck debt also discards its queued payment', async ({ page, 
   await sheet.getByLabel('Due day of the month *').fill('5');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toBeHidden();
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Record payment' }).click();
   const pay = page.getByRole('dialog', { name: 'Record payment · Bike loan' });
@@ -131,6 +134,7 @@ test('discarding a stuck debt also discards its queued payment', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Everything is synced.' })).toBeVisible();
   await page.waitForTimeout(1500);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(0);
   expect(sb.rows('debt_payments')).toHaveLength(0);
@@ -296,6 +300,7 @@ test("a row that couldn't sync shows a red tag, not a link inside its button", a
     },
   ]);
   await page.goto('/debts');
+  await allDebts(page);
   const nested = page.locator(':is(button, [role=button]) a');
   // The list row's button sits beside its right column, so the link there is not nested.
   await expect(page.getByRole('link', { name: "Couldn't sync", exact: true })).toBeVisible();

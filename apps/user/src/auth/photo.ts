@@ -38,6 +38,9 @@ export function photoToDataUrl(file: File, size = 192): Promise<string> {
   });
 }
 
+/** Decoded here: the live site's Content-Security-Policy does not let fetch() read data: URLs. */
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  return (await fetch(dataUrl)).blob();
+  const [head = '', data = ''] = dataUrl.split(',');
+  const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: head.slice(5, head.indexOf(';')) });
 }

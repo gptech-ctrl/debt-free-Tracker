@@ -98,6 +98,66 @@ test.describe('app flows', () => {
     await page.waitForTimeout(1500);
     await expect(frame.locator('#root')).toBeEmpty();
   });
+
+  test('a profile photo can be added under the Content-Security-Policy', async ({ page }) => {
+    const u = sb.addUser({
+      email: 'asha@example.com',
+      password: 'Str0ng!Passw0rd',
+      fullName: 'Asha',
+    });
+    sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+    await page.goto('/debt-free/#/signin');
+    await page.getByLabel('Email or mobile number').fill('asha@example.com');
+    await page.getByLabel('Password', { exact: true }).fill('Str0ng!Passw0rd');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('safe-card')).toBeVisible();
+    await page.goto('/debt-free/#/profile');
+    // A real 1×1 PNG.
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'me.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpV5wAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    });
+    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
+    await expect(page.getByText('Choose a JPG or PNG image.')).toHaveCount(0);
+  });
+
+  test('a bill photo is read on the phone from the sub-path', async ({ page }) => {
+    const problems = watch(page);
+    const u = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha' });
+    sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+    await page.goto('/debt-free/#/signin');
+    await page.getByLabel('Email or mobile number').fill('asha@example.com');
+    await page.getByLabel('Password', { exact: true }).fill(PW);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByTestId('safe-card')).toBeVisible();
+    await page.goto('/debt-free/#/spend');
+    await page.getByRole('button', { name: 'Add an expense', exact: true }).last().click();
+    const url = await page.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 900;
+      c.height = 200;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, 900, 200);
+      g.fillStyle = '#000';
+      g.font = '40px Arial';
+      g.fillText('Grand Total 1234.50', 40, 100);
+      return c.toDataURL('image/png');
+    });
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'bill.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(url.split(',')[1]!, 'base64'),
+    });
+    await expect(page.getByRole('spinbutton', { name: /Amount/ })).toHaveValue('1234.5', {
+      timeout: 60_000,
+    });
+    expect(problems).toEqual([]);
+  });
 });
 
 test('service workers, install manifest and icons resolve under the sub-path', async ({ page }) => {

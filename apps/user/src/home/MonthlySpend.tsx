@@ -9,6 +9,7 @@ import {
 } from '@dft/core';
 import { HBars, Panel, VBars } from '@dft/ui';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useBills } from '../bills/data';
 import { useI18n } from '../lib/i18n';
 import { formatCompact, formatMoney } from '../lib/money';
@@ -19,8 +20,13 @@ import styles from './home.module.css';
 const BARS = { quarter: 3, half: 6, year: 12 } as const;
 type Range = 'month' | keyof typeof BARS;
 
-/** Home: spending by salary month, or this month day by day. Hidden until there is a spend. */
-export function MonthlySpend() {
+/** Home's short form: this month's total and days; the whole card opens Spending. */
+export function MonthGlance() {
+  return <MonthlySpend glance />;
+}
+
+/** Spending by salary month, or this month day by day. Hidden until there is a spend. */
+export function MonthlySpend({ glance }: { glance?: boolean }) {
   const { t, locale } = useI18n();
   const b = useSpendBudget();
   const [range, setRange] = useState<Range>('month');
@@ -40,6 +46,13 @@ export function MonthlySpend() {
   const all = [...spends, ...due];
   if (!monthlySpend(all, today, b.salaryDay, BARS.half).some((m) => m.total)) return null;
   const list = range === 'year' ? long && [...long, ...due] : all;
+  if (glance)
+    return (
+      <Link to="/spend" className={styles.glance}>
+        <h2>{t('hm_spent_h')}</h2>
+        <ThisMonth spends={all} salaryDay={b.salaryDay} glance />
+      </Link>
+    );
   return (
     <Panel>
       <div className={styles.spentHead}>
@@ -87,7 +100,15 @@ function Months({ months, locale }: { months: { month: Date; total: number }[]; 
 }
 
 /** This salary month: total, daily average, the biggest day, every day and every category. */
-function ThisMonth({ spends, salaryDay }: { spends: Spend[]; salaryDay: number | null }) {
+function ThisMonth({
+  spends,
+  salaryDay,
+  glance,
+}: {
+  spends: Spend[];
+  salaryDay: number | null;
+  glance?: boolean;
+}) {
   const { t, locale } = useI18n();
   const catName = useCategoryName(useSpendBudget()?.funds ?? []);
   const today = startOfDay();
@@ -120,11 +141,11 @@ function ThisMonth({ spends, salaryDay }: { spends: Spend[]; salaryDay: number |
           <dt>{t('hm_total')}</dt>
           <dd className="num">{formatMoney(total)}</dd>
         </div>
-        <div>
+        <div hidden={glance}>
           <dt>{t('hm_avg_day')}</dt>
           <dd className="num">{formatMoney(Math.round(paid / Math.max(1, passed)))}</dd>
         </div>
-        {top.sum > 0 && (
+        {!glance && top.sum > 0 && (
           <div>
             <dt>{t('hm_top_day')}</dt>
             <dd className="num">
@@ -147,7 +168,7 @@ function ThisMonth({ spends, salaryDay }: { spends: Spend[]; salaryDay: number |
           color: d.date.getTime() === today.getTime() ? 'var(--fill)' : 'var(--field-line)',
         }))}
       />
-      <div className={styles.cats}>
+      <div className={styles.cats} hidden={glance}>
         <HBars
           rows={byCategory.map((c) => ({
             label: catName(c.category),

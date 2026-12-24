@@ -154,6 +154,7 @@ describe('bizReport', () => {
       income: 48700,
       expense: 35500,
       profit: 13200,
+      gst: 0,
       toPay: 9400,
       share: 5360,
     });

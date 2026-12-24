@@ -57,9 +57,10 @@ describe('openTabsDue', () => {
 
 describe('netWorth with tabs', () => {
   it('subtracts shop tab dues', () => {
-    const n = netWorth([], [], [], new Date(2026, 11, 20), 25250);
+    const none = { debts: [], investments: [], goals: [] };
+    const n = netWorth({ ...none, tabsDue: 25250 }, new Date(2026, 11, 20));
     expect(n.tabsDue).toBe(25250);
     expect(n.netWorth).toBe(-25250);
-    expect(netWorth([], [], [], new Date(2026, 11, 20)).tabsDue).toBe(0);
+    expect(netWorth(none, new Date(2026, 11, 20)).tabsDue).toBe(0);
   });
 });

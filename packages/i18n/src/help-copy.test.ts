@@ -10,7 +10,7 @@ describe('help copy follows the screens', () => {
     ['ml', ml],
   ] as const) {
     it(`${lang}: Home guide follows Home's order, not the old tiles or progress`, () => {
-      const at = [d.sp_add, d.hm_spent_h, d.hm_due].map((x) => d.hg_home_s.indexOf(x));
+      const at = [d.sp_add, d.hm_money, d.hm_due].map((x) => d.hg_home_s.indexOf(x));
       expect(at).toEqual([...at].sort((a, b) => a - b));
       expect(at).not.toContain(-1);
       expect(d.hg_home_s.split('\n')).toHaveLength(4);

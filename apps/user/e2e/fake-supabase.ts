@@ -60,6 +60,14 @@ const OWNED = new Set([
   'user_settings',
   'expenses',
   'incomes',
+  'accounts',
+  'account_moves',
+  'account_links',
+  'assets',
+  'vehicle_links',
+  'renewals',
+  'odometer_readings',
+  'vehicles',
   'spend_events',
   'credit_tabs',
   'tab_payments',
@@ -137,7 +145,29 @@ export class FakeSupabase {
     'tab_payments',
     'incomes',
     'recurring_bills',
+    'accounts',
+    'account_moves',
+    'account_links',
   ];
+  /** Like account_movements(). */
+  private accountMovements(u: FakeUser | undefined) {
+    const out: Record<string, unknown>[] = [];
+    const add = (account_id: unknown, moved_on: unknown, amount: number, ref: unknown) =>
+      out.push({ account_id, moved_on, amount, ref });
+    for (const l of this.rows('account_links').filter((r) => r.user_id === u?.id)) {
+      const x = this.rows(String(l.source)).find((r) => r.id === l.source_id);
+      if (!x || (l.source === 'expenses' && (x.paid_with || x.tab_id))) continue;
+      const lent = this.rows('debts').some((d) => d.id === x.debt_id && d.type === 'lent');
+      const plus = l.source === 'incomes' || l.source === 'bpt_payments' || lent;
+      const on = x.spent_on ?? x.received_on ?? x.paid_on;
+      add(l.account_id, on, (plus ? 1 : -1) * Number(x.amount), x.id);
+    }
+    for (const m of this.rows('account_moves').filter((r) => r.user_id === u?.id)) {
+      if (m.from_id) add(m.from_id, m.moved_on, -Number(m.amount), m.id);
+      if (m.to_id) add(m.to_id, m.moved_on, Number(m.amount), m.id);
+    }
+    return out;
+  }
   /** Like export_my_data: everything of the user's, groups and projects they are in. */
   private exportFor(u: FakeUser): Record<string, unknown> {
     const mine = (t: string) => this.rows(t).filter((r) => r.user_id === u.id);
@@ -467,6 +497,8 @@ export class FakeSupabase {
         ];
       case 'bpt_payouts':
         return ['payout', { amount: r.amount, from: name(r.from_partner), to: name(r.to_partner) }];
+      case 'bpt_capital':
+        return ['capital', { amount: r.amount, kind: r.kind, name: name(r.partner_id) }];
       case 'bpt_partners':
         return ['partner', { name: r.display_name }];
       case 'bpt_expense_payments':
@@ -530,6 +562,7 @@ export class FakeSupabase {
       bpt_order_lines: { product_id: null, unit_cost: null, sort: 0 },
       bpt_payments: { mode: null },
       bpt_payouts: { mode: null },
+      bpt_capital: { mode: null, note: null },
     };
     for (const r of made)
       for (const [k, v] of Object.entries(defaults[table] ?? {})) if (r[k] === undefined) r[k] = v;
@@ -554,13 +587,11 @@ export class FakeSupabase {
     if (table === 'bpt_partners')
       for (const m of made) {
         // link_bpt_invite: an invite to an existing account links at once.
-        // Email, or a number an existing account already has.
+        // By email only: numbers aren't verified.
         m.invite_phone ??= null;
         const hit = m.invite_email
           ? this.users.find((x) => x.email.toLowerCase() === m.invite_email)
-          : m.invite_phone
-            ? this.users.find((x) => x.phone === m.invite_phone)
-            : undefined;
+          : undefined;
         const taken =
           hit &&
           this.rows('bpt_partners').some(
@@ -765,6 +796,8 @@ export class FakeSupabase {
       supplier: String(e.supplier ?? '').trim() || null,
       due_date: e.due_date || null,
       note: this.savedNote(e, bill),
+      order_id: 'order_id' in e ? e.order_id : (bill?.order_id ?? null),
+      gst: 'gst' in e ? e.gst : (bill?.gst ?? null),
     };
     const now = this.stamp();
     // The payment checked before anything is written: the server's call is one transaction.
@@ -1777,8 +1810,6 @@ export class FakeSupabase {
       const u = this.users.find((x) => x.phone === String(body.p_phone));
       return json(200, u && u.password === String(body.p_password) ? u.email : null);
     }
-    if (path === '/rest/v1/rpc/email_for_reset')
-      return json(200, this.users.find((x) => x.phone === String(body.p_phone))?.email ?? null);
     if (path === '/rest/v1/rpc/phone_available')
       return json(200, !this.users.some((x) => x.phone === body.p_phone));
     if (path === '/rest/v1/rpc/clear_must_change') {
@@ -1859,6 +1890,8 @@ export class FakeSupabase {
     if (path === '/rest/v1/rpc/bpt_save_expense') return this.bptSaveExpense(route, body, json);
     if (path === '/rest/v1/rpc/bill_pay') return this.billPay(false, route, body, json);
     if (path === '/rest/v1/rpc/bill_unpay') return this.billPay(true, route, body, json);
+    if (path === '/rest/v1/rpc/account_movements')
+      return json(200, this.accountMovements(this.byToken(route)));
     if (path === '/rest/v1/rpc/has_accounts') return json(200, this.users.length > 0);
     if (path.startsWith('/rest/v1/rpc/admin_')) {
       const u = this.byToken(route);
@@ -2079,6 +2112,21 @@ export class FakeSupabase {
                 message: 'JSON object requested, multiple (or no) rows returned',
                 details: `The result contains ${list.length} rows`,
               });
+        // `name:column->key` picks one value out of a JSON column.
+        const picks = (url.searchParams.get('select') ?? '')
+          .split(',')
+          .filter((c) => c.includes('->'));
+        if (picks.length)
+          list = list.map((r) => ({
+            ...r,
+            ...Object.fromEntries(
+              picks.map((c) => {
+                const [name, path] = c.split(':');
+                const [column, key] = path!.split('->');
+                return [name!, (r[column!] as Record<string, unknown> | undefined)?.[key!]];
+              }),
+            ),
+          }));
         // The next page of a long list.
         return json(200, list.slice(Number(url.searchParams.get('offset') ?? 0)));
       };
@@ -2141,6 +2189,31 @@ export class FakeSupabase {
       }
       if (method === 'POST') {
         const items = (Array.isArray(body) ? body : [body]) as Record<string, unknown>[];
+        // upsert on the tables that use it: change the row that is there.
+        if (
+          /^account|^(incomes|assets|vehicles|renewals|odometer_readings|vehicle_links)$/.test(
+            tm[1]!,
+          ) &&
+          route.request().headers()['prefer']?.includes('resolution=merge-duplicates')
+        ) {
+          const on = (url.searchParams.get('on_conflict') ?? 'id').split(',');
+          const made = items.map((it) => {
+            const old = rows.find((r) => on.every((k) => r[k] === it[k]));
+            if (old) return Object.assign(old, it);
+            const now = this.stamp();
+            const row: Record<string, unknown> = {
+              id: it.id ?? crypto.randomUUID(),
+              user_id: u?.id,
+              created_at: now,
+              updated_at: now,
+              ...(tm[1] === 'incomes' ? { bpt_project_id: null } : {}),
+              ...it,
+            };
+            rows.push(row);
+            return row;
+          });
+          return out(made);
+        }
         if (
           tm[1] === 'bpt_expense_payments' &&
           items.some((it) => this.billOverpaid(it.expense_id, Number(it.amount)))

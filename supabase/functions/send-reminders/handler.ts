@@ -80,6 +80,8 @@ export interface Payload {
 }
 
 export interface Deps {
+  /** Remove receipt files queued by deleted bills and projects. */
+  emptyTrash(): Promise<void>;
   userFromJwt(jwt: string): Promise<string | null>;
   cronSecret(): string | undefined;
   /** Every active user: push and in-app reminders (subs may be empty). */
@@ -98,6 +100,7 @@ export interface Deps {
     tabs?: { total: number; count: number };
     bills?: BillsData;
     recurring?: ReminderInput['recurring'];
+    renewals?: ReminderInput['renewals'];
     /** My own rent and bills, to set the unpaid ones aside from the morning number. */
     unpaidBills?: UnpaidBill[];
   }>;
@@ -181,7 +184,9 @@ export function sameSecret(a: string, b: string): boolean {
 async function pushAll(deps: Deps, subs: Sub[], payload: Payload): Promise<boolean> {
   let ok = false;
   for (const s of subs) {
-    const status = await deps.sendPush(s, payload);
+    let status = await deps.sendPush(s, payload);
+    // A busy or failing push service gets one more try; the bell already has the reminder.
+    if (status === 429 || status >= 500) status = await deps.sendPush(s, payload);
     if (status === 404 || status === 410) await deps.deleteSub(s.endpoint);
     else if (status >= 200 && status < 300) ok = true;
   }
@@ -219,6 +224,11 @@ export async function handle(req: Request, deps: Deps, now = new Date()): Promis
     await deps.purgeOld();
   } catch (e) {
     console.error('send-reminders: purge failed', e instanceof Error ? e.message : e);
+  }
+  try {
+    await deps.emptyTrash();
+  } catch (e) {
+    console.error('send-reminders: file cleanup failed', e instanceof Error ? e.message : e);
   }
   // At most 10 users at once: fast enough for everyone in the same 8 PM window, gentle on the DB.
   const queue = [...(await deps.pushUsers())];

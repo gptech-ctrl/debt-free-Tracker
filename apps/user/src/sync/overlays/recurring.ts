@@ -13,6 +13,7 @@ export function applyBillOp(list: RecurringBill[], op: Op): RecurringBill[] {
       const row = {
         ...bill,
         event_id: bill.event_id ?? null,
+        split_expense_id: null,
         tab_id: bill.tab_id ?? null,
         user_id: bill.project_id ? null : op.uid,
         paid_count: 0,

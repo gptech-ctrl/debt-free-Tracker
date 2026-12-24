@@ -151,7 +151,7 @@ export function useTabActions() {
     },
     pay: (d: TabPaymentDraft) => {
       const id = newId();
-      return keep(true, () =>
+      return keep(id, () =>
         sync.enqueue(
           'tabPayment.add',
           { id, draft: d },

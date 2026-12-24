@@ -4,7 +4,7 @@ import type { Cell, DocTable, StatementDoc } from './statementDoc';
 
 const M = 40;
 const BOTTOM = A4.h - 52;
-const INK = '#14110f';
+const INK = '#0a1233';
 const MUTE = '#5d5a66';
 const LINE = '#e4e4ea';
 const SIZE = 8.5;

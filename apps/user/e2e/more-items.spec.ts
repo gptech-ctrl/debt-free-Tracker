@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase, type FakeUser } from './fake-supabase';
@@ -19,7 +20,7 @@ async function signIn(page: Page) {
 
 const drawer = (page: Page) => page.getByRole('region', { name: 'More' });
 async function openItem(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   // Profile is the card at the top of More; everything else is a row.
   if (name === 'Profile')
     await drawer(page)
@@ -82,7 +83,7 @@ test('profile and password', async ({ page }) => {
 
 test('language, currency and calculators', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await drawer(page).getByRole('button', { name: 'മലയാളം' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ml');
   await expect.poll(() => me.lang).toBe('ml');
@@ -135,8 +136,13 @@ test('your data: sample, backup, erase, restore', async ({ page }) => {
 
   await openItem(page, 'Your data');
   await page.getByLabel('Restore from file').setInputFiles(file);
+  const preview = page.getByRole('dialog');
+  await expect(preview).toContainText('Debts');
+  await expect(preview).toContainText('10');
+  expect(sb.rows('debts')).toHaveLength(0);
+  await preview.getByRole('button', { name: 'Replace my data' }).click();
   await expect(
-    page.getByText("Split groups and business projects aren't changed by a restore.", {
+    page.getByText("Split groups and shared business projects aren't changed by a restore.", {
       exact: false,
     }),
   ).toBeVisible();
@@ -155,7 +161,7 @@ test('your data: sample, backup, erase, restore', async ({ page }) => {
 
 test('delete my account', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await drawer(page).getByRole('button', { name: 'Delete my account' }).click();
   const sheet = page.getByRole('dialog', { name: 'Delete your account?' });
   await sheet.getByRole('button', { name: 'Delete my account' }).click();
@@ -164,7 +170,8 @@ test('delete my account', async ({ page }) => {
   expect(sb.users).toHaveLength(0);
 });
 
-test('the app name in the header goes to Home', async ({ page }) => {
+test('the app name in the header goes to Home', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', 'phones have no header: the Home tab does this');
   await signIn(page);
   await page.goto('/reminders');
   await expect(page.getByRole('heading', { level: 1, name: 'Reminders' })).toBeVisible();
@@ -191,23 +198,23 @@ test('Home shows the money tools one tap away', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
 });
 
-test('More has Add a Card, which opens the card form with Credit picked', async ({ page }) => {
+test('More has Add a card, which opens the card form with Credit picked', async ({ page }) => {
   await signIn(page);
-  await openItem(page, 'Add a Card');
+  await openItem(page, 'Add a card');
   await expect(
     page.getByRole('dialog').getByRole('button', { name: 'Credit', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('with Cards switched off More has no Add a Card', async ({ page }) => {
+test('with Cards switched off More has no Add a card', async ({ page }) => {
   sb.features.cards = false;
   await signIn(page);
   await page.goto('/more');
   await expect(drawer(page).getByRole('button', { name: 'Events', exact: true })).toBeVisible();
-  await expect(drawer(page).getByRole('button', { name: 'Add a Card' })).toHaveCount(0);
+  await expect(drawer(page).getByRole('button', { name: 'Add a card' })).toHaveCount(0);
 });
 
-test('Add a Card on More fits at 320px in Malayalam', async ({ page }) => {
+test('Add a card on More fits at 320px in Malayalam', async ({ page }) => {
   await signIn(page);
   me.lang = 'ml';
   await page.evaluate(() => localStorage.setItem('dft.lang', 'ml'));

@@ -100,12 +100,18 @@ const RESTORE_SECTIONS = [
   'tab_payments',
   'incomes',
   'recurring_bills',
+  'assets',
+  'accounts',
+  'account_moves',
+  'account_links',
 ] as const;
 /** Sections an old (version 1) file always has. */
 const V1_SECTIONS = ['debts', 'debt_payments', 'investments', 'investment_payments', 'goals'];
 
 export type RestorePayload = Partial<Record<(typeof RESTORE_SECTIONS)[number], unknown[]>> & {
   settings?: Record<string, unknown>;
+  /** The database puts back only my own projects that are gone. */
+  business?: unknown[];
 };
 
 const isObj = (x: unknown): x is Record<string, unknown> =>
@@ -150,6 +156,7 @@ export function parseBackup(text: string): RestorePayload | null {
   }
   const settings = o.version === 1 ? o.settings : src.settings;
   if (isObj(settings)) out.settings = settings;
+  if (Array.isArray(src.business) && src.business.length) out.business = src.business;
   return out;
 }
 

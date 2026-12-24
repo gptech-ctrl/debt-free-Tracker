@@ -41,6 +41,7 @@ const debtRow = (id: string, over: Partial<DebtRow> = {}): DebtRow => ({
   statement_day: null,
   last_bill_on: null,
   card_kind: null,
+  vehicle_id: null,
   ...stamp,
   ...over,
 });
@@ -176,6 +177,7 @@ describe('debts overlay', () => {
       user_id: 'a',
       created_at: '2026-12-20T10:00:00Z',
       card_kind: null,
+      vehicle_id: null,
     });
   });
 

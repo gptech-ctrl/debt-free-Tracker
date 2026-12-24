@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom';
-import { Button, Field, Panel } from '@dft/ui';
+import { Button, Field, Panel, PageTitle } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import { useTour } from '../tour/context';
@@ -15,10 +15,7 @@ export function HelpPage() {
   const { t } = useI18n();
   return (
     <div className={`${toolStyles.wrap} ui-enter`}>
-      <h1 className={styles.h1}>{t('hp_h')}</h1>
-      <p className="muted" style={{ margin: '6px 0 0' }}>
-        {t('hp_lead')}
-      </p>
+      <PageTitle lead={t('hp_lead')}>{t('hp_h')}</PageTitle>
       <nav className={toolStyles.tabs} aria-label={t('hp_h')}>
         <NavLink to="/help/start">{t('hp_tab_start')}</NavLink>
         <NavLink to="/help/guides">{t('hp_tab_guides')}</NavLink>

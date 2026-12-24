@@ -4,6 +4,8 @@ import { screenForPath } from '../src';
 describe('screenForPath', () => {
   it('maps routes to the §16 screen keys', () => {
     expect(screenForPath('/')).toBe('home');
+    expect(screenForPath('/spend')).toBe('spend');
+    expect(screenForPath('/money-date')).toBe('money_date');
     expect(screenForPath('/debts')).toBe('debts');
     expect(screenForPath('/debts/plan')).toBe('plan');
     expect(screenForPath('/debts/cards/')).toBe('cards');

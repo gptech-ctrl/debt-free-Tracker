@@ -1,3 +1,4 @@
+import { useAccountActions, useAccounts } from '../accounts/data';
 import { useQuery } from '@tanstack/react-query';
 import { startOfDay, toLocalISODate } from '@dft/core';
 import {
@@ -88,6 +89,8 @@ function useKeep() {
 /** Mark a tracked investment due paid, with Undo (§11.6). Shows at once; syncs in the background. */
 export function useMarkInvestmentPaid() {
   const { t, toast, keep, undo } = useKeep();
+  const { defaultFor } = useAccounts();
+  const { link } = useAccountActions();
   return async (x: InvestmentRecord, dueKey: string) => {
     const id = newId();
     const o = {
@@ -101,6 +104,9 @@ export function useMarkInvestmentPaid() {
       o,
     );
     if (!op) return;
+    // One tap, so no picker: it comes out of the default account, if there is one.
+    const account = defaultFor(false)?.id;
+    if (account) await link('investment_payments', id, account, x.name);
     toast.show(t('toast_paid'), {
       onUndo: undo(op.id, () => keep('investmentPayment.unmark', { id }, o)),
     });

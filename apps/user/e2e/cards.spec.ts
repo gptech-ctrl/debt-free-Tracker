@@ -1,3 +1,4 @@
+import { allDebts, openAdd } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits } from './fits';
@@ -86,17 +87,18 @@ test('+ → Add expense, paid with a card; the card balance does not change', as
 
   // The spend shows what paid for it.
   await page.goto('/spend');
-  await page.getByText('All 1 entries').click();
-  await expect(page.locator('details').getByText('HDFC Bank · Regalia')).toBeVisible();
+  await expect(page.getByTestId('spend-list').getByText('HDFC Bank · Regalia')).toBeVisible();
 });
 
 test('a remembered card that is gone falls back to savings / bank', async ({ page }) => {
   addCard();
   await signIn(page);
   await page.goto('/spend');
+  await openAdd(page);
   await page.getByLabel('Paid from').selectOption('card-1');
   sb.rows('debts').length = 0;
   await page.reload();
+  await openAdd(page);
   await expect(page.getByLabel('Paid from')).toHaveValue('');
   await expect(page.getByLabel('Paid from').locator('option')).toHaveText(['Savings / bank']);
 });
@@ -283,6 +285,7 @@ test('Edit payment on a card: Full bill counts the payment being edited', async 
   });
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await page
     .getByRole('button', { name: /Regalia/ })
     .first()
@@ -339,12 +342,12 @@ async function editCard(page: Page) {
   return sheet;
 }
 
-test('Add a Card: Debit asks for the name, bank and notes only', async ({ page }) => {
+test('Add a card: Debit asks for the name, bank and notes only', async ({ page }) => {
   await signIn(page);
   await page.goto('/debts/cards');
-  await page.getByRole('main').getByRole('button', { name: 'Add a Card' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Add a card' }).click();
   const sheet = page.getByRole('dialog');
-  await expect(sheet.getByRole('heading', { name: 'Add a Card' })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Add a card' })).toBeVisible();
   const pill = (name: string) =>
     sheet.getByRole('group', { name: 'Card type' }).getByRole('button', { name });
   await expect(pill('Credit')).toHaveAttribute('aria-pressed', 'true');
@@ -437,6 +440,7 @@ test('a card with a bill cannot switch to Debit until the bill is paid', async (
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => sb.rows('debts')[0]?.closed).toBe(true);
   await page.goto('/debts');
+  await allDebts(page);
   await page
     .getByRole('button', { name: /Regalia/ })
     .first()
@@ -502,6 +506,7 @@ test('Paid from names each card’s kind; a debit spend works offline and change
   addDebit();
   await signIn(page);
   await page.goto('/spend');
+  await openAdd(page);
   await expect(page.getByLabel('Paid from').locator('option')).toHaveText([
     'Savings / bank',
     'HDFC Bank · Regalia · Credit',
@@ -509,6 +514,7 @@ test('Paid from names each card’s kind; a debit spend works offline and change
   ]);
   await context.setOffline(true);
   await page.getByLabel('Paid from').selectOption({ label: 'SBI · Salary account · Debit' });
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('450');
   await page.getByRole('button', { name: 'Groceries' }).click();
   await expect(page.getByText('Saved ₹450 · Groceries')).toBeVisible();

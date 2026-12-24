@@ -19,6 +19,7 @@ import {
   StatTile,
   StatTiles,
   Tag,
+  PageTitle,
 } from '@dft/ui';
 import { useI18n } from '../lib/i18n';
 import { Loader } from '../lib/Loader';
@@ -27,6 +28,7 @@ import { useGoals, useSavingsSettings } from './data';
 import { SavingsSubnav } from './SavingsPage';
 import dstyles from '../debts/debts.module.css';
 import styles from './savings.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 /** Savings goals (§7.7). */
 export function GoalsView() {
@@ -86,30 +88,26 @@ export function GoalsView() {
 
   return (
     <>
+      <PageTitle
+        back={{ href: '/more', label: t('nav_more') }}
+        linkComponent={RouterLink}
+        lead={t('goals_lead')}
+        big={formatMoney(saved)}
+        sub={`${t('gs_saved')} · ${tgt ? Math.round((saved / tgt) * 100) : 0}%`}
+      >
+        {t('goals_h')}
+      </PageTitle>
       <SavingsSubnav />
       <div className={dstyles.bar}>
-        <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t('goals_h')}</h1>
         <Button variant="primary" onClick={add}>
           {t('add_goal')}
         </Button>
       </div>
-      <p className="muted" style={{ margin: '4px 0 18px', maxWidth: '64ch' }}>
-        {t('goals_lead')}
-      </p>
       <StatTiles>
         <StatTile label={t('gs_monthly')} value={mon} format={(n) => formatMoney(n)} index={0}>
           <span>
             {act.length} {t('goals_n')}
           </span>
-        </StatTile>
-        <StatTile
-          label={t('gs_saved')}
-          value={saved}
-          format={(n) => formatMoney(n)}
-          tone="ok"
-          index={1}
-        >
-          <span>{tgt ? Math.round((saved / tgt) * 100) : 0}%</span>
         </StatTile>
         <StatTile label={t('gs_target')} value={tgt} format={(n) => formatMoney(n)} index={2} />
       </StatTiles>

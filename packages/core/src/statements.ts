@@ -19,6 +19,8 @@ export interface StatementOrder {
   total: number;
   due: number;
   lines: { name: string; qty: number; price: number; cost: number | null }[];
+  /** Its live invoice, on a GST project. */
+  invoice?: { date: ISODate; tax: number; total: number };
 }
 export interface Receipt {
   orderId: string | null;
@@ -35,7 +37,9 @@ export interface StatementExpense {
   amount: number;
   category: string;
   personal: boolean;
-  pays: { date: ISODate; amount: number; mode: string | null }[];
+  gst?: number | null;
+  orderId?: string | null;
+  pays: { date: ISODate; amount: number; mode: string | null; by?: string }[];
 }
 export interface StatementProject {
   name: string;
@@ -44,6 +48,9 @@ export interface StatementProject {
   orders: StatementOrder[];
   receipts: Receipt[];
   expenses: StatementExpense[];
+  /** GST registered: the P&L is without GST. */
+  gstOn?: boolean;
+  capital?: { partnerId: string; kind: string; date: ISODate; amount: number }[];
 }
 export interface CategoryAmount {
   category: string;
@@ -62,13 +69,25 @@ const ratio = (part: number, whole: number) =>
 const within = (s: Span) => (x: { date: ISODate }) => x.date >= s.from && x.date <= s.to;
 const business = (p: StatementProject) => p.expenses.filter((e) => !e.personal);
 const party = (e: StatementExpense) => e.supplier.trim() || e.title;
+/** The GST inside `amount` of an expense's money (all of it, or one payment). */
+export const expenseTax = (p: StatementProject, e: StatementExpense, amount = e.amount) =>
+  p.gstOn && e.gst && e.amount > 0 ? Math.round((paise(amount) * e.gst) / e.amount) / 100 : 0;
+/** The GST inside money received for an order, in the invoice's proportion. */
+export function receiptTax(p: StatementProject, x: Receipt): number {
+  const inv = p.gstOn ? p.orders.find((o) => o.id === x.orderId)?.invoice : undefined;
+  return inv && inv.total > 0 ? Math.round((paise(x.amount) * inv.tax) / inv.total) / 100 : 0;
+}
 
-/** Spend per category: bills by their date, or (cash) payments by the day paid. */
+/** Spend per category without GST: bills by their date, or (cash) payments by the day paid. */
 export function categorySpend(p: StatementProject, span: Span, basis: Basis): CategoryAmount[] {
   const by = new Map<string, number>();
   for (const e of business(p)) {
     const amounts = basis === 'cash' ? e.pays.filter(within(span)) : [e].filter(within(span));
-    for (const x of amounts) by.set(e.category, (by.get(e.category) ?? 0) + paise(x.amount));
+    for (const x of amounts)
+      by.set(
+        e.category,
+        (by.get(e.category) ?? 0) + paise(x.amount) - paise(expenseTax(p, e, x.amount)),
+      );
   }
   return [...by]
     .map(([category, v]) => ({ category, amount: v / 100 }))
@@ -77,7 +96,10 @@ export function categorySpend(p: StatementProject, span: Span, basis: Basis): Ca
 
 export function projectPnl(p: StatementProject, span: Span, basis: Basis) {
   const orders = p.orders.filter((o) => !o.cancelled).filter(within(span));
-  const received = sum(p.receipts.filter(within(span)), (x) => x.amount);
+  const received = minus(
+    sum(p.receipts.filter(within(span)), (x) => x.amount),
+    sum(p.receipts.filter(within(span)), (x) => receiptTax(p, x)),
+  );
   const gross = basis === 'cash' ? received : sum(orders, (o) => o.gross);
   const net = basis === 'cash' ? received : sum(orders, (o) => o.total);
   const spend = categorySpend(p, span, basis);
@@ -115,15 +137,28 @@ export function orderPnl(p: StatementProject, span: Span, basis: Basis) {
       const receipts = p.receipts.filter((x) => x.orderId === o.id);
       const got = receipts.filter(within(span));
       if (basis === 'cash' ? !got.length : !within(span)(o)) return [];
-      const revenue = basis === 'cash' ? sum(got, (x) => x.amount) : o.total;
-      const cost = sum(o.lines, (l) => l.qty * (l.cost ?? 0));
+      const revenue =
+        basis === 'cash'
+          ? minus(
+              sum(got, (x) => x.amount),
+              sum(got, (x) => receiptTax(p, x)),
+            )
+          : o.total;
+      // The items, plus any expense recorded for this order.
+      const tagged = business(p).filter((e) => e.orderId === o.id);
+      const cost =
+        (paise(sum(o.lines, (l) => l.qty * (l.cost ?? 0))) +
+          paise(sum(tagged, (e) => minus(e.amount, expenseTax(p, e))))) /
+        100;
       // Paise of the cost covered by the money received up to a day.
       const covered = (upTo: (date: ISODate) => boolean) => {
         const paid = sum(
           receipts.filter((x) => upTo(x.date)),
           (x) => x.amount,
         );
-        return Math.round(paise(cost) * (o.total > 0 ? Math.min(1, paid / o.total) : 1));
+        // What the customer pays in all, GST included.
+        const whole = (p.gstOn && o.invoice?.total) || o.total;
+        return Math.round(paise(cost) * (whole > 0 ? Math.min(1, paid / whole) : 1));
       };
       const direct =
         basis === 'cash'
@@ -137,6 +172,8 @@ export function orderPnl(p: StatementProject, span: Span, basis: Basis) {
           date: o.date,
           client: o.customer,
           revenue,
+          tax:
+            basis === 'cash' ? sum(got, (x) => receiptTax(p, x)) : (p.gstOn && o.invoice?.tax) || 0,
           direct,
           profit,
           margin: ratio(profit, revenue),
@@ -158,6 +195,8 @@ export interface CashEntry {
   category: string;
   mode: string;
   amount: number;
+  /** GST inside the amount. */
+  tax: number;
 }
 
 /** Money that actually moved. Payouts between partners stay inside the business: left out. */
@@ -174,6 +213,7 @@ export function cashFlow(p: StatementProject, span: Span) {
         category: 'sales',
         mode: x.mode ?? 'other',
         amount: x.amount,
+        tax: receiptTax(p, x),
       };
     }),
     ...business(p).flatMap((e) =>
@@ -185,6 +225,7 @@ export function cashFlow(p: StatementProject, span: Span) {
         category: e.category,
         mode: x.mode ?? 'other',
         amount: x.amount,
+        tax: expenseTax(p, e, x.amount),
       })),
     ),
   ]
@@ -267,4 +308,83 @@ export function payables(p: StatementProject, span: Span) {
     .filter((v) => v.billed || v.paid || v.left)
     .sort((a, b) => a.party.localeCompare(b.party));
   return { owed, vendors };
+}
+
+export interface GstRow {
+  date: ISODate;
+  dir: 'output' | 'input';
+  ref: string;
+  party: string;
+  taxable: number;
+  tax: number;
+}
+
+/** GST collected and paid. Accrual: by invoice and bill date; cash: as the money moved. */
+export function gstSummary(p: StatementProject, span: Span, basis: Basis) {
+  const live = p.orders.filter((o) => !o.cancelled);
+  const row = (
+    dir: GstRow['dir'],
+    date: ISODate,
+    ref: string,
+    who: string,
+    amount: number,
+    tax: number,
+  ): GstRow => ({ dir, date, ref, party: who, taxable: minus(amount, tax), tax });
+  const out =
+    basis === 'cash'
+      ? p.receipts.flatMap((x) => {
+          const o = live.find((y) => y.id === x.orderId);
+          return o ? [row('output', x.date, o.ref, o.customer, x.amount, receiptTax(p, x))] : [];
+        })
+      : live.flatMap((o) =>
+          o.invoice
+            ? [row('output', o.invoice.date, o.ref, o.customer, o.invoice.total, o.invoice.tax)]
+            : [],
+        );
+  const paid = business(p).flatMap((e) =>
+    (basis === 'cash' ? e.pays : [e]).map((x) =>
+      row('input', x.date, e.title, party(e), x.amount, expenseTax(p, e, x.amount)),
+    ),
+  );
+  const rows = [...out, ...paid]
+    .filter((x) => x.tax)
+    .filter(within(span))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const of = (dir: GstRow['dir']) =>
+    sum(
+      rows.filter((x) => x.dir === dir),
+      (x) => x.tax,
+    );
+  return {
+    rows,
+    output: of('output'),
+    input: of('input'),
+    payable: minus(of('output'), of('input')),
+  };
+}
+
+/** What each partner put in, paid for the business and took out, and their profit share. */
+export function partnerLedger(p: StatementProject, span: Span, basis: Basis) {
+  const entries = (p.capital ?? []).filter(within(span));
+  const pays = business(p)
+    .flatMap((e) => e.pays)
+    .filter(within(span));
+  const { split } = projectPnl(p, span, basis);
+  return p.partners.map((m, i) => {
+    const kind = (k: string) =>
+      sum(
+        entries.filter((x) => x.partnerId === m.id && x.kind === k),
+        (x) => x.amount,
+      );
+    return {
+      name: m.name,
+      capital: kind('capital'),
+      paidExpenses: sum(
+        pays.filter((x) => x.by === m.id),
+        (x) => x.amount,
+      ),
+      drawings: kind('drawing'),
+      profitShare: split[i]!.amount,
+    };
+  });
 }

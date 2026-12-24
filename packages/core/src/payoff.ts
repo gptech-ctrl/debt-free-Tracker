@@ -89,7 +89,7 @@ export function simulatePayoff(
           : t === 'gold'
             ? i
             : t === 'card'
-              ? Math.max(200, x.balance * 0.05)
+              ? Math.max(num(x.debt.minDue), 200, x.balance * 0.05)
               : t === 'chitty'
                 ? num(x.debt.instalment)
                 : 0;

@@ -1,3 +1,4 @@
+import { openAdd, openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -69,7 +70,7 @@ test('tabs and the profile menu stay on every signed-in screen', async ({ page }
     const tabs = page.getByRole('navigation', { name: 'Menu' });
     await expect(tabs.getByRole('link', { name: 'Home' }), path).toBeVisible();
     await expect(tabs.getByRole('link', { name: 'Debts' }), path).toBeInViewport();
-    await expect(page.getByRole('button', { name: 'Menu' }), path).toBeInViewport();
+    await expect(tabs.getByRole('link', { name: 'More' }), path).toBeInViewport();
     const box = (await tabs.boundingBox())!;
     if (phone) expect(Math.round(box.y + box.height), path).toBeLessThanOrEqual(vh - 12);
     else expect(box.y, path).toBeLessThan(120);
@@ -78,7 +79,7 @@ test('tabs and the profile menu stay on every signed-in screen', async ({ page }
 
 test('from a free tool, the tabs and profile menu work', async ({ page }) => {
   await page.goto('/tools/loan');
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   await expect(
     page.getByRole('region', { name: 'More' }).getByText('asha@example.com'),
   ).toBeVisible();
@@ -179,6 +180,14 @@ test('on phones the bar floats as a glass pill with a capsule on the current tab
   expect(css.right).toBeGreaterThanOrEqual(12);
   expect(css.capsule).not.toBe('rgba(0, 0, 0, 0)');
   expect(css.ind).toBe('none');
+  for (const [scheme, fill] of [
+    ['light', 'rgba(255, 255, 255, 0.35)'],
+    ['dark', 'rgba(18, 27, 69, 0.34)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await expect(nav).toHaveCSS('background-color', fill);
+    await expect(nav).toHaveCSS('backdrop-filter', /blur\(14px\)/);
+  }
 });
 
 test('on phones in light mode the labels stay readable over a dark card', async ({
@@ -202,7 +211,8 @@ test('on phones in light mode the labels stay readable over a dark card', async 
       ),
     );
   });
-  expect(lowest).toBeGreaterThanOrEqual(4.5);
+  // The owner chose 65% see-through over the usual 4.5:1.
+  expect(lowest).toBeGreaterThanOrEqual(3);
 });
 
 test('dropdown arrows sit inside the box, and amount boxes have no step arrows', async ({
@@ -214,5 +224,6 @@ test('dropdown arrows sit inside the box, and amount boxes have no step arrows',
     return [cs.appearance, cs.paddingRight, cs.backgroundImage !== 'none'];
   };
   expect(await page.locator('select').first().evaluate(style)).toEqual(['none', '40px', true]);
+  await openAdd(page);
   await expect(page.getByLabel('Amount (₹)')).toHaveCSS('appearance', 'textfield');
 });

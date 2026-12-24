@@ -239,6 +239,7 @@ for (const lang of ['en', 'ml'])
       const base = new URL(page.url()).hash.replace('#', '') || new URL(page.url()).pathname;
       for (const tab of ['', '/expenses', '/products', '/orders', '/settle', '/settings']) {
         await page.goto(base + tab);
+        await page.waitForLoadState('networkidle');
         await check(page, `business${tab || '/overview'}`, out);
       }
       await page.goto('/split');
@@ -257,12 +258,12 @@ for (const lang of ['en', 'ml'])
         }
       // Every form behind the + button, then the business forms.
       await page.goto('/');
-      await page.locator('header button').last().click();
+      await page.locator('[data-tour="add"]:visible').click();
       const options = await page.getByRole('dialog').locator('button').count();
       await page.keyboard.press('Escape');
       for (let i = 1; i < options; i++) {
         await page.goto('/');
-        await page.locator('header button').last().click();
+        await page.locator('[data-tour="add"]:visible').click();
         const menu = page.getByRole('dialog');
         await check(page, 'add menu', out);
         await menu.locator('button').nth(i).click();
@@ -277,7 +278,7 @@ for (const lang of ['en', 'ml'])
         await page.keyboard.press('Escape');
       }
       await page.goto('/business');
-      await page.locator('main button').first().click();
+      await page.locator('main button:visible').first().click();
       await check(page, 'new business project', out);
       await page.keyboard.press('Escape');
       for (const tab of ['/expenses', '/products', '/orders']) {
@@ -288,6 +289,7 @@ for (const lang of ['en', 'ml'])
       }
       // A bill not paid yet (v2): the form's three choices, the list row and the pay sheet.
       await page.goto(base + '/expenses');
+      await page.waitForLoadState('networkidle');
       await page.locator('main button').last().click();
       const bill = page.getByRole('dialog');
       await bill.locator('input[name=title]').fill('Dry fruits and nuts from the wholesale market');
@@ -313,7 +315,10 @@ for (const lang of ['en', 'ml'])
       await check(page, 'business reports, one partner', out);
       // Menu and the + menu.
       await page.goto('/');
-      await page.locator('header button[aria-haspopup], header button').first().click();
+      // Phones have no header: their menu is the More screen.
+      const menu = page.locator('header button:visible').first();
+      if (await menu.count()) await menu.click();
+      else await page.goto('/more');
       await check(page, 'menu', out);
       await page.keyboard.press('Escape');
       // Still in the language the sweep is for.

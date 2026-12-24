@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
@@ -188,6 +189,7 @@ async function groupPage(page: Page) {
 /** A debt's detail sheet, opened from My debts. */
 async function debt(page: Page, name: string) {
   await page.goto('/debts');
+  await allDebts(page);
   await page
     .getByRole('button', { name: new RegExp(esc(name)) })
     .first()
@@ -230,8 +232,10 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     edit: true,
     open: async (page) => {
       await page.goto('/spend');
-      await page.locator('details summary').first().click();
-      await page.locator('details li', { hasText: 'Weekly shop' }).getByText('Weekly shop').click();
+      await page
+        .locator('[data-testid="spend-list"] li', { hasText: 'Weekly shop' })
+        .getByText('Weekly shop')
+        .click();
       return dialog(page, T('sp_edit'));
     },
   },
@@ -239,7 +243,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     name: 'event',
     edit: false,
     open: async (page) => {
-      await page.goto('/spend');
+      await page.goto('/spend#events');
       await page
         .getByRole('button', { name: T('evn_new') })
         .first()
@@ -260,7 +264,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     name: 'fund',
     edit: true,
     open: async (page) => {
-      await page.goto('/spend');
+      await page.goto('/spend#funds');
       await page.locator('[data-fund="Petrol"]').click();
       return dialog(page, T('fund_edit'));
     },
@@ -269,7 +273,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     name: 'shop tab',
     edit: false,
     open: async (page) => {
-      await page.goto('/spend');
+      await page.goto('/spend#tabs');
       await page.getByRole('button', { name: T('tab_open_btn') }).click();
       return dialog(page, T('tab_open_t'));
     },
@@ -306,6 +310,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     edit: false,
     open: async (page) => {
       await page.goto('/debts');
+      await allDebts(page);
       await button(page, 'add').first().click();
       await page
         .getByRole('dialog')
@@ -331,6 +336,7 @@ const SHEETS: { name: string; edit: boolean; open: (page: Page) => Promise<Locat
     edit: false,
     open: async (page) => {
       await page.goto('/debts');
+      await allDebts(page);
       await button(page, 'add').first().click();
       await page
         .getByRole('dialog')

@@ -1,34 +1,32 @@
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
 }
 .compact {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr));
 }
 .stat {
   background: var(--surf);
-  padding: 14px 16px;
+  border-radius: 18px;
+  padding: 10px 14px;
+  min-width: 0;
 }
 .stat > b {
   display: block;
   font-family: var(--disp);
-  font-size: clamp(24px, 3vw, 30px);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
   /* Wraps at a space ("2027 സെപ്റ്റംബർ") rather than running into the next tile. */
   white-space: normal;
   overflow-wrap: break-word;
 }
 .stat > span {
   display: block;
-  font-size: 14px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--mute);
 }
 .stat > b.ok {
@@ -42,4 +40,35 @@
   margin-top: 2px;
   font-size: 13px;
   color: var(--mute);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-height: 68px;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surf);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.tileIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--surf2);
 }

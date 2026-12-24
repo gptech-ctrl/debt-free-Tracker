@@ -68,9 +68,15 @@ export function reportInputs(projects: readonly ProjectRecord[]): ReportProjectI
         };
       }),
       expenses: p.core.expenses.map((e) => ({ ...e, date: dateOf.get(e.id) ?? '' })),
-      payments: p.payments.map((x) => ({ amount: Number(x.amount) || 0, date: x.paid_on })),
+      payments: p.payments.map((x) => {
+        const amount = Number(x.amount) || 0;
+        const o = p.orders.find((y) => y.id === x.order_id);
+        const tax = o?.invoice && o.payable > 0 ? (amount * o.invoice.tax) / o.payable : 0;
+        return { amount, date: x.paid_on, ...(tax ? { tax: Math.round(tax * 100) / 100 } : {}) };
+      }),
       orders: p.orders.map((o) => ({
         total: o.total,
+        ...(o.invoice?.tax ? { tax: o.invoice.tax } : {}),
         date: o.order_date,
         cancelled: o.status === 'cancelled',
       })),
@@ -99,6 +105,7 @@ export function reportPeople(projects: readonly ProjectRecord[]): { key: string;
 /** One row per project and a total row. Amounts are plain numbers so spreadsheets can add them. */
 export function reportCsv(r: BizReport, names: readonly string[] | null): string {
   const share = names ? [`Share: ${names.join(', ')}`] : [];
+  const gst = r.rows.some((x) => x.gst);
   return toCsv([
     [
       'Project',
@@ -110,6 +117,7 @@ export function reportCsv(r: BizReport, names: readonly string[] | null): string
       'Received',
       'Expenses',
       'Profit',
+      ...(gst ? ['GST to pay'] : []),
       'To pay',
       ...share,
     ],
@@ -123,6 +131,7 @@ export function reportCsv(r: BizReport, names: readonly string[] | null): string
       x.income,
       x.expense,
       x.profit,
+      ...(gst ? [x.gst] : []),
       x.toPay,
       ...(names ? [x.share ?? 0] : []),
     ]),
@@ -136,6 +145,7 @@ export function reportCsv(r: BizReport, names: readonly string[] | null): string
       r.totals.income,
       r.totals.expense,
       r.totals.profit,
+      ...(gst ? [r.totals.gst] : []),
       r.totals.toPay,
       ...(names ? [r.totals.share ?? 0] : []),
     ],

@@ -185,3 +185,75 @@ test('downloads: a PDF, an Excel workbook and a CSV ledger', async ({ page }) =>
   expect(cash.body.toString()).toContain('Cash,Debit,400,,Flour');
   expect(cash.body.toString()).not.toContain('Debit,1000');
 });
+
+test('GST project: tax from invoices, Taxes on orders, partner ledger', async ({ page }) => {
+  sb.rows('bpt_projects')[0]!.gst_on = true;
+  Object.assign(sb.rows('bpt_expenses')[0]!, { amount: 1180, gst: 180, order_id: id(100) });
+  sb.rows('bpt_invoices').push({
+    id: id(13),
+    project_id: P,
+    order_id: id(100),
+    kind: 'invoice',
+    number: 'INV-1',
+    replaced_by: null,
+    data: {
+      date: '2026-12-06',
+      items: [{ name: 'Cake', qty: 1, price: 100 }],
+      discount: 0,
+      delivery: 0,
+      taxPct: 18,
+      show: { tax: true, discount: true, delivery: true, advance: false, notes: false },
+    },
+    ...stamps,
+  });
+  sb.rows('bpt_capital').push({
+    id: id(14),
+    project_id: P,
+    partner_id: id(2),
+    kind: 'capital',
+    amount: 5000,
+    entry_date: '2026-12-01',
+    ...stamps,
+  });
+  await open(page);
+  await report(page, 'gst');
+  await expect(kpi(page, 'Output tax')).toContainText('₹18');
+  await expect(kpi(page, 'Input tax')).toContainText('₹180');
+  await expect(kpi(page, 'Net payable')).toContainText('162');
+  await report(page, 'orders');
+  await expect(table(page, 'Orders').locator('thead')).toContainText('Taxes');
+  await expectFits(page.getByRole('main'));
+  await report(page, 'partners');
+  await expect(table(page, 'Partner ledger')).toContainText('Asha₹5,000');
+});
+
+test('GST project: the customer can be recorded as paying the invoice with its tax', async ({
+  page,
+}) => {
+  sb.rows('bpt_projects')[0]!.gst_on = true;
+  sb.rows('bpt_invoices').push({
+    id: id(13),
+    project_id: P,
+    order_id: id(101),
+    kind: 'invoice',
+    number: 'INV-2',
+    replaced_by: null,
+    data: {
+      date: '2026-12-06',
+      items: [{ name: 'Cake', qty: 1, price: 100 }],
+      taxPct: 18,
+      show: { tax: true },
+    },
+    ...stamps,
+  });
+  await open(page, `/business/${P}/orders`);
+  await page.getByText('Client 2', { exact: true }).click();
+  await page
+    .getByRole('button', { name: /Record payment|Add payment/ })
+    .first()
+    .click();
+  const s = page.getByRole('dialog').last();
+  await expect(s.getByLabel(/Amount/)).toHaveValue('118');
+  await s.getByRole('button', { name: /Save/ }).click();
+  await expect.poll(() => sb.rows('bpt_payments').some((x) => x.amount === 118)).toBe(true);
+});

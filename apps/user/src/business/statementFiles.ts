@@ -1,6 +1,7 @@
 /** The statement's ledger, Excel sheets, CSV and file names (English, like the other reports). */
 import {
   cashFlow,
+  expenseTax,
   orderPnl,
   toCsv,
   type Basis,
@@ -40,7 +41,7 @@ export function ledgerRows(p: StatementProject, span: Span, basis: Basis): Cell[
           modeName(e.mode),
           e.dir === 'in' ? 'Credit' : 'Debit',
           e.amount,
-          '',
+          e.tax || '',
           e.dir === 'in' ? '' : e.ref,
         ])
       : [
@@ -54,7 +55,7 @@ export function ledgerRows(p: StatementProject, span: Span, basis: Basis): Cell[
               '',
               'Credit',
               o.total,
-              '',
+              (p.gstOn && o.invoice?.tax) || '',
               '',
             ]),
           ...p.expenses
@@ -67,7 +68,7 @@ export function ledgerRows(p: StatementProject, span: Span, basis: Basis): Cell[
               '',
               'Debit',
               e.amount,
-              '',
+              expenseTax(p, e) || '',
               e.title,
             ]),
         ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -94,6 +95,7 @@ export function statementSheets(p: StatementProject, span: Span, basis: Basis): 
           'Profit',
           'Margin %',
           'Notes',
+          ...(p.gstOn ? ['Taxes'] : []),
         ],
         ...orderPnl(p, span, basis).map((o) => [
           o.ref,
@@ -104,6 +106,7 @@ export function statementSheets(p: StatementProject, span: Span, basis: Basis): 
           o.profit,
           o.margin == null ? '' : Math.round(o.margin * 1000) / 10,
           o.missingCost ? 'Item cost missing' : '',
+          ...(p.gstOn ? [o.tax] : []),
         ]),
       ],
     },

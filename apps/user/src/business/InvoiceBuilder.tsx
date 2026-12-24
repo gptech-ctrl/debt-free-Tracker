@@ -42,6 +42,15 @@ const enDate = (iso: string) =>
     new Date(iso + 'T00:00'),
   );
 
+const lastTaxPct = (p: ProjectRecord) =>
+  p.row.gst_on
+    ? Number(
+        [...p.invoices]
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .find((x) => x.show?.tax && Number(x.taxPct) > 0)?.taxPct ?? 0,
+      )
+    : 0;
+
 /** A new invoice or receipt filled from the project's business details and the order (§6.4). */
 function fromOrder(
   p: ProjectRecord,
@@ -83,9 +92,10 @@ function fromOrder(
     items: o.lines.map((l) => ({ name: l.name, qty: Number(l.qty), price: Number(l.unit_price) })),
     discount: Number(o.discount),
     delivery: Number(o.delivery_charge),
-    taxPct: 0,
+    // A GST project starts with tax on, at the rate of its latest taxed invoice.
+    taxPct: lastTaxPct(p),
     show: {
-      tax: false,
+      tax: !!p.row.gst_on,
       discount: Number(o.discount) > 0,
       delivery: Number(o.delivery_charge) > 0,
       advance: kind === 'receipt' || pays.length > 0,

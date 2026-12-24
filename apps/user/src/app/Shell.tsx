@@ -1,16 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate, type LinkProps } from 'react-router-dom';
+import { HeroContext } from '@dft/ui';
+import { HeroActions } from './HeroActions';
+import { useCallback, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { logScreen, screenForPath } from '@dft/api';
-import {
-  AppHeader,
-  AppMain,
-  Page,
-  Skeleton,
-  TabNav,
-  useToast,
-  type TabItem,
-  type TabLinkProps,
-} from '@dft/ui';
+import { AppHeader, AppMain, Page, Skeleton, TabNav, useToast, type TabItem } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { Bell } from '../notifications/Bell';
 import { useSaveTimeZone } from '../notifications/data';
@@ -32,6 +25,8 @@ import { TourProvider } from '../tour/TourProvider';
 import { tourDone } from '../tour/context';
 import { guideForPath } from '../help/search';
 import styles from './install.module.css';
+import frame from './shell.module.css';
+import { RouterLink } from '../lib/RouterLink';
 
 // Their forms download right after the app shows, not before.
 const SavingsSheets = lazy(() =>
@@ -40,10 +35,6 @@ const SavingsSheets = lazy(() =>
 const SplitSheets = lazy(() =>
   import('../split/SplitSheets').then((m) => ({ default: m.SplitSheets })),
 );
-
-function RouterLink({ href, ...rest }: TabLinkProps) {
-  return <Link to={href} {...(rest as Omit<LinkProps, 'to'>)} />;
-}
 
 /** Signed-in frame: header and the five tabs (UI_UX_SPEC B4.1). Business is hidden when its
     feature is off; everything the old side menu held is on the More tab. */
@@ -91,7 +82,7 @@ function ShellFrame() {
   // Home, Spend, Debts, Business and Split own their paths; every other page (Savings, Calendar,
   // reports, tools, settings, help) lives under More.
   const active =
-    loc.pathname === '/'
+    loc.pathname === '/' || loc.pathname === '/due'
       ? 'home'
       : (tabs.find((x) => x.key !== 'more' && x.href !== '/' && loc.pathname.startsWith(x.href))
           ?.key ?? 'more');
@@ -140,6 +131,48 @@ function ShellFrame() {
         .catch((e: unknown) => toast.show(t(errorKey(e))));
   };
   const photo = usePhoto(profile);
+  // Screens without a hero (an empty list, still loading) get a bare one for the actions.
+  const [heroes, setHeroes] = useState(0);
+  const register = useCallback(() => {
+    setHeroes((n) => n + 1);
+    return () => setHeroes((n) => n - 1);
+  }, []);
+  const onAdd = () => sheets.open({ kind: 'addMenu' });
+  const onHelp = () => {
+    const g = guideForPath(loc.pathname);
+    nav(g ? `/help/guides/${g}` : '/help');
+  };
+
+  // They sit directly under the screen's hero.
+  const banners = (
+    <>
+      {!online && (
+        <p className={styles.banner} role="status">
+          {t('sync_off_banner')}
+          {waiting > 0 && (
+            <>
+              {' '}
+              <b>{waiting === 1 ? t('sync_waiting_1') : t('sync_waiting_n', { n: waiting })}</b>
+            </>
+          )}
+        </p>
+      )}
+      {online && problems.length > 0 && (
+        <p className={styles.banner} role="status">
+          <Link to="/sync">
+            {problems.length === 1
+              ? t('sync_problems_1')
+              : t('sync_problems_n', { n: problems.length })}
+          </Link>
+        </p>
+      )}
+      {memoryOnly && (
+        <p className={styles.banner} role="status">
+          {t('sync_memory_only')}
+        </p>
+      )}
+    </>
+  );
 
   return (
     <TourProvider
@@ -154,13 +187,14 @@ function ShellFrame() {
         homeHref="/"
         homeLabel={t('nav_home')}
         linkComponent={RouterLink}
+        heroOnPhones
         user={{ name, avatarUrl: photo }}
         menuLabel={t('dr_menu')}
         avatarOpensDialog={false}
         onAvatarClick={() => nav('/more')}
-        onAdd={() => sheets.open({ kind: 'addMenu' })}
+        onAdd={onAdd}
         addLabel={t('add')}
-        onHelp={() => nav(`/help/guides/${guideForPath(loc.pathname)}`)}
+        onHelp={onHelp}
         helpLabel={t('hp_btn')}
         right={<Bell />}
         nav={
@@ -168,38 +202,23 @@ function ShellFrame() {
         }
       />
       <AppMain>
-        {!online && (
-          <p className={styles.banner} role="status">
-            {t('sync_off_banner')}
-            {waiting > 0 && (
-              <>
-                {' '}
-                <b>{waiting === 1 ? t('sync_waiting_1') : t('sync_waiting_n', { n: waiting })}</b>
-              </>
-            )}
-          </p>
-        )}
-        {online && problems.length > 0 && (
-          <p className={styles.banner} role="status">
-            <Link to="/sync">
-              {problems.length === 1
-                ? t('sync_problems_1')
-                : t('sync_problems_n', { n: problems.length })}
-            </Link>
-          </p>
-        )}
-        {memoryOnly && (
-          <p className={styles.banner} role="status">
-            {t('sync_memory_only')}
-          </p>
-        )}
-        <Page pageKey={active ?? loc.pathname}>
-          <ScreenBoundary resetKey={loc.pathname}>
-            <Suspense fallback={<Skeleton label={t('loading')} />}>
-              <Outlet />
-            </Suspense>
-          </ScreenBoundary>
-        </Page>
+        <HeroContext.Provider
+          value={{ actions: <HeroActions onHelp={onHelp} onAdd={onAdd} />, banners, register }}
+        >
+          {heroes === 0 && (
+            <div className={frame.bare}>
+              <HeroActions onHelp={onHelp} onAdd={onAdd} />
+              {banners}
+            </div>
+          )}
+          <Page pageKey={active ?? loc.pathname}>
+            <ScreenBoundary resetKey={loc.pathname}>
+              <Suspense fallback={<Skeleton label={t('loading')} />}>
+                <Outlet />
+              </Suspense>
+            </ScreenBoundary>
+          </Page>
+        </HeroContext.Provider>
       </AppMain>
       <DebtSheets />
       {devEnabled && <StateBanner />}

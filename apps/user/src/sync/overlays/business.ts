@@ -1,5 +1,6 @@
 import {
   billRow,
+  capitalRow,
   orderLineRows,
   orderRow,
   projectFromRows,
@@ -21,11 +22,22 @@ const toRows = (p: ProjectRecord): ProjectRows => ({
   expenses: p.expenses.map(({ pays: _p, paid: _d, left: _l, status: _s, ...e }) => e),
   billPayments: p.expenses.flatMap((e) => e.pays),
   orders: p.orders.map(
-    ({ lines: _l, payments: _p, invoices: _i, total: _t, paid: _d, due: _u, ...o }) => o,
+    ({
+      lines: _l,
+      payments: _p,
+      invoices: _i,
+      total: _t,
+      payable: _y,
+      invoice: _v,
+      paid: _d,
+      due: _u,
+      ...o
+    }) => o,
   ),
   lines: p.orders.flatMap((o) => o.lines),
   payments: p.payments,
   payouts: p.payouts,
+  capital: p.capital ?? [],
   invoices: p.invoices,
   activity: p.activity,
   business: p.business as unknown as Json,
@@ -68,6 +80,7 @@ function newProject(
       created_by: op.uid,
       is_sample: false,
       locked_at: null,
+      gst_on: false,
       ...stamps(op),
       ...row,
     },
@@ -94,6 +107,7 @@ function newProject(
     lines: [],
     payments: [],
     payouts: [],
+    capital: [],
     invoices: [],
     activity: [],
     business: null,
@@ -155,6 +169,26 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
     }
     case 'biz.project.delete':
       return undefined;
+    case 'biz.project.gst': {
+      const p = op.payload as OpPayloads['biz.project.gst'];
+      return { ...r, project: { ...r.project, gst_on: p.on } };
+    }
+    case 'biz.capital.save': {
+      const p = op.payload as OpPayloads['biz.capital.save'];
+      if (!p.isNew && !r.capital.some((x) => x.id === p.id)) return r;
+      const fields = capitalRow(p.draft);
+      const capital = upsert(
+        r.capital,
+        p.id,
+        () => ({ id: p.id, project_id: pid, created_by: op.uid, ...fields, ...stamps(op) }),
+        fields,
+      );
+      return { ...r, capital };
+    }
+    case 'biz.capital.delete': {
+      const { id } = op.payload as OpPayloads['biz.capital.delete'];
+      return { ...r, capital: drop(r.capital, id) };
+    }
     case 'biz.business.save': {
       const p = op.payload as OpPayloads['biz.business.save'];
       return { ...r, business: p.details as unknown as Json };
@@ -199,6 +233,8 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
           paid_by: null,
           mode: null,
           note: null,
+          order_id: null,
+          gst: null,
           created_by: op.uid,
           ...fields,
           ...stamps(op),
@@ -309,6 +345,7 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
         orders: drop(r.orders, id),
         lines: r.lines.filter((l) => l.order_id !== id),
         payments: r.payments.filter((x) => x.order_id !== id),
+        expenses: r.expenses.map((e) => (e.order_id === id ? { ...e, order_id: null } : e)),
         invoices: r.invoices.map((i) => (i.order_id === id ? { ...i, order_id: null } : i)),
       };
     }
@@ -375,6 +412,15 @@ function apply(r: ProjectRows, op: Op): ProjectRows | undefined {
           kind: p.kind,
           number,
           replaced_by: null,
+          // The amounts, so a GST project knows its tax before the sync.
+          ...(({ date, items, discount, delivery, taxPct, show }) => ({
+            date,
+            items,
+            discount,
+            delivery,
+            taxPct,
+            show,
+          }))(p.data),
           created_by: op.uid,
           ...stamps(op),
         },
@@ -457,6 +503,7 @@ export function applyBizOp(list: ProjectRecord[], op0: Op): ProjectRecord[] {
         description: from.row.description,
         split_mode: from.row.split_mode,
         rest_mode: from.row.rest_mode,
+        gst_on: from.row.gst_on,
       });
       r.partners = r.partners.map((m) => ({
         ...m,
@@ -492,7 +539,7 @@ export function applyIncomeOp(list: IncomeRow[], op: Op): IncomeRow[] {
   return upsert(
     list,
     p.id,
-    () => ({ id: p.id, user_id: op.uid, ...fields, ...stamps(op) }),
+    () => ({ id: p.id, user_id: op.uid, salary: false, ...fields, ...stamps(op) }),
     fields,
   );
 }

@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -53,6 +54,7 @@ test('a filter left with nothing in it offers Show all', async ({ page }) => {
     });
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('group', { name: 'All' }).getByRole('button', { name: 'Gold loan' }).click();
   // Delete the only gold loan while the filter is on: the list is left empty.
   await page.getByRole('button', { name: /^Gold loan .+/ }).click();

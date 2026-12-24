@@ -10,6 +10,8 @@ import type { Op, OpLabel } from './store';
 
 /** Each area named as its screen is. */
 const AREA: Record<OpLabel['area'], Key> = {
+  accounts: 'ac_h',
+  garage: 'gr_h',
   spend: 'nav_spend',
   tab: 'tab_h',
   event: 'evn_h',
@@ -71,7 +73,7 @@ export function SyncPage() {
 
   return (
     <>
-      <PageTitle>{t('sync_h')}</PageTitle>
+      <PageTitle>{t(sync.problems.length ? 'sync_h' : 'sync_h_ok')}</PageTitle>
       {sync.problems.length ? (
         <List>
           {sync.problems.map((op, i) => {

@@ -1,3 +1,4 @@
+import { allDebts, openAdd, openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -42,11 +43,12 @@ async function signOut(page: Page) {
 
 async function openSpend(page: Page) {
   await page.goto('/spend');
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('spend-pills')).toBeVisible();
 }
 
 /** Log ₹`amount` of tea on the Spend page's form. */
 async function addTea(page: Page, amount = '120') {
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill(amount);
   await page.getByRole('button', { name: 'Tea & snacks' }).click();
 }
@@ -58,10 +60,10 @@ async function addTea(page: Page, amount = '120') {
 async function loadScreen(page: Page, path: string) {
   await page.goto(path);
   await page.getByRole('link', { name: 'Back to Spending' }).first().click();
-  await expect(page.getByLabel('Amount (₹)')).toBeVisible();
+  await expect(page.getByTestId('hero')).toBeVisible();
 }
 
-const rows = (page: Page) => page.locator('details li');
+const rows = (page: Page) => page.locator('[data-testid="spend-list"] li');
 const tags = (page: Page) => page.locator('main').getByText('Waiting to sync', { exact: true });
 const tag = (page: Page) => rows(page).getByText('Waiting to sync');
 const banner = (page: Page) => page.getByRole('status').filter({ hasText: "You're offline" });
@@ -98,7 +100,6 @@ test('a spend saves instantly offline with Waiting to sync, then lands once', as
   await context.setOffline(true);
   await addTea(page);
   await expect(tag(page)).toBeAttached({ timeout: 500 });
-  await page.getByText('All 1 entries').click();
   await expect(rows(page)).toContainText('₹120');
   await expect(tag(page)).toBeVisible();
   await expect(banner(page)).toContainText('1 change waiting to sync.');
@@ -120,7 +121,6 @@ test('slow network: the sheet closes at once and the tag clears later', async ({
   await sheet.getByLabel('Amount (₹)').fill('120');
   await sheet.getByRole('button', { name: 'Tea & snacks' }).click();
   await expect(sheet).toBeHidden({ timeout: 500 });
-  await page.getByText('All 1 entries').click();
   await expect(tag(page)).toBeVisible();
   await expect(tag(page)).toHaveCount(0, { timeout: 6000 });
   expect(sb.rows('expenses')).toHaveLength(1);
@@ -131,7 +131,6 @@ test('edit and delete offline sync in order', async ({ page, context }) => {
   await openSpend(page);
   await context.setOffline(true);
   await addTea(page);
-  await page.getByText('All 1 entries').click();
   await rows(page).getByText('Tea & snacks').click();
   const edit = page.getByRole('dialog', { name: 'Edit spend' });
   await edit.getByLabel('Amount (₹)').fill('150');
@@ -164,7 +163,6 @@ test('saved offline, then the app reloads mid-send: still waiting, and lands onc
   await expect.poll(sent).toBe(1); // the send is under way when the app closes
 
   await page.reload();
-  await page.getByText('All 1 entries').click();
   await expect(tag(page)).toBeVisible();
   release();
   await expect(tag(page)).toHaveCount(0);
@@ -189,7 +187,6 @@ test('old outbox spends are migrated', async ({ page }) => {
   );
   const { release } = await holdInserts(page);
   await openSpend(page);
-  await page.getByText('All 1 entries').click();
   await expect(rows(page)).toContainText('₹99');
   await expect(tag(page)).toBeVisible();
   expect(await page.evaluate((uid) => localStorage.getItem(`dft.outbox.${uid}`), uid)).toBeNull();
@@ -234,7 +231,6 @@ test('two tabs send once', async ({ page, context }) => {
   await openSpend(other);
   await context.setOffline(true);
   await addTea(page);
-  await other.getByText('All 1 entries').click();
   await expect(tag(other)).toBeVisible();
 
   await context.setOffline(false);
@@ -250,6 +246,7 @@ test('a shop tab opened offline with its first purchase, then a payment, syncs i
 }) => {
   await signIn(page);
   await loadScreen(page, '/spend/tabs/none');
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Shop tabs' }).click();
   await context.setOffline(true);
   const section = page.getByRole('region', { name: 'Shop tabs' });
   await section.getByRole('button', { name: 'Open a tab' }).click();
@@ -291,6 +288,7 @@ test('a shop tab opened offline with its first purchase, then a payment, syncs i
 test('an event created offline can take a spend offline', async ({ page, context }) => {
   await signIn(page);
   await loadScreen(page, '/spend/events/none');
+  await page.getByTestId('spend-pills').getByRole('button', { name: 'Events' }).click();
   await context.setOffline(true);
   await page.getByRole('button', { name: '+ New event' }).click();
   const ev = page.getByRole('dialog', { name: 'New event' });
@@ -364,6 +362,7 @@ const payCalls = () => sb.calls.filter((c) => c.path.includes('/rpc/record_debt_
 test('a debt and its payment created offline', async ({ page, context }) => {
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Add first debt' }).click();
@@ -375,6 +374,7 @@ test('a debt and its payment created offline', async ({ page, context }) => {
   await sheet.getByLabel('Due day of the month *').fill('5');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(sheet).toBeHidden({ timeout: 500 });
+  await allDebts(page);
   await expect(debtRow(page, 'Bike loan')).toContainText('₹1,00,000');
   await expect(debtRow(page, 'Bike loan').getByText('Waiting to sync')).toBeVisible();
 
@@ -398,6 +398,7 @@ test('payment Undo while offline cancels it', async ({ page, context }) => {
   addSimpl();
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(debtRow(page, 'Simpl')).toContainText('₹10,000');
   await context.setOffline(true);
   await payDebt(page, 'Simpl', '2000');
@@ -418,12 +419,14 @@ test('two payments from two pages both count', async ({ page, context, browser }
   addSimpl();
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(debtRow(page, 'Simpl')).toContainText('₹10,000');
   const phone2 = await browser.newContext();
   const other = await phone2.newPage();
   await sb.install(other);
   await signIn(other);
   await other.goto('/debts');
+  await allDebts(other);
   await expect(debtRow(other, 'Simpl')).toContainText('₹10,000');
 
   await context.setOffline(true);
@@ -476,7 +479,7 @@ test('profile name changed offline shows at once and lands', async ({ page, cont
   await expect(shown).toBeVisible();
   // Inside the app, the landed name stays.
   await page.getByRole('link', { name: 'Home' }).first().click();
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await page
     .getByRole('region', { name: 'More' })
     .getByRole('link', { name: /asha@example\.com/ })
@@ -563,6 +566,10 @@ test('funds added offline land one by one, keeping one added on another phone', 
     ...(st.budget as object),
     funds: [{ id: 'gym-1', name: 'Gym', jar: 'wants', monthly: 1500 }],
   };
+  await page
+    .getByTestId('spend-pills')
+    .getByRole('button', { name: /^Funds/ })
+    .click();
   await context.setOffline(true);
   const add = async (name: string, monthly: string) => {
     await page.getByLabel('Fund name *').fill(name);
@@ -610,6 +617,10 @@ test('a Budget page saved from an old screen keeps a fund added on another phone
   await sb.install(other);
   await signIn(other);
   await openSpend(other);
+  await other
+    .getByTestId('spend-pills')
+    .getByRole('button', { name: /^Funds/ })
+    .click();
   await other.getByLabel('Fund name *').fill('Gym');
   await other.getByLabel('Each month (₹) *').fill('1500');
   await other.getByRole('button', { name: 'Add fund' }).click();

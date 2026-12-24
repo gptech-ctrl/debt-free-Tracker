@@ -1,13 +1,10 @@
 import { Link } from 'react-router-dom';
-import { AppHeader, AppMain, Panel, type TabLinkProps } from '@dft/ui';
+import { AppHeader, AppMain, Panel, PageTitle } from '@dft/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { useI18n } from '../lib/i18n';
 import authStyles from '../auth/auth.module.css';
 import styles from '../tools/tools.module.css';
-
-function RouterLink({ href, ...rest }: TabLinkProps) {
-  return <Link to={href} {...rest} />;
-}
+import { RouterLink } from '../lib/RouterLink';
 
 const TEXT = {
   privacy: { title: 'au_privacy', paras: ['lg_p1', 'lg_p2', 'lg_p3', 'lg_p4', 'lg_p5'] },
@@ -23,8 +20,7 @@ export function LegalPage({ kind }: { kind: keyof typeof TEXT }) {
   // Signed in, the page sits inside the app frame (tabs, menu); signed out, it has its own header.
   const body = (
     <div className={`${styles.wrap} ui-enter`}>
-      <h1 style={{ fontSize: 'clamp(30px,4vw,40px)', margin: 0 }}>{t(page.title)}</h1>
-      <p className="muted small">{t('lg_updated')}</p>
+      <PageTitle lead={t('lg_updated')}>{t(page.title)}</PageTitle>
       <Panel>
         {page.paras.map((k) => (
           <p key={k}>{t(k)}</p>

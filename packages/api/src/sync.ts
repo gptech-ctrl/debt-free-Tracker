@@ -2,6 +2,34 @@
  * Offline sync (spec 2026-12-24): every queued change is an op of one kind, sent here. Each
  * payload carries every id it writes, so a repeat send never makes anything twice.
  */
+import {
+  deleteAsset,
+  saveAsset,
+  type AssetDraft,
+  addIncome,
+  deleteIncome,
+  deleteMoneyAccount,
+  deleteMove,
+  saveAccount,
+  saveMove,
+  setLink,
+  type AccountDraft,
+  type LinkSource,
+  type MoneyIn,
+  type MoveDraft,
+} from './accounts';
+import {
+  addReading,
+  deleteRenewal,
+  deleteVehicle,
+  saveRenewal,
+  saveVehicle,
+  setDebtVehicle,
+  setVehicleLink,
+  type RenewalDraft,
+  type Tagged,
+  type VehicleDraft,
+} from './garage';
 import type { BillKind, Spend } from '@dft/core';
 import { profileRow, savePrefs, type ProfileInput } from './account';
 import {
@@ -41,6 +69,7 @@ import {
   deleteBizPayment,
   deleteInvoice,
   deleteOrder,
+  deleteCapital,
   deletePayout,
   deleteProduct,
   deleteProject,
@@ -53,7 +82,10 @@ import {
   saveBusiness,
   saveInvoice,
   saveOrder,
+  saveCapital,
   savePayout,
+  setProjectGst,
+  type CapitalDraft,
   saveProduct,
   saveProfitIncome,
   saveProject,
@@ -152,6 +184,22 @@ type BillPay = {
 
 /** What each kind of queued change carries. */
 export interface OpPayloads {
+  'income.add': { income: MoneyIn; accountId: Id | null };
+  'income.delete': { id: Id };
+  'account.save': { id: Id; draft: AccountDraft };
+  'account.delete': { id: Id };
+  'move.save': { id: Id; draft: MoveDraft };
+  'move.delete': { id: Id };
+  'asset.save': { id: Id; draft: AssetDraft };
+  'asset.delete': { id: Id };
+  'vehicle.save': { id: Id; draft: VehicleDraft };
+  'vehicle.delete': { id: Id };
+  'renewal.save': { id: Id; draft: RenewalDraft };
+  'renewal.delete': { id: Id };
+  'odometer.add': { id: Id; vehicleId: Id; km: number; readOn: string };
+  'vehicleLink.set': Omit<Tagged, 'vehicle_id'> & { vehicle_id: Id | null };
+  'vehicleLoan.set': { debtId: Id; vehicleId: Id | null };
+  'link.set': { source: LinkSource; sourceId: Id; accountId: Id | null };
   'spend.add': { spend: SpendInput & { id: Id } };
   'spend.update': { id: Id; spend: SpendInput };
   'spend.delete': { id: Id };
@@ -230,6 +278,9 @@ export interface OpPayloads {
   'biz.payment.delete': InProject;
   'biz.payout.save': New & { projectId: Id; draft: PayoutDraft };
   'biz.payout.delete': InProject;
+  'biz.capital.save': New & { projectId: Id; draft: CapitalDraft };
+  'biz.capital.delete': InProject;
+  'biz.project.gst': { id: Id; on: boolean };
   'biz.invoice.save': SaveInvoiceArgs;
   'biz.invoice.delete': InProject;
   'biz.income.save': New & { projectId: Id; amount: number; source: string; receivedOn: string };
@@ -284,6 +335,9 @@ export const SHARED_KINDS: ReadonlySet<OpKind> = new Set<OpKind>([
   'biz.payment.delete',
   'biz.payout.save',
   'biz.payout.delete',
+  'biz.capital.save',
+  'biz.capital.delete',
+  'biz.project.gst',
   'biz.invoice.save',
   'biz.invoice.delete',
   'biz.receipt.upload',
@@ -423,6 +477,23 @@ type Ctx = { c: DftClient; base: string | null; uid?: string; blob?: Blob; retri
 type Senders = { [K in OpKind]: (p: OpPayloads[K], x: Ctx) => Promise<SendResult | void> };
 
 const SEND: Senders = {
+  'income.add': (p, x) => addIncome(x.c, x.uid!, p.income),
+  'income.delete': (p, x) => deleteIncome(x.c, p.id),
+  'account.save': (p, x) => saveAccount(x.c, p.id, p.draft),
+  'account.delete': (p, x) => deleteMoneyAccount(x.c, p.id),
+  'move.save': (p, x) => saveMove(x.c, p.id, p.draft),
+  'move.delete': (p, x) => deleteMove(x.c, p.id),
+  'asset.save': (p, x) => saveAsset(x.c, p.id, p.draft),
+  'asset.delete': (p, x) => deleteAsset(x.c, p.id),
+  'vehicle.save': (p, x) => saveVehicle(x.c, p.id, p.draft),
+  'vehicle.delete': (p, x) => deleteVehicle(x.c, p.id),
+  'renewal.save': (p, x) => saveRenewal(x.c, p.id, p.draft),
+  'renewal.delete': (p, x) => deleteRenewal(x.c, p.id),
+  'odometer.add': (p, x) => addReading(x.c, p.id, p.vehicleId, p.km, p.readOn),
+  'vehicleLink.set': (p, x) =>
+    setVehicleLink(x.c, x.uid!, p.source, p.source_id, p.vehicle_id, p.sub),
+  'vehicleLoan.set': (p, x) => setDebtVehicle(x.c, p.debtId, p.vehicleId),
+  'link.set': (p, x) => setLink(x.c, x.uid!, p.source, p.sourceId, p.accountId),
   'spend.add': async (p, x) => void (await insertSpend(x.c, p.spend, x.uid)),
   'spend.update': (p, x) => updateSpend(x.c, p.id, p.spend),
   'spend.delete': (p, x) => deleteSpend(x.c, p.id),
@@ -610,6 +681,10 @@ const SEND: Senders = {
   'biz.payout.save': async (p, x) =>
     v(p.id, await savePayout(x.c, p.projectId, p.draft, p.id, { isNew: p.isNew, base: x.base })),
   'biz.payout.delete': (p, x) => deletePayout(x.c, p.id, p.projectId, x.base),
+  'biz.capital.save': async (p, x) =>
+    v(p.id, await saveCapital(x.c, p.projectId, p.draft, p.id, { isNew: p.isNew, base: x.base })),
+  'biz.capital.delete': (p, x) => deleteCapital(x.c, p.id, p.projectId, x.base),
+  'biz.project.gst': async (p, x) => v(p.id, await setProjectGst(x.c, p.id, p.on, x.base)),
   'biz.invoice.save': async (p, x) => {
     await saveInvoice(x.c, p);
     // A delete queued behind it needs its version.

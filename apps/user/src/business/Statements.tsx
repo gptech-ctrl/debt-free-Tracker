@@ -57,19 +57,14 @@ export function Statements({
     to: toLocalISODate(today),
   }));
   const project = projects.find((p) => p.id === (fixed ?? picked)) ?? projects[0];
+  const gstOn = !!project?.row.gst_on;
   if (!project) return null;
-  const period = periodFor(kind, today, custom);
-  const doc = statementDoc(
-    type,
-    statementProject(project),
-    period,
-    basis,
-    toLocalISODate(today),
-    t,
-    formatMoney,
-  );
   const dated = type !== 'ar';
-  const based = type === 'pnl' || type === 'orders' || type === 'category';
+  // Receivables has no period picker, so a period picked on another report must not carry over.
+  const period = periodFor(dated ? kind : 'fy', today, custom);
+  const books = statementProject(project);
+  const doc = statementDoc(type, books, period, basis, toLocalISODate(today), t, formatMoney);
+  const based = ['pnl', 'orders', 'category', 'partners', 'gst'].includes(type);
   return (
     <>
       <Panel>
@@ -125,29 +120,35 @@ export function Statements({
           />
         )}
       </Panel>
-      <p className="small muted" style={{ margin: '14px 0' }}>
-        {doc.project} · {doc.period}
-      </p>
-      <StatTiles>
-        {doc.kpis.map(([name, value], i) => (
-          <StatTile key={name} label={name} index={i}>
-            <b className={`num ${styles.kpi}`} data-testid={`kpi-${name}`}>
-              {show(value)}
-            </b>
-          </StatTile>
-        ))}
-      </StatTiles>
-      {doc.tables.map((table) => (
-        <Table key={`${type}-${project.id}-${table.title}`} table={table} />
-      ))}
-      {doc.note && <p className="small muted">{doc.note}</p>}
-      <Exports
-        type={type}
-        project={statementProject(project)}
-        span={period}
-        basis={type === 'cash' ? 'cash' : basis}
-        today={toLocalISODate(today)}
-      />
+      {type === 'gst' && !gstOn ? (
+        <p className="small muted">{t('st_gst_off')}</p>
+      ) : (
+        <>
+          <p className="small muted" style={{ margin: '14px 0' }}>
+            {doc.project} · {doc.period}
+          </p>
+          <StatTiles>
+            {doc.kpis.map(([name, value], i) => (
+              <StatTile key={name} label={name} index={i}>
+                <b className={`num ${styles.kpi}`} data-testid={`kpi-${name}`}>
+                  {show(value)}
+                </b>
+              </StatTile>
+            ))}
+          </StatTiles>
+          {doc.tables.map((table) => (
+            <Table key={`${type}-${project.id}-${table.title}`} table={table} />
+          ))}
+          {doc.note && <p className="small muted">{doc.note}</p>}
+          <Exports
+            type={type}
+            project={books}
+            span={period}
+            basis={type === 'cash' ? 'cash' : basis}
+            today={toLocalISODate(today)}
+          />
+        </>
+      )}
     </>
   );
 }
@@ -306,7 +307,9 @@ function Exports({
         <Button onClick={() => void excel()}>{t('st_excel')}</Button>
         <Button onClick={() => void csv()}>{t('br_csv')}</Button>
       </ButtonRow>
-      <p className="small muted">{t('br_files_en')}</p>
+      <p className="small muted">
+        {t('st_files_books')} {t('br_files_en')}
+      </p>
     </>
   );
 }

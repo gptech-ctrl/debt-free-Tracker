@@ -47,6 +47,7 @@ const debtRow: Tables<'debts'> = {
   statement_day: null,
   last_bill_on: null,
   card_kind: null,
+  vehicle_id: null,
   ...stamp,
 };
 
@@ -374,6 +375,7 @@ describe('cards and paid-from', () => {
       paid_with: 'c1',
       tab_id: null,
       event_id: null,
+      split_expense_id: null,
       ...stamp,
     };
     expect(spendFromRow(row).paidWith).toBe('c1');

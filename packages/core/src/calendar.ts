@@ -2,12 +2,24 @@
 import { dueOn, monthsBetween, parseDate, toISOMonth, toLocalISODate } from './dates.ts';
 import { type Debt, amountDue, isActive, isLump } from './debts.ts';
 import { FREQ_STEP, type Investment, investmentSchedule } from './investments.ts';
+import { type BillEvery, billDue } from './recurring.ts';
 
 export type CalendarEvent =
   | { kind: 'debt'; debt: Debt; date: Date; amount: number; paid: boolean }
   | { kind: 'renewal'; debt: Debt; date: Date; amount: number }
   | { kind: 'investment'; investment: Investment; date: Date; amount: number; paid: boolean }
-  | { kind: 'delivery'; id: string; name: string; project: string; date: Date };
+  | { kind: 'delivery'; id: string; name: string; project: string; date: Date }
+  | { kind: 'bill'; id: string; name: string; date: Date; amount: number; paid: boolean };
+
+/** Rent or a bill from "Rent & bills". */
+export interface BillInput {
+  id: string;
+  name: string;
+  amount: number;
+  every_months: BillEvery;
+  start_date: string;
+  paid_count: number;
+}
 
 /** A business order to deliver (Business tracker). */
 export interface DeliveryInput {
@@ -26,8 +38,25 @@ export function calendarEvents(
   investments: readonly Investment[],
   today: Date,
   deliveries: readonly DeliveryInput[] = [],
+  bills: readonly BillInput[] = [],
 ): CalendarEvent[] {
   const ev: CalendarEvent[] = [];
+  const month = toISOMonth(new Date(y, m, 1));
+  for (const b of bills) {
+    for (let k = 0; ; k++) {
+      const due = billDue(b.start_date, b.every_months, k);
+      if (due.slice(0, 7) > month) break;
+      if (due.slice(0, 7) === month)
+        ev.push({
+          kind: 'bill',
+          id: b.id,
+          name: b.name,
+          date: parseDate(due)!,
+          amount: Number(b.amount) || 0,
+          paid: k < b.paid_count,
+        });
+    }
+  }
   for (const o of deliveries) {
     if (o.status === 'delivered' || o.status === 'cancelled') continue;
     const dt = parseDate(o.date);

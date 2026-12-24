@@ -11,6 +11,8 @@ import { useSync } from '../sync/SyncProvider';
 import { usePhoto } from '../sync/usePhoto';
 import { useSignOutWarning } from '../sync/useSignOutWarning';
 import { BusinessDrawerItem } from '../business/DrawerItem';
+import { ShareSheet } from './ShareSheet';
+import { ThemeSwitch } from './ThemeSwitch';
 import { CurrencySheet, DeleteAccountSheet, LangSwitch } from './DrawerSheets';
 import styles from './MorePage.module.css';
 
@@ -23,6 +25,7 @@ export function MorePage() {
   const { profile, features, signOut } = useAuth();
   const nav = useNavigate();
   const { open } = useSheets();
+  const [shareOpen, setShareOpen] = useState(false);
   const [curOpen, setCurOpen] = useState(false);
   const [delOpen, setDelOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
@@ -49,6 +52,27 @@ export function MorePage() {
 
       <h2 className={styles.group}>{t('mo_g_money')}</h2>
       <div className={styles.card}>
+        <DrawerItem
+          icon="savings"
+          label={t('ac_h')}
+          sub={t('ac_lead')}
+          chevron
+          onClick={go('/accounts')}
+        />
+        <DrawerItem
+          icon="c_petrol"
+          label={t('gr_h')}
+          sub={t('gr_lead')}
+          chevron
+          onClick={go('/garage')}
+        />
+        <DrawerItem
+          icon="insure"
+          label={t('gr_pol_h')}
+          sub={t('gr_pol_lead')}
+          chevron
+          onClick={go('/policies')}
+        />
         {features.cards && (
           <DrawerItem
             icon="card"
@@ -106,6 +130,11 @@ export function MorePage() {
         {features.business && <BusinessDrawerItem onClick={go('/business')} />}
       </div>
 
+      <button type="button" className={styles.share} onClick={() => setShareOpen(true)}>
+        <b>{t('rd_share_h')}</b>
+        <span>{t('rd_share_s')}</span>
+      </button>
+
       <h2 className={styles.group}>{t('mo_g_tools')}</h2>
       <div className={styles.card}>
         <DrawerItem
@@ -142,6 +171,10 @@ export function MorePage() {
         <DrawerRow icon="lang" label={t('dr_lang')}>
           <LangSwitch />
         </DrawerRow>
+        <div className={styles.theme}>
+          <span aria-hidden="true">{t('rd_theme')}</span>
+          <ThemeSwitch />
+        </div>
         {features.currency && (
           <DrawerItem
             icon="currency"
@@ -215,6 +248,7 @@ export function MorePage() {
         </button>
       </div>
 
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} />
       <CurrencySheet open={curOpen} onClose={() => setCurOpen(false)} />
       <DeleteAccountSheet open={delOpen} onClose={() => setDelOpen(false)} />
       <InstallSheet open={installOpen} onClose={() => setInstallOpen(false)} />

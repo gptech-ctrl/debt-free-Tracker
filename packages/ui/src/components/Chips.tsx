@@ -27,6 +27,7 @@ export function ChipGroup<T extends string>({
   className,
   disabled,
   describedBy,
+  variant = 'pills',
 }: {
   options: readonly ChipOption<T>[];
   value: T;
@@ -37,9 +38,15 @@ export function ChipGroup<T extends string>({
   disabled?: boolean;
   /** Id of a note that explains the chips, e.g. why they are locked. */
   describedBy?: string;
+  /** `segmented`: two choices in one track. */
+  variant?: 'pills' | 'segmented';
 }) {
   return (
-    <div role="group" aria-label={label} className={cx(styles.chips, className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cx(styles.chips, variant === 'segmented' && styles.segmented, className)}
+    >
       {options.map((o) => (
         <Chip
           key={o.value}

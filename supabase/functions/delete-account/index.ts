@@ -1,5 +1,6 @@
 // Deno entry point for delete-account (§10.5).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { emptyTrash } from '../_shared/trash.ts';
 import { handle, type Deps } from './handler.ts';
 
 const admin = createClient(
@@ -13,6 +14,7 @@ const admin = createClient(
 );
 
 const deps: Deps = {
+  emptyTrash: () => emptyTrash(admin),
   async userFromJwt(jwt) {
     const { data } = await admin.auth.getUser(jwt);
     return data.user?.id ?? null;

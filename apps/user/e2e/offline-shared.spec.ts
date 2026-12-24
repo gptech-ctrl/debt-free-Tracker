@@ -138,7 +138,7 @@ test('group and expense created offline land, with the expense paid by me', asyn
   expect(sb.rows('split_expense_shares')).toHaveLength(2);
   await expect(page.getByText(/couldn't sync/)).toHaveCount(0);
   // The server's copy now shows, in-app (a reload could restore the cache saved before it).
-  await page.getByRole('link', { name: '‹ All groups' }).click();
+  await page.getByRole('link', { name: 'All groups' }).click();
   await expect(page.getByRole('button', { name: /Goa trip/ })).toContainText('You are owed');
 });
 

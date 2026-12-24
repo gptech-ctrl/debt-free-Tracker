@@ -1,3 +1,4 @@
+import { MonthlySpend } from '../home/MonthlySpend';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useDraft } from '../lib/drafts';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,6 +10,7 @@ import {
   cycleBack,
   formatDayMonth,
   fundUse,
+  toLocalISODate,
   startOfDay,
   type Fund,
   type Spend,
@@ -20,10 +22,10 @@ import {
   EmptyState,
   Fab,
   Field,
+  Hero,
   FormActions,
   Meter,
   PageTitle,
-  Panel,
   Section,
   useToast,
 } from '@dft/ui';
@@ -34,14 +36,17 @@ import { useSavingsSettings } from '../savings/data';
 import { HISTORY_CYCLES, useSafeToSpend, useSpendActions, useSpendBudget, useSpends } from './data';
 import { SyncTag } from '../sync/SyncTag';
 import { JAR_COLORS, useCategoryName } from './categories';
-import { SpendForm } from './SpendForm';
+import { SpendDonut } from './SpendDonut';
 import { SpendSheet } from './SpendSheet';
 import { FundFields, FundSheet } from './FundSheet';
 import { checkFund, type FundBad } from './fundCheck';
 import { TabsSection } from './Tabs';
+import { useTabs } from './tabsData';
+import { useEvents } from './eventsData';
 import { EventsSection } from './Events';
 import { focusField } from '../lib/fieldErrors';
 import { cardLabel, useOpenCards } from './paidFrom';
+import { RouterLink } from '../lib/RouterLink';
 import styles from './spend.module.css';
 
 /** "₹420 safe to spend today" with what's left until salary. Home shows it too. */
@@ -77,8 +82,7 @@ const newId = () =>
     ? crypto.randomUUID()
     : `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-const toSection = (id: 'tabs' | 'events') =>
-  document.getElementById(id)?.scrollIntoView({ block: 'start' });
+const VIEWS = ['funds', 'tabs', 'events'] as const;
 
 /** Spending (Phase C): salary jars, two-tap logging, funds, month-end breakdown. */
 export function SpendPage() {
@@ -93,6 +97,9 @@ export function SpendPage() {
   const [back, setBack] = useState(0);
   const [editing, setEditing] = useState<Spend | null>(null);
   const [editingFund, setEditingFund] = useState<Fund | null>(null);
+  // Loaded here so the add sheet can offer them offline, whichever view was opened.
+  useTabs();
+  useEvents();
   const catName = useCategoryName(b?.funds ?? []);
   const cards = useOpenCards();
   const cardName = (id: string) => {
@@ -112,14 +119,8 @@ export function SpendPage() {
     openSheet({ kind: 'spendAdd' });
     nav({ pathname: loc.pathname, hash: loc.hash }, { replace: true });
   }, [addToday, loc.key, loc.pathname, loc.hash, openSheet, nav]);
-  // From the month-end reminder or Home's "See all tabs": scroll to the shop tabs.
-  const toTabs = params.get('show') === 'tabs' || loc.hash === '#tabs';
-  const toEvents = loc.hash === '#events';
-  const ready = !!spendsQ.data;
-  useEffect(() => {
-    if (toTabs && ready) toSection('tabs');
-    if (toEvents && ready) toSection('events');
-  }, [toTabs, toEvents, ready]);
+  // #funds, #tabs and #events are views of this page; ?show=tabs comes from reminders and Home.
+  const view = params.get('show') === 'tabs' ? 'tabs' : VIEWS.find((v) => loc.hash === `#${v}`);
 
   if (!b) return <Loader queries={[settingsQ]} variant="form" />;
   if (!(b.income > 0))
@@ -163,23 +164,152 @@ export function SpendPage() {
     return `${formatDayMonth(c.start, lang)} – ${formatDayMonth(e, lang)}`;
   };
 
+  const spendRow = (x: Spend) => (
+    <li key={x.id} onClick={() => setEditing(x)}>
+      <span
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setEditing(x);
+          }
+        }}
+      >
+        {catName(x.category)}
+        {x.note ? <span className="small muted"> · {x.note}</span> : null}
+        {x.paidWith && cardName(x.paidWith) ? (
+          <span className="small muted"> · {cardName(x.paidWith)}</span>
+        ) : null}
+        <SyncTag id={x.id} inLink />
+      </span>
+      <b className="num">{formatMoney(x.amount)}</b>
+      <button
+        type="button"
+        className={styles.x}
+        aria-label={t('sp_delete', {
+          c: catName(x.category),
+          x: formatMoney(x.amount),
+        })}
+        onClick={(e) => {
+          e.stopPropagation();
+          void acts.remove(x);
+        }}
+      >
+        ×
+      </button>
+    </li>
+  );
+  const back2 = (
+    <PageTitle back={{ href: '/spend', label: t('sp_h') }} linkComponent={RouterLink}>
+      {t(view === 'funds' ? 'sp_funds_h' : view === 'tabs' ? 'tab_h' : 'evn_h')}
+    </PageTitle>
+  );
+  const sheets = (
+    <>
+      <Fab label={t('sp_add')} onClick={() => openSheet({ kind: 'spendAdd' })} />
+      {editing && <SpendSheet edit={editing} onClose={() => setEditing(null)} />}
+      {editingFund && <FundSheet fund={editingFund} onClose={() => setEditingFund(null)} />}
+    </>
+  );
+  if (view)
+    return (
+      <>
+        {back2}
+        {view === 'tabs' && <TabsSection funds={b.funds} />}
+        {view === 'events' && <EventsSection />}
+        {view === 'funds' && (
+          <Section title={t('sp_funds_h')}>
+            <p className="small muted" style={{ marginTop: 0 }}>
+              {t('sp_funds_p')}
+            </p>
+            {fu.map(({ fund, spent, left }) => (
+              <button
+                type="button"
+                key={fund.id}
+                className={styles.fund}
+                data-fund={fund.name}
+                onClick={() => setEditingFund(fund)}
+              >
+                <span>
+                  <b>{fund.name}</b>{' '}
+                  <span className="small muted">
+                    {t(`jar_${fund.jar}`)} ·{' '}
+                    {t('sp_of', { x: formatMoney(spent), y: formatMoney(fund.monthly) })}
+                  </span>
+                  <Meter
+                    value={fund.monthly ? Math.min(1, spent / fund.monthly) : 0}
+                    level={spent > fund.monthly ? 'high' : 'good'}
+                    label={fund.name}
+                  />
+                </span>
+                <span className="num small">{t('sp_left', { x: formatMoney(left) })}</span>
+              </button>
+            ))}
+            {b.funds.length < MAX_FUNDS && (
+              <AddFund
+                onAdd={(f) => {
+                  const id = newId();
+                  b.saveFund(id, { ...f, id }, f.name);
+                  toast.show(t('ok_fund_added'));
+                }}
+              />
+            )}
+          </Section>
+        )}
+        {sheets}
+      </>
+    );
+
+  const days = [...inCycle]
+    .sort((x, y) => y.spentOn.localeCompare(x.spentOn))
+    .reduce(
+      (m, x) => m.set(x.spentOn, [...(m.get(x.spentOn) ?? []), x]),
+      new Map<string, Spend[]>(),
+    );
+  const dayName = (iso: string) => {
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (iso === toLocalISODate(today)) return t('ad_today');
+    if (iso === toLocalISODate(yesterday)) return t('ad_yesterday');
+    return formatDayMonth(new Date(`${iso}T00:00:00`), lang);
+  };
+
   return (
     <>
-      <PageTitle lead={t('sp_lead')}>{t('sp_h')}</PageTitle>
-      <SafeCard />
+      <Hero title={t('sp_h')} lead={t('sp_lead')}>
+        {s && (
+          <SpendDonut
+            parts={JAR_KEYS.map((jar) => ({
+              label: t(`jar_${jar}`),
+              value: s.spent[jar],
+              color: JAR_COLORS[jar],
+            }))}
+            total={JAR_KEYS.reduce((n, jar) => n + s.spent[jar], 0)}
+            income={b.income}
+            format={formatMoney}
+          />
+        )}
+        <SafeCard />
+      </Hero>
       <div className={`${styles.chips} ${styles.pills}`} data-testid="spend-pills">
-        <Button onClick={() => toSection('tabs')}>{t('tab_h')}</Button>
-        <Button onClick={() => toSection('events')}>{t('evn_h')}</Button>
-        <Button variant="primary" onClick={() => openSheet({ kind: 'spendAdd' })}>
-          {t('sp_add_pill')}
+        <Button onClick={() => nav('#funds')}>
+          {t('sp_funds_h')} {b.funds.length}
         </Button>
+        <Button onClick={() => nav('#tabs')}>{t('tab_h')}</Button>
+        <Button onClick={() => nav('#events')}>{t('evn_h')}</Button>
       </div>
 
-      <div data-tour="spend">
-        <Panel title={t('sp_add')}>
-          <SpendForm funds={b.funds} />
-        </Panel>
-      </div>
+      <section data-tour="spend" data-testid="spend-list">
+        {inCycle.length === 0 && (
+          <p className="muted">{t(spends.length ? 'sp_none_cycle' : 'sp_none')}</p>
+        )}
+        {[...days].map(([iso, list]) => (
+          <div key={iso} className={styles.list}>
+            <h2 className={styles.day}>{dayName(iso)}</h2>
+            <ul>{list.map(spendRow)}</ul>
+          </div>
+        ))}
+      </section>
 
       {s && (
         <Section title={t('sp_jars_h')}>
@@ -212,47 +342,7 @@ export function SpendPage() {
         </Section>
       )}
 
-      <Section title={t('sp_funds_h')}>
-        <p className="small muted" style={{ marginTop: 0 }}>
-          {t('sp_funds_p')}
-        </p>
-        {fu.map(({ fund, spent, left }) => (
-          <button
-            type="button"
-            key={fund.id}
-            className={styles.fund}
-            data-fund={fund.name}
-            onClick={() => setEditingFund(fund)}
-          >
-            <span>
-              <b>{fund.name}</b>{' '}
-              <span className="small muted">
-                {t(`jar_${fund.jar}`)} ·{' '}
-                {t('sp_of', { x: formatMoney(spent), y: formatMoney(fund.monthly) })}
-              </span>
-              <Meter
-                value={fund.monthly ? Math.min(1, spent / fund.monthly) : 0}
-                level={spent > fund.monthly ? 'high' : 'good'}
-                label={fund.name}
-              />
-            </span>
-            <span className="num small">{t('sp_left', { x: formatMoney(left) })}</span>
-          </button>
-        ))}
-        {b.funds.length < MAX_FUNDS && (
-          <AddFund
-            onAdd={(f) => {
-              const id = newId();
-              b.saveFund(id, { ...f, id }, f.name);
-              toast.show(t('ok_fund_added'));
-            }}
-          />
-        )}
-      </Section>
-
-      <TabsSection funds={b.funds} />
-
-      <EventsSection />
+      <MonthlySpend />
 
       <Section title={t('sp_month_h')}>
         <ChipGroup
@@ -287,52 +377,6 @@ export function SpendPage() {
             ))}
           </ul>
         )}
-        {inCycle.length > 0 && (
-          <details className={styles.list}>
-            <summary>{t('sp_entries', { n: inCycle.length })}</summary>
-            <ul>
-              {inCycle.map((x: Spend) => (
-                <li key={x.id} onClick={() => setEditing(x)}>
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e: KeyboardEvent<HTMLElement>) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setEditing(x);
-                      }
-                    }}
-                  >
-                    {catName(x.category)}
-                    {x.note ? <span className="small muted"> · {x.note}</span> : null}
-                    {x.paidWith && cardName(x.paidWith) ? (
-                      <span className="small muted"> · {cardName(x.paidWith)}</span>
-                    ) : null}
-                    <span className="small muted" style={{ display: 'block' }}>
-                      {formatDayMonth(new Date(`${x.spentOn}T00:00:00`), lang)}
-                    </span>
-                    <SyncTag id={x.id} inLink />
-                  </span>
-                  <b className="num">{formatMoney(x.amount)}</b>
-                  <button
-                    type="button"
-                    className={styles.x}
-                    aria-label={t('sp_delete', {
-                      c: catName(x.category),
-                      x: formatMoney(x.amount),
-                    })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void acts.remove(x);
-                    }}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
       </Section>
 
       <Section title={t('sp_salary_h')}>
@@ -356,9 +400,7 @@ export function SpendPage() {
         </p>
       </Section>
       <Disclaimer>{t('b_disc')}</Disclaimer>
-      <Fab label={t('sp_add')} onClick={() => openSheet({ kind: 'spendAdd' })} />
-      {editing && <SpendSheet edit={editing} onClose={() => setEditing(null)} />}
-      {editingFund && <FundSheet fund={editingFund} onClose={() => setEditingFund(null)} />}
+      {sheets}
     </>
   );
 }

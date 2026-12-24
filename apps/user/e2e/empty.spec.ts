@@ -33,13 +33,13 @@ test('empty screens show a message and a next step, not a loader', async ({ page
     ['/debts', 'No debts yet', 'Add first debt'],
     ['/debts/plan', 'No debts yet', 'Add first debt'],
     ['/debts/breakdown', 'No debts yet', 'Add first debt'],
-    ['/debts/cards', 'No cards added', 'Add a Card'],
+    ['/debts/cards', 'No cards added', 'Add a card'],
     ['/savings/investments', 'Nothing added yet', 'Add investment'],
     ['/savings/goals', 'No goals yet', 'Add goal'],
     ['/split', 'No groups yet', 'New group'],
     ['/calendar', 'Nothing on your calendar yet', 'Add first debt'],
     ['/prepay', 'No loans to work with yet', 'Add a loan'],
-    ['/spend', 'No spending logged yet. Log an expense above', null],
+    ['/spend', 'No spending logged yet. Tap + to log an expense', null],
   ] as const) {
     await page.goto(path);
     await expect(page.getByText(message).first(), path).toBeVisible();

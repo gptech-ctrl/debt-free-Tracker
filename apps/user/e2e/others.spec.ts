@@ -1,3 +1,4 @@
+import { allDebts, openAdd } from './redesign-helpers';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits } from './fits';
@@ -56,6 +57,7 @@ test.describe('Spending', () => {
 
   test('Others asks what it was for before it saves', async ({ page }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     await others(page).click();
     await expect(page.getByText('Enter an amount', { exact: false })).toBeVisible();
     await expect(describe(page)).toHaveCount(0);
@@ -79,12 +81,14 @@ test.describe('Spending', () => {
       .poll(() => sb.rows('expenses')[0])
       .toMatchObject({ category: 'other', note: 'Gift for Amma', amount: 450 });
     await expect(describe(page)).toHaveCount(0);
-    await page.getByText('All 1 entries').click();
-    await expect(page.locator('details li')).toContainText('Others · Gift for Amma');
+    await expect(page.locator('[data-testid="spend-list"] li')).toContainText(
+      'Others · Gift for Amma',
+    );
   });
 
   test('Others then Groceries saves one groceries spend and the prompt goes', async ({ page }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     await amount(page).fill('450');
     await others(page).click();
     await expect(describe(page)).toBeVisible();
@@ -97,6 +101,7 @@ test.describe('Spending', () => {
 
   test('a note already typed saves Others in one tap', async ({ page }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     await amount(page).fill('450');
     await page.getByLabel('Note (optional)').fill('Gift');
     await others(page).click();
@@ -107,8 +112,10 @@ test.describe('Spending', () => {
 
   test('Enter in the amount or the empty note opens the prompt', async ({ page }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     for (const from of [amount(page), page.getByLabel('Note (optional)')]) {
       await page.reload();
+      await openAdd(page);
       await amount(page).fill('450');
       await from.press('Enter');
       await expect(describe(page)).toBeFocused();
@@ -118,6 +125,7 @@ test.describe('Spending', () => {
 
   test('Enter with a note typed saves nothing: no category was picked', async ({ page }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     await amount(page).fill('450');
     await page.getByLabel('Note (optional)').fill('Gift');
     for (const from of [amount(page), page.getByLabel('Note (optional)')])
@@ -126,7 +134,7 @@ test.describe('Spending', () => {
     // The next tap is the only spend saved.
     await page.getByRole('button', { name: 'Groceries' }).click();
     await expect.poll(() => sb.rows('expenses').length).toBe(1);
-    await expect(amount(page)).toHaveValue('');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(sb.rows('expenses')).toMatchObject([{ category: 'groceries', note: 'Gift' }]);
   });
 
@@ -145,8 +153,7 @@ test.describe('Spending', () => {
       ...stamps,
     });
     await signIn(page, '/spend');
-    await page.getByText('All 1 entries').click();
-    await page.locator('details li').click();
+    await page.locator('[data-testid="spend-list"] li').click();
     const sheet = page.getByRole('dialog', { name: 'Edit spend' });
     const saveChanges = sheet.getByRole('button', { name: 'Save changes' });
     // The message goes on typing, and on switching away and back.
@@ -163,7 +170,7 @@ test.describe('Spending', () => {
     await expect(sheet.getByText(ERR)).toHaveCount(0);
     // Opened afresh, it keeps its jar.
     await sheet.getByRole('button', { name: 'Close' }).click();
-    await page.locator('details li').click();
+    await page.locator('[data-testid="spend-list"] li').click();
     await refusedThenSaved(sheet, 'Save changes', 'Gate repair');
     await expect
       .poll(() => sb.rows('expenses')[0])
@@ -172,13 +179,13 @@ test.describe('Spending', () => {
 
   test('the prompt saves offline', async ({ page, context }) => {
     await signIn(page, '/spend');
+    await openAdd(page);
     await amount(page).fill('450');
     await context.setOffline(true);
     await others(page).click();
     await describe(page).fill('Gift for Amma');
     await save(page).click();
-    await page.getByText('All 1 entries').click();
-    await expect(page.locator('details li')).toContainText('Gift for Amma');
+    await expect(page.locator('[data-testid="spend-list"] li')).toContainText('Gift for Amma');
     expect(sb.rows('expenses')).toHaveLength(0);
     await context.setOffline(false);
     await expect.poll(() => sb.rows('expenses')[0]).toMatchObject({ note: 'Gift for Amma' });
@@ -189,7 +196,8 @@ test.describe('Spending', () => {
     await page.addInitScript(() => localStorage.setItem('dft.lang', 'ml'));
     await page.setViewportSize({ width: 320, height: 720 });
     await signIn(page, '/spend');
-    await page.locator('main input[type=number]').first().fill('450');
+    await openAdd(page, 'ചെലവ് ചേർക്കുക');
+    await page.locator('[role=dialog] input[type=number]').first().fill('450');
     await page.getByRole('button', { name: 'മറ്റുള്ളവ', exact: true }).click();
     await page.getByRole('button', { name: 'ചെലവ് സേവ് ചെയ്യുക' }).click();
     await expect(page.getByText("'മറ്റുള്ളവ' എന്തിനാണെന്ന് ചുരുക്കി എഴുതുക.")).toBeVisible();
@@ -249,6 +257,7 @@ for (const [type, button, fill] of [
       .poll(() => sb.rows('debts')[0])
       .toMatchObject({ sub_type: 'other', notes: 'New counter' });
 
+    await allDebts(page);
     await page.getByRole('button', { name: /Shop/ }).first().click();
     await expect(sheet).toContainText('Others · New counter');
     await expect(sheet.getByText('New counter')).toHaveCount(1);
@@ -301,6 +310,7 @@ for (const [what, table, path, seed, key] of [
   test(`an old Others ${what} without a description: an edit sends only it`, async ({ page }) => {
     sb.rows(table).push(seed());
     await signIn(page, path);
+    if (path === '/debts') await allDebts(page);
     await page
       .getByRole('button', { name: /Shop loan|Gift/ })
       .first()
@@ -316,7 +326,7 @@ for (const [what, table, path, seed, key] of [
   });
 
 test('event: no type is picked; Others needs a description', async ({ page }) => {
-  await signIn(page, '/spend');
+  await signIn(page, '/spend#events');
   await page.getByRole('button', { name: '+ New event' }).click();
   const sheet = page.getByRole('dialog');
   const kinds = sheet.getByRole('group', { name: 'Type' });

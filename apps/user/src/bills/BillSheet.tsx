@@ -1,3 +1,5 @@
+import { AccountSelect } from '../accounts/AccountSelect';
+import { useAccountPick } from '../accounts/data';
 import { useRef, useState, type FormEvent } from 'react';
 import type { BillEvery, BillKind } from '@dft/core';
 import type { ProjectRecord } from '@dft/api';
@@ -198,6 +200,9 @@ export function PayBillSheet({
   const [by, setBy] = useState(project?.me ?? project?.partners[0]!.id ?? '');
   const [bad, setBad] = useState(false);
   const [busy, setBusy] = useState(false);
+  const account = useAccountPick(!!project, project?.id ?? null);
+  // A partner's payment, or one put on a shop tab, doesn't come out of my account.
+  const mine = project ? by === project.me : !bill.tab_id;
   const form = useRef<HTMLFormElement>(null);
 
   async function submit(e: FormEvent) {
@@ -206,6 +211,10 @@ export function PayBillSheet({
     if (!okAmount(amount)) return focusField(form.current, 'amount');
     setBusy(true);
     const ok = await acts.pay(bill, Number(amount), by);
+    if (ok)
+      await (project
+        ? account.save('bpt_expense_payments', ok.payId, bill.name, mine)
+        : account.save('expenses', ok.entry, bill.name, mine));
     setBusy(false);
     if (ok) onClose();
   }
@@ -241,6 +250,7 @@ export function PayBillSheet({
               </select>
             </Field>
           )}
+          {mine && <AccountSelect pick={account} label={t('ac_paid_from')} />}
         </FieldGrid>
         <FormActions primary={t('mark_paid')} busy={busy} />
       </form>

@@ -1,3 +1,4 @@
+import { useBills } from '../bills/data';
 import { useState } from 'react';
 import {
   removePushSubscription,
@@ -52,6 +53,7 @@ export function RemindersPage() {
   const s = rem.data;
   const { data: debts = [] } = useDebts();
   const { data: investments = [] } = useInvestments();
+  const { data: bills = [] } = useBills(null);
   // Why notifications can't be used here, if they can't: blocked by the user, or not supported.
   const [block, setBlock] = useState<'denied' | 'unsupported' | null>(() =>
     pushPermission() === 'denied' ? 'denied' : null,
@@ -96,7 +98,7 @@ export function RemindersPage() {
   }
 
   function exportIcs() {
-    const ics = buildIcs(debts, investments, s!.days_before, startOfDay());
+    const ics = buildIcs(debts, investments, s!.days_before, startOfDay(), undefined, bills);
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
     const a = document.createElement('a');
     a.href = url;

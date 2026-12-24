@@ -1,3 +1,4 @@
+import { allDebts, openAdd } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { toLocalISODate } from '@dft/core';
 import { FakeSupabase } from './fake-supabase';
@@ -17,6 +18,12 @@ async function signIn(page: Page, seed = () => {}) {
   await expect(page.getByRole('heading', { level: 1, name: 'No debts yet' })).toBeVisible();
 }
 
+/** Signed in, on Spending, where the monthly graph is. */
+async function onSpend(page: Page, seed = () => {}) {
+  await signIn(page, seed);
+  await page.goto('/spend');
+}
+
 test.beforeEach(async ({ page }) => {
   sb = new FakeSupabase();
   await sb.install(page);
@@ -30,9 +37,11 @@ test('home: announcement, sample data, the blocks, due now, clear', async ({ pag
   await expect(page.getByText('You can be debt-free by')).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(10);
   expect(sb.rows('debt_payments')).toHaveLength(4);
+  await page.getByRole('button', { name: /^\+\d+ more$/ }).click();
   await expect(page.getByText(/This is sample data/)).toBeVisible();
   await expect(page.getByText(/^Good (morning|afternoon|evening), Asha$/)).toBeVisible();
   // One list of everything due; the overdue scooter loan is in it.
+  await page.goto('/due');
   const due = page.getByRole('region', { name: 'Due now' });
   await expect(due.getByRole('heading', { name: 'Due now' })).toBeVisible();
   await expect(due.getByText('Activa scooter loan')).toBeVisible();
@@ -41,13 +50,16 @@ test('home: announcement, sample data, the blocks, due now, clear', async ({ pag
   await expect(page.getByRole('heading', { name: /Monthly summary/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Next payment' })).toHaveCount(0);
   // The debt-free card opens Debts, which has them.
+  await page.goto('/');
   await page.getByRole('link', { name: /You can be debt-free by/ }).click();
   await expect(page).toHaveURL(/\/debts$/);
+  await allDebts(page);
   await expect(page.getByRole('img', { name: 'Your plan' })).toBeVisible();
   await expect(page.getByText('Total owed').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /Monthly summary/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy summary' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
+  await page.getByRole('button', { name: /^\+\d+ more$/ }).click();
   await page.getByRole('button', { name: 'Clear samples' }).click();
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   expect(sb.rows('debts')).toHaveLength(0);
@@ -101,7 +113,7 @@ const months = (locale = 'en-IN') =>
     );
   });
 
-test('order: Safe to spend, Monthly expenditure, Due now, the debt-free card last', async ({
+test('order: Safe to spend, Money, Overdue, Coming up, the month, the debt-free card', async ({
   page,
 }) => {
   await signIn(page, () => {
@@ -109,28 +121,50 @@ test('order: Safe to spend, Monthly expenditure, Due now, the debt-free card las
     addSpend(18400);
   });
   await page.getByRole('button', { name: 'Load sample data' }).click();
-  await expect(page.getByRole('region', { name: 'Due now' })).toBeVisible();
+  const overdue = page.getByRole('region', { name: /overdue/i });
+  await expect(overdue.getByRole('button', { name: 'Mark paid' }).first()).toBeVisible();
   const ys = await Promise.all(
     [
       page.getByTestId('safe-card'),
+      page.getByRole('region', { name: 'Money', exact: true }),
+      overdue,
+      page.getByRole('region', { name: 'Coming up' }),
       page.getByRole('heading', { name: 'Monthly expenditure' }),
-      page.getByRole('region', { name: 'Due now' }),
       page.locator('[data-tour="debtfree"]'),
     ].map(async (l) => (await l.boundingBox())!.y),
   );
   expect(ys).toEqual([...ys].sort((a, b) => a - b));
-  const gap = () =>
-    page.locator('[data-tour="debtfree"]').evaluate((card) => {
-      const due = card.previousElementSibling!;
-      return card.getBoundingClientRect().top - due.getBoundingClientRect().bottom;
-    });
-  await expect.poll(gap).toBeCloseTo(16, 0);
+  expect(await overdue.getByRole('button', { name: 'Mark paid' }).count()).toBeLessThanOrEqual(3);
+  await overdue.getByRole('link', { name: 'See all' }).click();
+  await expect(page).toHaveURL(/\/due$/);
+});
+
+test('nothing late says so', async ({ page }) => {
+  const u = sb.addUser({ email: 'asha@example.com', password: PW, fullName: 'Asha Menon' });
+  sb.rows('user_settings').push({ user_id: u.id, strategy: 'avalanche', extra_monthly: 0 });
+  sb.rows('debts').push({
+    id: 'd0000000-0000-4000-8000-000000000001',
+    user_id: u.id,
+    type: 'paylater',
+    name: 'Simpl',
+    balance: 900,
+    closed: false,
+    due_date: toLocalISODate(new Date(Date.now() + 5 * 86_400_000)),
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  });
+  await page.goto('/signin');
+  await page.getByLabel('Email or mobile number').fill('asha@example.com');
+  await page.getByLabel('Password', { exact: true }).fill(PW);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Nothing overdue')).toBeVisible();
+  await expect(page.getByText(/^Next: Simpl on /)).toBeVisible();
 });
 
 test('monthly graph: six months, this month right, savings left out, no new request', async ({
   page,
 }) => {
-  await signIn(page, () => {
+  await onSpend(page, () => {
     setIncome();
     addSpend(36000, 3);
     addSpend(18000, 1);
@@ -151,35 +185,34 @@ test('monthly graph: six months, this month right, savings left out, no new requ
     .locator('i')
     .evaluateAll((els) => els.map((x) => (x as HTMLElement).offsetHeight));
   expect(Math.abs(h[2]! / h[4]! - 2)).toBeLessThan(0.1);
-  // No debts: Safe to spend, the graph, then the empty state.
+  // Safe to spend comes before the graph.
   const y = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!.y;
   const at = await y(graph(page));
   expect(at).toBeGreaterThan(await y(page.getByTestId('safe-card')));
-  expect(at).toBeLessThan(await y(page.getByRole('heading', { name: 'No debts yet' })));
   await page.waitForLoadState('networkidle');
-  // As before the graph: one for the spends, one for the shop tabs.
-  expect(sb.calls.filter((x) => x.path.startsWith('GET /rest/v1/expenses'))).toHaveLength(2);
+  // The graph asks for nothing of its own: Home and Spending share one spends query.
+  const asked = sb.calls.filter((x) => x.path.includes('/rest/v1/expenses?select=*'));
+  expect(new Set(asked.map((x) => x.path).filter((x) => x.includes('spent_on=gte'))).size).toBe(1);
 });
 
 test('monthly graph: a spend still waiting to sync counts at once', async ({ page }) => {
-  await signIn(page, setIncome);
+  await onSpend(page, setIncome);
   // No spends yet: no graph.
   await expect(page.getByTestId('safe-card')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Monthly expenditure' })).toHaveCount(0);
   await page.route(/\/rest\/v1\/expenses/, (r) =>
     r.request().method() === 'POST' ? r.abort('internetdisconnected') : r.fallback(),
   );
-  await page.goto('/spend');
+  await openAdd(page);
   await page.getByLabel('Amount (₹)').fill('120');
   await page.getByRole('button', { name: 'Tea & snacks' }).click();
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await pickPeriod(page, 'half');
   await expect(graph(page)).toHaveAttribute('aria-label', new RegExp(`${months()[5]} ₹120$`));
   expect(sb.rows('expenses')).toHaveLength(0);
 });
 
 test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
-  await signIn(page, () => {
+  await onSpend(page, () => {
     setIncome();
     for (const back of [0, 1, 2, 3, 4, 5]) addSpend(1_25_000 + back * 10_000, back);
   });
@@ -196,7 +229,7 @@ test('monthly graph fits at 320px in Malayalam', async ({ page }) => {
 });
 
 test('monthly graph: a dropdown, starting on Month', async ({ page }) => {
-  await signIn(page, () => {
+  await onSpend(page, () => {
     setIncome();
     addSpend(5000, 9);
     addSpend(36000, 3);
@@ -262,12 +295,14 @@ test('an unpaid bill counts at once, and paying it does not count twice', async 
   await expect(safe).toContainText('₹8,000 set aside for unpaid bills');
   const figure = await safe.locator('b').first().textContent();
 
+  await page.goto('/due');
   await page
     .getByRole('region', { name: 'Due now' })
     .getByRole('button', { name: 'Mark paid' })
     .click();
   await page.getByRole('dialog').getByRole('button', { name: 'Mark paid' }).click();
   await expect.poll(() => sb.rows('expenses')).toHaveLength(1);
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Home' }).click();
   await expect(safe).not.toContainText('set aside');
   await expect(panel).toContainText('Total₹8,000');
   await expect(safe.locator('b').first()).toHaveText(figure!);

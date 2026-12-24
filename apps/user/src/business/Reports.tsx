@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { RouterLink } from '../lib/RouterLink';
 import { bizReport, longDate, periodFor, toLocalISODate, type PeriodKind } from '@dft/core';
 import {
   Button,
@@ -85,10 +86,15 @@ export function Reports({ projectId }: { projectId?: string }) {
       </>
     );
 
+  const gst = (q.data ?? []).some((p) => (!projectId || p.id === projectId) && p.row.gst_on);
   const picker = (
     <Field label={t('st_type')}>
       <select value={type} onChange={(e) => setType(e.target.value as ReportType)}>
-        {[...(projectId ? [] : ['summary' as const]), ...STATEMENTS].map((k) => (
+        {[
+          ...(projectId ? [] : ['summary' as const]),
+          // GST only where a project in view is registered.
+          ...STATEMENTS.filter((k) => k !== 'gst' || gst),
+        ].map((k) => (
           <option key={k} value={k}>
             {t(`st_${k}`)}
           </option>
@@ -99,10 +105,13 @@ export function Reports({ projectId }: { projectId?: string }) {
   // Inside a project the page already has its heading and way back.
   const head = !projectId && (
     <>
-      <p className="small" style={{ margin: '0 0 6px' }}>
-        <Link to="/business">‹ {t('bz_title')}</Link>
-      </p>
-      <PageTitle lead={t('br_lead')}>{t('br_h')}</PageTitle>
+      <PageTitle
+        back={{ href: '/business', label: t('bz_title') }}
+        linkComponent={RouterLink}
+        lead={t('br_lead')}
+      >
+        {t('br_h')}
+      </PageTitle>
     </>
   );
   if (type !== 'summary')
@@ -139,7 +148,10 @@ export function Reports({ projectId }: { projectId?: string }) {
         return;
       }
       if (sys) {
-        const r = await shareFile(file, names ? `Partner statement: ${names.join(', ')}` : '');
+        const r = await shareFile(
+          file,
+          names ? t('br_share_text', { names: names.join(', ') }) : '',
+        );
         if (r === 'fail') saveFile(file);
       } else saveFile(file);
     } catch {
@@ -263,6 +275,13 @@ export function Reports({ projectId }: { projectId?: string }) {
                   />
                 </StatTiles>
               </div>
+              {tot.gst !== 0 && (
+                <p className="small muted">
+                  {t(tot.gst < 0 ? 'bz_gst_claim' : 'bz_gst_due', {
+                    x: formatMoney(Math.abs(tot.gst)),
+                  })}
+                </p>
+              )}
               {tot.share != null && (
                 <div className={styles.shareBox} data-testid="report-share">
                   <span>{t('br_share', { names: who })}</span>

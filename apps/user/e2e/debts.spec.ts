@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 import { expectFits } from './fits';
@@ -24,6 +25,7 @@ test.beforeEach(async ({ page }) => {
 test('add a loan, record a payment, see the plan, delete', async ({ page }) => {
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await expect(page.getByRole('heading', { name: 'No debts yet' })).toBeVisible();
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Loan / EMI' }).click();
@@ -37,6 +39,7 @@ test('add a loan, record a payment, see the plan, delete', async ({ page }) => {
   await sheet.getByLabel('Due day of the month *').fill('5');
   await sheet.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Debt added. It’s now in your payoff plan.')).toBeVisible();
+  await allDebts(page);
   await expect(page.getByRole('button', { name: /Home loan/ })).toBeVisible();
   await expect.poll(() => sb.rows('debts').length).toBe(1);
   expect(sb.rows('debts')[0]).toMatchObject({
@@ -62,6 +65,7 @@ test('add a loan, record a payment, see the plan, delete', async ({ page }) => {
   await expect(page.getByText('Total interest this month')).toBeVisible();
 
   await page.getByRole('link', { name: 'My debts' }).click();
+  await allDebts(page);
   await page.getByRole('button', { name: /Home loan/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
@@ -123,6 +127,7 @@ test('a ₹100 typo against ₹1,000 interest, edited to ₹10,000: ₹9,000 off
     updated_at: '2026-01-01T00:00:00Z',
   });
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: /Car loan/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: 'Record payment' }).click();
@@ -141,6 +146,7 @@ test('Delete is in Edit debt, not on the detail sheet', async ({ page }) => {
   const u = await signIn(page);
   seedLoan(u.id, iso(new Date()));
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('button', { name: 'Record payment' })).toBeVisible();
@@ -162,6 +168,7 @@ test('Edit debt sends only what changed: a balance moved since by another phone 
   const u = await signIn(page);
   seedLoan(u.id, iso(new Date()));
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -183,6 +190,7 @@ test('tap a payment in history: Edit payment, change the amount, balance follows
   const u = await signIn(page);
   seedLoan(u.id, paidOn);
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: /₹10,000/ }).click();
@@ -210,6 +218,7 @@ test('tap a payment in history: Edit payment, change the amount, balance follows
   await other.getByLabel('Password', { exact: true }).fill(PW);
   await other.getByRole('button', { name: 'Sign in' }).click();
   await other.goto('/debts');
+  await allDebts(other);
   await other.getByRole('button', { name: /Bike loan/ }).click();
   await other
     .getByRole('dialog')
@@ -225,6 +234,7 @@ test('tap a payment in history: Edit payment, change the amount, balance follows
   await expect.poll(() => sb.rows('debt_payments').length, { timeout: 10_000 }).toBe(0);
   // What the payment took off goes back: ₹88,750 + ₹11,250.
   expect(sb.rows('debts')[0]).toMatchObject({ balance: 100000 });
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   await expect(sheet.getByText('No payments recorded yet.')).toBeVisible();
 
@@ -302,6 +312,7 @@ test('Undo of a payment delete: it waits on the phone while Undo shows', async (
   const u = await signIn(page);
   seedLoan(u.id, iso(new Date()));
   await page.goto('/debts');
+  await allDebts(page);
   const sheet = page.getByRole('dialog');
   // Opened once online, so the screen and its sheets are loaded before going offline.
   await page.getByRole('button', { name: /Bike loan/ }).click();
@@ -358,6 +369,7 @@ test('Undo of a payment edit: held on the phone while Undo shows, never sent bac
   const u = await signIn(page);
   seedLoan(u.id, iso(new Date()));
   await page.goto('/debts');
+  await allDebts(page);
   const sheet = page.getByRole('dialog');
   const upd = () => sb.calls.filter((c) => c.path.includes('/rpc/update_debt_payment')).length;
   const edit = async (from: string, to: string) => {
@@ -394,6 +406,7 @@ test('the payment form checks like the investment one: up to ₹100 crore, a dat
   const u = await signIn(page);
   seedLoan(u.id, iso(new Date()));
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: /Bike loan/ }).click();
   const sheet = page.getByRole('dialog');
   await sheet.getByRole('button', { name: /₹10,000/ }).click();

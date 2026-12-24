@@ -32,16 +32,6 @@ test('add sheet opens with focus on the first field and closes on Esc', async ({
   await expect(dialog).toBeHidden();
 });
 
-test('drawer opens from the avatar and closes on the backdrop', async ({ page }) => {
-  await page.goto('/dev/gallery');
-  await page.getByRole('button', { name: 'Menu' }).click();
-  const drawer = page.getByRole('dialog', { name: 'Menu' });
-  await expect(drawer.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  const vp = page.viewportSize()!;
-  await page.mouse.click(vp.width - 10, vp.height / 2);
-  await expect(drawer).toBeHidden();
-});
-
 test('toast offers undo', async ({ page }) => {
   await page.goto('/dev/gallery');
   await page.getByRole('button', { name: 'Mark paid' }).click();

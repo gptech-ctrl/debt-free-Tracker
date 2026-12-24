@@ -1,3 +1,4 @@
+import { allDebts } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -36,6 +37,7 @@ test('debt form: the message sits under the wrong field and says how to fix it',
 }) => {
   await signIn(page);
   await page.goto('/debts');
+  await allDebts(page);
   await page.getByRole('button', { name: 'Add first debt' }).click();
   await page.getByRole('button', { name: 'Loan / EMI' }).click();
   const sheet = page.getByRole('dialog');
@@ -98,6 +100,7 @@ test('payment: a zero amount is flagged under Amount', async ({ page }) => {
     }),
   );
   await page.goto('/debts');
+  await allDebts(page);
   await page
     .getByRole('button', { name: /Scooter/ })
     .first()

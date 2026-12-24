@@ -36,8 +36,8 @@ export function BreakdownView() {
 
   return (
     <>
-      <DebtsSubnav />
       <PageTitle lead={t('bd_lead')}>{t('breakdown')}</PageTitle>
+      <DebtsSubnav />
       <Columns ratio="1-1">
         <div>
           <Panel>

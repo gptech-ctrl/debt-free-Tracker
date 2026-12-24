@@ -16,19 +16,24 @@ export function useOpenCards(): DebtRecord[] {
 
 const stored = () => {
   try {
-    return localStorage.getItem(KEY) ?? '';
+    return localStorage.getItem(KEY);
   } catch {
-    return '';
+    return null;
   }
 };
 
 /**
- * What paid for the next spend: '' = savings / bank, else a card id. The last choice is kept on
- * this device; a card that has since been closed or deleted falls back to savings / bank.
+ * What paid for the next spend: '' = savings / bank, else a card, tab or account. The last choice
+ * is kept on this device; before one, or once it is closed or deleted, `fallback` is used.
  */
-export function usePaidFrom(cards: readonly { id: string }[]): [string, (v: string) => void] {
-  const [value, setValue] = useState(stored);
-  const valid = value && cards.some((c) => c.id === value) ? value : '';
+export function usePaidFrom(
+  cards: readonly { id: string }[],
+  fallback = '',
+): [string, (v: string) => void] {
+  const [kept, setValue] = useState(stored);
+  const value = kept ?? fallback;
+  const valid = value && cards.some((c) => c.id === value) ? value : fallback;
+  const chosen = kept === '' ? '' : valid;
   const set = (v: string) => {
     setValue(v);
     try {
@@ -37,5 +42,5 @@ export function usePaidFrom(cards: readonly { id: string }[]): [string, (v: stri
       // Private mode: remember for this visit only.
     }
   };
-  return [valid, set];
+  return [chosen, set];
 }

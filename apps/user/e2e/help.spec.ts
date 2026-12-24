@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -21,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test('Help in the menu opens Getting started; its steps link to the screens', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Menu' }).click();
+  await openMore(page);
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   await expect(page).toHaveURL(/\/help\/start$/);
   await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible();
@@ -38,7 +39,7 @@ test('"?" on the cards screen opens the Cards guide', async ({ page }) => {
   await expect(page).toHaveURL(/\/help\/guides\/cards$/);
   const guide = page.getByRole('button', { name: 'Cards', exact: true });
   await expect(guide).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByText(/Tap Add a Card, pick Credit or Debit/)).toBeVisible();
+  await expect(page.getByText(/Tap Add a card, pick Credit or Debit/)).toBeVisible();
   // The other guides stay closed.
   await expect(page.getByRole('button', { name: 'Payoff plan', exact: true })).toHaveAttribute(
     'aria-expanded',

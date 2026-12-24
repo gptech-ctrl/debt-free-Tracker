@@ -1,3 +1,4 @@
+import { openMore } from './redesign-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { FakeSupabase } from './fake-supabase';
 
@@ -52,7 +53,7 @@ test('profit share goes into income and the monthly report', async ({ page }) =>
   });
 
   // Through the menu, as a person would (no reload).
-  await page.getByRole('button', { name: 'Menu' }).first().click();
+  await openMore(page);
   await page
     .getByRole('region', { name: 'More' })
     .getByRole('button', { name: 'Monthly report' })

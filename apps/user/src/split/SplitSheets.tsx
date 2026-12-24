@@ -36,6 +36,8 @@ import { useI18n } from '../lib/i18n';
 import { useSheets } from '../debts/sheets';
 import { useSplitActions, useSplitGroups } from './data';
 import { useMemberName } from './SplitPage';
+import { AccountSelect } from '../accounts/AccountSelect';
+import { useAccountPick } from '../accounts/data';
 import dstyles from '../debts/debts.module.css';
 import styles from './split.module.css';
 import { fixMessage, focusField } from '../lib/fieldErrors';
@@ -322,6 +324,7 @@ function ExpenseForm({
   const split = useSplitActions();
   const name = useMemberName();
   const ids = g.members.map((m) => m.id);
+  const account = useAccountPick(false, null, e?.id);
   const [start] = useState(() => (e ? split.startOf(e.id, e.updated_at) : null));
   const dk = `sheet:exp:${g.id}:${e?.id ?? 'new'}`;
   const [title, setTitle] = useDraft(`${dk}:title`, e?.title ?? '');
@@ -385,7 +388,7 @@ function ExpenseForm({
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     const b = !title.trim()
-      ? { field: 'title' as const, msg: fixMessage(t, 'err_req', t('exp_title')) }
+      ? { field: 'title' as const, msg: t('split_need_title') }
       : !(A > 0)
         ? { field: 'amount' as const, msg: fixMessage(t, 'err_amt', '', { example: 1200 }) }
         : bad || !validateSplit({ amount: A, split: { mode, parts } }, ids).ok
@@ -399,7 +402,7 @@ function ExpenseForm({
       return;
     }
     setBusy(true);
-    const ok = await split.saveExpense(
+    const id = await split.saveExpense(
       g,
       e,
       {
@@ -414,8 +417,9 @@ function ExpenseForm({
       },
       start,
     );
+    if (id) await account.save('split_expenses', id, title.trim(), paidBy === g.me);
     setBusy(false);
-    if (ok) onClose();
+    if (id) onClose();
   }
 
   return (
@@ -425,6 +429,7 @@ function ExpenseForm({
       </p>
       <form ref={formRef} onSubmit={submit} noValidate>
         <FieldGrid>
+          {paidBy === g.me && <AccountSelect pick={account} label={t('ac_paid_from')} />}
           <Field
             label={`${t('exp_title')} *`}
             className={dstyles.wide}
@@ -594,6 +599,7 @@ function SettleForm({
   const split = useSplitActions();
   const name = useMemberName();
   const s = id ? g.settlements.find((x) => x.id === id) : undefined;
+  const account = useAccountPick(false, null, s?.id);
   const [start] = useState(() => (s ? split.startOf(s.id, s.updated_at) : null));
   const pair = (a: string, b: string) => `${name(g, a)} → ${name(g, b)}`;
   const other = g.members.find((m) => m.id !== g.me)?.id ?? '';
@@ -608,6 +614,8 @@ function SettleForm({
   const [bad, setBad] = useState<{ field: 'amount' | 'to'; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  // Only a payment I made or received moves one of my accounts.
+  const mine = from === g.me || to === g.me;
   const opts = g.members.map((m) => (
     <option key={m.id} value={m.id}>
       {name(g, m.id)}
@@ -625,15 +633,16 @@ function SettleForm({
     setBad(b);
     if (b) return focusField(formRef.current, b.field);
     setBusy(true);
-    const ok = await split.saveSettlement(
+    const saved = await split.saveSettlement(
       g,
       s,
       { from, to, amount: a, date },
       pair(from, to),
       start,
     );
+    if (saved) await account.save('split_settlements', saved, pair(from, to), mine);
     setBusy(false);
-    if (ok) onClose();
+    if (saved) onClose();
   }
   return (
     <Sheet
@@ -668,6 +677,12 @@ function SettleForm({
           <Field label={t('date')}>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
+          {mine && (
+            <AccountSelect
+              pick={account}
+              label={t(to === g.me ? 'ac_received_in' : 'ac_paid_from')}
+            />
+          )}
         </FieldGrid>
         <FormActions
           primary={t(s ? 'save_changes' : 'save')}
